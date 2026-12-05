@@ -1,0 +1,151 @@
+import type {
+  AdjustmentReason, Mutation, ProductWithUnits, PurchaseOrder, SaleEvent, SpoilageReason, StockEvent, Supplier, Unit,
+} from '../api/contract';
+import { getSession } from '../auth/session';
+import { db, deviceId, type CountSession } from '../db/local-db';
+import { uuid } from '../domain/ids';
+import { round4, toBase } from '../domain/units';
+import { requestSync } from './engine';
+
+/**
+ * WRITE API for every screen (FE-04). Each call appends to the outbox and returns immediately —
+ * works with no connection. Pascal's screens (stock-in FE-11, spoilage FE-12, products FE-06)
+ * call these too; nobody writes to the server directly.
+ */
+
+type Draft<T extends StockEvent> = Pick<T, 'type' | 'productId' | 'payload'> & { occurredAt?: string };
+
+function envelope<T extends StockEvent>(draft: Draft<T>): T {
+  const s = getSession();
+  if (!s) throw new Error('Not signed in');
+  return {
+    id: uuid(),
+    businessId: s.business.id,
+    deviceId: deviceId(),
+    userId: s.user.id,
+    occurredAt: draft.occurredAt ?? new Date().toISOString(),
+    ...draft,
+  } as T;
+}
+
+async function enqueueEvents(events: StockEvent[]): Promise<void> {
+  const now = new Date().toISOString();
+  await db().outbox.bulkAdd(events.map((event) => ({ id: event.id, kind: 'event' as const, status: 'pending' as const, createdAt: now, attempts: 0, event })));
+  requestSync();
+}
+
+async function enqueueMutation(mutation: Mutation): Promise<string> {
+  const id = uuid();
+  await db().outbox.add({ id, kind: 'mutation', status: 'pending', createdAt: new Date().toISOString(), attempts: 0, mutation });
+  requestSync();
+  return id;
+}
+
+// ---------- stock events ----------
+
+export async function recordSale(product: ProductWithUnits, unit: Unit, qty: number): Promise<StockEvent> {
+  if (!(qty > 0)) throw new Error('Quantity must be above 0');
+  if (unit.sellPriceMinor == null) throw new Error(`${unit.name} has no price`);
+  const e = envelope<SaleEvent>({ type: 'sale', productId: product.id, payload: { unitId: unit.id, qty, qtyBase: toBase(qty, unit), unitPriceMinor: unit.sellPriceMinor, totalMinor: Math.round(unit.sellPriceMinor * qty) } });
+  await enqueueEvents([e]);
+  const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  await db().journal.put({ id: e.id, productId: product.id, productName: product.name, unitName: unit.name, qty, totalMinor: e.payload.totalMinor, occurredAt: e.occurredAt });
+  await db().journal.where('occurredAt').below(cutoff).delete();
+  return e;
+}
+
+/** Undo a sale. If it hasn't left the phone yet, just drop it; otherwise record a void. */
+export async function undoSale(saleEventId: string, productId: string): Promise<'removed' | 'voided'> {
+  const d = db();
+  const removed = await d.transaction('rw', d.outbox, async () => {
+    const entry = await d.outbox.where('id').equals(saleEventId).first();
+    if (entry && entry.status === 'pending') { await d.outbox.delete(entry.seq!); return true; }
+    return false;
+  });
+  await d.journal.update(saleEventId, { voided: true });
+  if (removed) return 'removed';
+  await enqueueEvents([envelope({ type: 'sale_void', productId, payload: { saleEventId } })]);
+  return 'voided';
+}
+
+export async function recordStockIn(args: { product: ProductWithUnits; unit: Unit; qty: number; costPerUnitMinor?: number; expiryDate?: string; supplierId?: string; purchaseOrderId?: string }): Promise<StockEvent> {
+  const { product, unit, qty, costPerUnitMinor } = args;
+  const e = envelope({
+    type: 'stock_in', productId: product.id,
+    payload: {
+      batchId: uuid(), unitId: unit.id, qty, qtyBase: toBase(qty, unit), costPerUnitMinor,
+      totalCostMinor: costPerUnitMinor != null ? Math.round(costPerUnitMinor * qty) : undefined,
+      expiryDate: args.expiryDate || undefined, supplierId: args.supplierId, purchaseOrderId: args.purchaseOrderId,
+    },
+  });
+  await enqueueEvents([e]);
+  return e;
+}
+
+export async function recordSpoilage(product: ProductWithUnits, unit: Unit, qty: number, reason: SpoilageReason, note?: string): Promise<StockEvent> {
+  const e = envelope({ type: 'spoilage', productId: product.id, payload: { unitId: unit.id, qty, qtyBase: toBase(qty, unit), reason, note } });
+  await enqueueEvents([e]);
+  return e;
+}
+
+export async function recordAdjustment(productId: string, qtyBaseDelta: number, reason: AdjustmentReason, note?: string): Promise<StockEvent> {
+  const e = envelope({ type: 'adjustment', productId, payload: { qtyBaseDelta: round4(qtyBaseDelta), reason, note } });
+  await enqueueEvents([e]);
+  return e;
+}
+
+/** FE-13: one `count` event per counted product, timed when that line was counted. */
+export async function submitCount(session: CountSession): Promise<number> {
+  const events = Object.values(session.lines).map((l) =>
+    envelope({ type: 'count', productId: l.productId, occurredAt: l.countedAt, payload: { countSessionId: session.id, expectedBase: l.expectedBase, countedBase: l.countedBase, unitId: l.unitId, countedQty: l.qty } }),
+  );
+  const d = db();
+  await d.transaction('rw', d.outbox, d.counts, async () => {
+    await enqueueEvents(events);
+    await d.counts.update(session.id, { status: 'submitted', submittedAt: new Date().toISOString() });
+  });
+  return events.length;
+}
+
+// ---------- catalogue / supplier mutations (optimistic) ----------
+
+export async function replaceUnits(productId: string, units: Unit[]): Promise<void> {
+  const d = db();
+  await d.transaction('rw', d.products, d.outbox, async () => {
+    await d.products.update(productId, { units, updatedAt: new Date().toISOString() });
+    await enqueueMutation({ kind: 'units.replace', productId, units });
+  });
+}
+
+export async function updateProduct(productId: string, patch: Extract<Mutation, { kind: 'product.update' }>['patch']): Promise<void> {
+  const d = db();
+  await d.transaction('rw', d.products, d.outbox, async () => {
+    await d.products.update(productId, { ...patch, updatedAt: new Date().toISOString() });
+    await enqueueMutation({ kind: 'product.update', productId, patch });
+  });
+}
+
+export async function upsertSupplier(s: Supplier): Promise<void> {
+  const d = db();
+  await d.transaction('rw', d.suppliers, d.outbox, async () => {
+    await d.suppliers.put(s);
+    await enqueueMutation({ kind: 'supplier.upsert', supplier: s });
+  });
+}
+
+export async function upsertPurchaseOrder(po: PurchaseOrder): Promise<void> {
+  const d = db();
+  await d.transaction('rw', d.purchaseOrders, d.outbox, async () => {
+    await d.purchaseOrders.put(po);
+    await enqueueMutation({ kind: 'po.upsert', purchaseOrder: po });
+  });
+}
+
+/** Rejected items: try again (e.g. after a role change) or throw away. */
+export async function retryRejected(seq: number): Promise<void> {
+  await db().outbox.update(seq, { status: 'pending', lastError: undefined });
+  requestSync(0);
+}
+export async function discardRejected(seq: number): Promise<void> {
+  await db().outbox.delete(seq);
+}
