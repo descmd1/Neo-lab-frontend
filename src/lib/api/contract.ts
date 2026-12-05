@@ -1,0 +1,363 @@
+/**
+ * API CONTRACT (frontend proposal for BE-03).
+ *
+ * These types are what the PWA expects from the Nest.js API. When Timi publishes the
+ * OpenAPI spec + generated TypeScript client (BE-03), replace this file with re-exports
+ * from the generated client, and fix any compile errors in src/lib/api/http-client.ts only.
+ * Screens never import fetch or endpoint paths directly.
+ *
+ * Conventions (agreed in the task plan / BE-02):
+ * - Money is an integer in minor units (kobo, pesewas, pence, cents). Field names end in `Minor`.
+ * - Quantities are decimals in the product's BASE unit unless the name says otherwise.
+ *   Field names end in `Base` when in base units. Backend should store numeric(14,4).
+ * - IDs are UUID v4 strings. Stock event IDs are generated ON THE DEVICE (idempotency key).
+ * - Timestamps are ISO-8601 UTC strings. Dates without time (expiry) are 'YYYY-MM-DD'.
+ * - Cost fields are OPTIONAL on every type: the API strips them for attendants (BE-05).
+ */
+
+export type Role = 'owner' | 'manager' | 'attendant';
+export type CurrencyCode = 'NGN' | 'GHS' | 'GBP' | 'USD' | 'EUR';
+export type ISODate = string; // '2026-12-06'
+export type ISODateTime = string; // '2026-12-06T10:15:00.000Z'
+export type UUID = string;
+
+// ---------- Auth & business (BE-04 / BE-05 / BE-06) ----------
+
+export interface Business {
+  id: UUID;
+  name: string;
+  currency: CurrencyCode;
+  createdAt: ISODateTime;
+}
+
+export interface User {
+  id: UUID;
+  name: string;
+  phone?: string;
+  email?: string;
+  role: Role;
+}
+
+export interface Session {
+  accessToken: string;
+  refreshToken: string;
+  /** epoch ms */
+  expiresAt: number;
+  user: User;
+  business: Business;
+}
+
+// ---------- Catalogue (BE-07 / BE-08 / BE-09) ----------
+
+export interface Unit {
+  id: UUID;
+  productId: UUID;
+  /** e.g. 'kg', '50 kg bag', 'cup', 'paint bucket' */
+  name: string;
+  /** How many BASE units are in ONE of this unit. Base unit has factor 1. */
+  factor: number;
+  isBase: boolean;
+  /** Selling price for one of this unit. Absent = not sold in this unit. */
+  sellPriceMinor?: number;
+  /** The unit pre-selected on the Quick Sale screen. Exactly one per product. */
+  isDefaultSale: boolean;
+  /** Whether fractional quantities (½ bag) are allowed when selling in this unit. */
+  allowFraction: boolean;
+}
+
+export interface Product {
+  id: UUID;
+  name: string;
+  category: string;
+  photoUrl?: string;
+  sku?: string;
+  /** Alert when on-hand (base units) falls to or below this. */
+  reorderLevelBase: number;
+  isFavourite: boolean;
+  /** Set when the product is deleted; deleted products still appear in pulls so devices can flag conflicts. */
+  deletedAt?: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+/** Product + units, as returned by GET /products/:id and in sync pulls. */
+export interface ProductWithUnits extends Product {
+  units: Unit[];
+}
+
+export interface CatalogueTemplate {
+  key: string;
+  name: string;
+  category: string;
+  units: Array<Pick<Unit, 'name' | 'factor' | 'isBase' | 'isDefaultSale' | 'allowFraction'>>;
+}
+
+// ---------- Batches & stock (BE-11 / BE-14 / BE-16) ----------
+
+export interface Batch {
+  id: UUID;
+  productId: UUID;
+  receivedAt: ISODateTime;
+  expiryDate?: ISODate;
+  qtyReceivedBase: number;
+  qtyRemainingBase: number;
+  /** stripped for attendants */
+  costPerBaseMinor?: number;
+  supplierId?: UUID;
+}
+
+export interface StockLevel {
+  productId: UUID;
+  qtyOnHandBase: number;
+  /** Quantity not tied to any batch (e.g. after a sale with no stock). Can be negative. */
+  looseQtyBase: number;
+  nearestExpiry?: ISODate;
+  /** stripped for attendants */
+  valueMinor?: number;
+  /** Last known cost per base unit; stripped for attendants */
+  lastCostPerBaseMinor?: number;
+}
+
+// ---------- Stock events (BE-10) — the heart of offline sync ----------
+
+export type SpoilageReason = 'expired' | 'spoiled' | 'damaged' | 'pests' | 'theft' | 'other';
+export type AdjustmentReason = 'found' | 'correction' | 'returned' | 'other';
+
+interface EventBase<T extends string, P> {
+  /** Client-generated UUID. Server MUST treat a repeated id as a duplicate (idempotency). */
+  id: UUID;
+  type: T;
+  businessId: UUID;
+  productId: UUID;
+  deviceId: string;
+  userId: UUID;
+  /** When it happened on the device. Server orders projection by (occurredAt, id). */
+  occurredAt: ISODateTime;
+  payload: P;
+}
+
+export type SaleEvent = EventBase<'sale', {
+  unitId: UUID;
+  qty: number; // in unitId
+  qtyBase: number;
+  unitPriceMinor: number;
+  totalMinor: number;
+}>;
+
+export type SaleVoidEvent = EventBase<'sale_void', { saleEventId: UUID }>;
+
+export type StockInEvent = EventBase<'stock_in', {
+  /** Client-generated batch id so the device can show the batch before sync. */
+  batchId: UUID;
+  unitId: UUID;
+  qty: number;
+  qtyBase: number;
+  costPerUnitMinor?: number;
+  totalCostMinor?: number;
+  expiryDate?: ISODate;
+  supplierId?: UUID;
+  purchaseOrderId?: UUID;
+}>;
+
+export type SpoilageEvent = EventBase<'spoilage', {
+  unitId: UUID;
+  qty: number;
+  qtyBase: number;
+  reason: SpoilageReason;
+  note?: string;
+}>;
+
+export type AdjustmentEvent = EventBase<'adjustment', {
+  qtyBaseDelta: number;
+  reason: AdjustmentReason;
+  note?: string;
+}>;
+
+/**
+ * One counted product within a stock count session (BE-17).
+ * Sets on-hand to `countedBase` AS OF occurredAt; any event after occurredAt
+ * (e.g. a sale on another device) still applies on top. This is what makes
+ * counting safe while the shop keeps selling.
+ */
+export type CountEvent = EventBase<'count', {
+  countSessionId: UUID;
+  expectedBase: number; // what this device expected; informational
+  countedBase: number;
+  unitId: UUID;
+  countedQty: number;
+}>;
+
+export type StockEvent =
+  | SaleEvent
+  | SaleVoidEvent
+  | StockInEvent
+  | SpoilageEvent
+  | AdjustmentEvent
+  | CountEvent;
+
+export type StockEventType = StockEvent['type'];
+
+/** POST /sync/events */
+export interface PushEventsRequest {
+  deviceId: string;
+  events: StockEvent[];
+}
+export interface PushEventsResponse {
+  accepted: UUID[];
+  /** Already received earlier — device should mark them synced. */
+  duplicates: UUID[];
+  /** Permanently invalid (bad payload, forbidden). Device should show them on the sync screen. */
+  rejected: Array<{ id: UUID; code: string; message: string }>;
+}
+
+// ---------- Catalogue mutations (offline-queued REST calls) ----------
+
+/**
+ * Non-event changes (catalogue, suppliers, POs) are queued on the device as mutations and
+ * replayed in order when online. Each has a client `mutationId` sent as `Idempotency-Key`.
+ */
+export type Mutation =
+  | { kind: 'units.replace'; productId: UUID; units: Unit[] }
+  | { kind: 'product.update'; productId: UUID; patch: Partial<Pick<Product, 'reorderLevelBase' | 'isFavourite' | 'name' | 'category'>> }
+  | { kind: 'supplier.upsert'; supplier: Supplier }
+  | { kind: 'po.upsert'; purchaseOrder: PurchaseOrder };
+
+// ---------- Sync pull (BE-12) / conflicts (BE-13) ----------
+
+export type ConflictKind = 'negative_stock' | 'product_deleted' | 'out_of_order';
+
+export interface Conflict {
+  id: UUID;
+  kind: ConflictKind;
+  productId: UUID;
+  eventId?: UUID;
+  message: string;
+  detectedAt: ISODateTime;
+  status: 'open' | 'resolved';
+  resolution?: 'accepted' | 'adjusted' | 'voided';
+}
+
+export type ConflictResolution =
+  | { action: 'accept' }
+  | { action: 'adjust'; qtyBase: number } // set on-hand to this
+  | { action: 'void' }; // void the offending sale
+
+/** GET /sync/pull?cursor= */
+export interface PullResponse {
+  /** Opaque. Send it back next time. */
+  cursor: string;
+  serverTime: ISODateTime;
+  /** true = these lists are complete, replace local copy. false = deltas only. */
+  full: boolean;
+  products: ProductWithUnits[];
+  stock: StockLevel[];
+  batches: Batch[];
+  conflicts: Conflict[];
+  suppliers: Supplier[];
+  purchaseOrders: PurchaseOrder[];
+  users: Array<Pick<User, 'id' | 'name' | 'role'>>;
+}
+
+// ---------- Alerts (BE-18) ----------
+
+export interface Alert {
+  id: UUID;
+  kind: 'low_stock' | 'near_expiry';
+  productId: UUID;
+  batchId?: UUID;
+  message: string;
+  createdAt: ISODateTime;
+}
+
+// ---------- Reports (BE-19 / BE-20) ----------
+
+export interface ReportQuery {
+  from: ISODate; // inclusive
+  to: ISODate; // inclusive
+}
+
+export interface ProductFigure {
+  productId: UUID;
+  name: string;
+  qtyBase: number;
+  baseUnitName: string;
+  salesMinor: number;
+}
+
+export interface ReportSummary {
+  from: ISODate;
+  to: ISODate;
+  currency: CurrencyCode;
+  salesMinor: number;
+  salesCount: number;
+  /** cost of what was sold — owner/manager only */
+  costOfSalesMinor?: number;
+  /** salesMinor - costOfSalesMinor — owner/manager only */
+  grossProfitMinor?: number;
+  marginPct?: number;
+  wasteValueMinor?: number;
+  stockValueMinor?: number;
+  daily: Array<{ date: ISODate; salesMinor: number }>;
+  topSellers: ProductFigure[];
+  slowMovers: ProductFigure[];
+  wasteByReason: Array<{ reason: SpoilageReason; valueMinor: number; count: number }>;
+  reorder: Array<{ productId: UUID; name: string; onHandBase: number; reorderLevelBase: number; baseUnitName: string }>;
+  generatedAt: ISODateTime;
+}
+
+export type CsvExportKind = 'summary' | 'stock' | 'sales';
+
+// ---------- Suppliers & purchasing (BE-25, P1) ----------
+
+export interface Supplier {
+  id: UUID;
+  name: string;
+  phone?: string;
+  leadTimeDays: number;
+  note?: string;
+  updatedAt: ISODateTime;
+}
+
+export interface PurchaseOrderLine {
+  productId: UUID;
+  unitId: UUID;
+  qty: number;
+  /** stripped for attendants */
+  expectedCostPerUnitMinor?: number;
+  receivedQty?: number;
+}
+
+export interface PurchaseOrder {
+  id: UUID;
+  supplierId: UUID;
+  status: 'draft' | 'sent' | 'received' | 'cancelled';
+  lines: PurchaseOrderLine[];
+  createdAt: ISODateTime;
+  expectedAt?: ISODate;
+  receivedAt?: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+export interface CostHistoryPoint {
+  productId: UUID;
+  supplierId?: UUID;
+  date: ISODateTime;
+  costPerBaseMinor: number;
+}
+
+// ---------- Errors ----------
+
+/** Thrown by the transport for network problems (offline, timeout, 5xx). Sync engine retries these. */
+export class NetworkError extends Error {
+  constructor(message = 'Network unavailable') {
+    super(message);
+    this.name = 'NetworkError';
+  }
+}
+
+/** Thrown for 4xx responses. Not retried. */
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
