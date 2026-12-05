@@ -2,7 +2,7 @@
 import type { SVGProps } from 'react';
 
 type P = SVGProps<SVGSVGElement>;
-const S = (props: P & { d: string | string[] }) => {
+const S = (props: Omit<P, 'd'> & { d: string | string[] }) => {
   const { d, ...rest } = props;
   return (
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden {...rest}>
