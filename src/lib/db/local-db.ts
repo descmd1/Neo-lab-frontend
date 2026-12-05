@@ -1,0 +1,144 @@
+import Dexie, { type Table } from 'dexie';
+import type {
+  Batch, Conflict, Mutation, ProductWithUnits, PurchaseOrder, StockEvent, StockLevel, Supplier, User,
+} from '../api/contract';
+import { uuid } from '../domain/ids';
+
+/**
+ * ON-DEVICE DATABASE (FE-04). IndexedDB via Dexie.
+ *
+ * Server-owned tables (replaced by sync pulls): products, stock, batches, conflicts, suppliers, purchaseOrders, users.
+ * Device-owned tables: outbox (events + mutations waiting to sync), counts (stock count sessions), kv (cursor, caches).
+ *
+ * Screens read: snapshot tables + outbox → projection (see src/lib/sync/local-stock.ts).
+ * Screens write: ONLY through src/lib/sync/actions.ts, which appends to the outbox.
+ */
+
+export type OutboxStatus = 'pending' | 'acked' | 'rejected';
+
+export interface OutboxEntry {
+  seq?: number; // auto-increment: preserves creation order
+  id: string; // event id or mutation id (idempotency key)
+  kind: 'event' | 'mutation';
+  status: OutboxStatus;
+  createdAt: string;
+  attempts: number;
+  lastError?: string;
+  event?: StockEvent;
+  mutation?: Mutation;
+}
+
+export interface CountLine {
+  productId: string;
+  unitId: string;
+  qty: number;
+  countedBase: number;
+  countedAt: string;
+  /** what the device expected when this line was counted; shown in review */
+  expectedBase: number;
+  /** mixed-unit entry, e.g. 2 × "50 kg bag" + 13 × "kg" */
+  parts?: Array<{ unitId: string; text: string }>;
+}
+
+export interface CountSession {
+  id: string;
+  scope: 'full' | 'partial';
+  status: 'counting' | 'submitted' | 'cancelled';
+  startedAt: string;
+  submittedAt?: string;
+  userId: string;
+  productIds: string[];
+  lines: Record<string, CountLine>;
+  /** chosen categories for a partial count, for display */
+  label: string;
+}
+
+/** Sales made on THIS phone (kept 7 days) — powers "recent sales" + undo + today's tally. */
+export interface JournalEntry {
+  id: string; // sale event id
+  productId: string;
+  productName: string;
+  unitName: string;
+  qty: number;
+  totalMinor: number;
+  occurredAt: string;
+  voided?: boolean;
+}
+
+export interface KV<T = unknown> {
+  key: string;
+  value: T;
+}
+
+export class LocalDb extends Dexie {
+  products!: Table<ProductWithUnits, string>;
+  stock!: Table<StockLevel, string>;
+  batches!: Table<Batch, string>;
+  conflicts!: Table<Conflict, string>;
+  suppliers!: Table<Supplier, string>;
+  purchaseOrders!: Table<PurchaseOrder, string>;
+  users!: Table<Pick<User, 'id' | 'name' | 'role'>, string>;
+  outbox!: Table<OutboxEntry, number>;
+  counts!: Table<CountSession, string>;
+  kv!: Table<KV, string>;
+  journal!: Table<JournalEntry, string>;
+
+  constructor(name: string) {
+    super(name);
+    this.version(1).stores({
+      products: 'id, name, category, isFavourite',
+      stock: 'productId',
+      batches: 'id, productId, expiryDate',
+      conflicts: 'id, status, productId',
+      suppliers: 'id, name',
+      purchaseOrders: 'id, supplierId, status',
+      users: 'id',
+      outbox: '++seq, &id, status, kind',
+      counts: 'id, status',
+      kv: 'key',
+      journal: 'id, occurredAt',
+    });
+  }
+}
+
+// ---------- device identity ----------
+
+/**
+ * One IndexedDB per "device". Real phones have one each. For the two-device demo on one laptop,
+ * open a second tab with ?device=B — it gets its own local DB but shares the mock server.
+ */
+export function deviceId(): string {
+  if (typeof window === 'undefined') return 'server-render';
+  try {
+    const param = new URLSearchParams(window.location.search).get('device');
+    if (param) sessionStorage.setItem('afroinv.deviceOverride', param);
+    const override = sessionStorage.getItem('afroinv.deviceOverride');
+    if (override) return `dev-${override}`;
+    let id = localStorage.getItem('afroinv.deviceId');
+    if (!id) {
+      id = uuid();
+      localStorage.setItem('afroinv.deviceId', id);
+    }
+    return id;
+  } catch {
+    return 'no-storage';
+  }
+}
+
+let instance: LocalDb | null = null;
+export function db(): LocalDb {
+  if (!instance) instance = new LocalDb(`afroinv-device-${deviceId()}`);
+  return instance;
+}
+
+/** Tests inject an isolated DB. */
+export function setDb(d: LocalDb | null): void {
+  instance = d;
+}
+
+export async function kvGet<T>(key: string): Promise<T | undefined> {
+  return (await db().kv.get(key))?.value as T | undefined;
+}
+export async function kvSet<T>(key: string, value: T): Promise<void> {
+  await db().kv.put({ key, value });
+}
