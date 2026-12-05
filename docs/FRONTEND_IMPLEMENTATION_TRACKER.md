@@ -6,10 +6,11 @@
 | Audit date | 2026-12-06 |
 | Audited commit | `ae04a58` (Initial commit) on `main` |
 | Current phase | **Phase 0 — Repository audit (complete, awaiting approval)** |
-| Source of truth | PRD: *Inventory Management Tool for Small Afro Food Businesses*; *Afro Food Inventory — MVP Task Plan* |
+| Source of truth | `PRD_Inventory_Management_Tool_for_Small_Afro_Food_Businesses.docx` (PRD, Nov 30 2026) and `Afro_Food_Inventory_MVP_Task_Plan.docx` (Task Plan). Both sit in the repo root and are not yet committed. |
 
-> **Status vocabulary:** NOT STARTED · IN PROGRESS · BLOCKED · IMPLEMENTED (code exists) · VERIFIED (acceptance criteria passed testing, with evidence) · DEFERRED.
+> **Status vocabulary:** NOT STARTED · IN PROGRESS · BLOCKED · IMPLEMENTED (code exists) · VERIFIED (the task's "Done when" criterion passed testing, with evidence) · DEFERRED.
 > No task is marked VERIFIED without recorded tests, actual results and evidence.
+> "Done when" text below is quoted verbatim from the Task Plan. It is the acceptance criterion for each task.
 
 ---
 
@@ -25,170 +26,191 @@ The repository was inspected in full: all tracked files, the working tree, local
 | 4 | Styling and design system | **None.** There is no Tailwind config, CSS or design tokens. |
 | 5 | State management | **None.** |
 | 6 | Authentication and session handling | **None.** |
-| 7 | API integration and OpenAPI/TS client | **None.** There is no OpenAPI spec, generated client or API base URL config. |
+| 7 | API integration and OpenAPI/TS client | **None.** There is no OpenAPI spec or generated client. The Task Plan makes BE-03 the source of both. |
 | 8 | Offline persistence and service worker | **None.** There is no Dexie, IndexedDB, service worker or web manifest. |
 | 9 | Product, sales and inventory functionality | **None.** |
 | 10 | Automated tests and CI | **None.** There is no test runner, Playwright, `.github/workflows` or lint config. |
 | 11 | Broken, incomplete or duplicated implementations | **None found**, because no implementation exists. |
 
-**Full file inventory:** `README.md`, which contains a single line: `# Neo-lab-frontend`.
-**Branches:** only `main` exists locally and on the remote. Both point at `ae04a58`.
-**Git history:** one commit.
+**Full file inventory:** `README.md`, which contains a single line: `# Neo-lab-frontend`. The two requirement documents are untracked.
+**Branches:** only `main` exists on the remote, at `ae04a58`.
 
 ### Conclusion
-This is a **greenfield** project. There is no existing architecture or convention to preserve, so the stack in the brief applies: Next.js, TypeScript, Tailwind, a PWA and Dexie. No existing code needs to be rewritten or justified.
+This is a **greenfield** project. There is no existing architecture or convention to preserve. The stack follows the PRD architecture diagram:
 
-### Source documents not present
-Neither the PRD nor the MVP Task Plan is in the repository, and neither has been provided to the engineer as a file. In particular, the **per-task acceptance criteria and inter-task dependencies from the MVP Task Plan are not available**. This tracker uses the FE IDs and titles from the implementation brief. The acceptance criteria columns stay empty until the Task Plan is supplied. They will not be written from general inventory-software assumptions. **Recommendation:** commit both documents to `docs/` (for example `docs/PRD.md` and `docs/MVP_TASK_PLAN.md`).
+- **Shop device (PWA):** Next.js, TypeScript and Tailwind.
+- **Offline storage:** an IndexedDB event queue that works with no internet.
+- **Service worker:** caches the app and provides background sync.
+- **Server:** syncs with a single Nest.js REST API ("Sync endpoint merges device event logs").
+- **Push:** via FCM.
 
 ---
 
-## 2. Existing implementation inventory
+## 2. What the source documents establish for the frontend
 
-| Asset | Exists? | Notes |
+These facts come from the PRD or the Task Plan. The frontend builds against them and does not reinterpret them.
+
+| Topic | Established fact | Source |
 |---|---|---|
-| App shell / navigation | No | — |
-| UI kit / design tokens | No | — |
-| PWA manifest / service worker / install prompt | No | — |
-| Dexie schema / outbox / sync engine | No | — |
-| Auth / onboarding screens | No | — |
-| Product / catalogue / units screens | No | — |
-| Quick Sale | No | — |
-| Stock-in / spoilage / adjustments / counts | No | — |
-| Alerts / push | No | — |
-| Reports / CSV | No | — |
-| Sync status / conflict review | No | — |
-| Activity log | No | — |
-| Unit / E2E tests, CI, bundle-size checks | No | — |
+| API contract | The backend publishes an OpenAPI spec and a **generated TypeScript client**. The frontend imports the typed client. The contract is frozen at the end of week 1. | Plan summary, BE-03 |
+| Sync write | `POST /sync/events`, idempotent by client UUID, with device, user and timestamp; append-only. | BE-10 |
+| Sync read | Deltas since a cursor, covering catalogue, units and a stock snapshot. | BE-12 |
+| Conflicts | Out-of-order events, negative stock and deleted products are **flagged, never overwritten**. | BE-13, PRD NFR |
+| Stock authority | The server rebuilds stock from events. FEFO happens on the server. | PRD architecture, BE-11, BE-16 |
+| Money | Stored as integer minor units. | BE-02 |
+| Auth | JWT plus refresh. An owner can log in from 2 devices. | BE-04 |
+| Roles | Owner, manager and attendant. **The server strips cost and margin fields and blocks deletes for attendants.** | BE-05, PRD |
+| Staff | The owner invites managers and attendants. | BE-06 |
+| Products | Name, category, photo, **optional** SKU/barcode, search. | PRD, BE-07 |
+| Barcode | The plan assumes **no counter barcode scanning in v1**, only an optional SKU field. This decision is due by the end of week 1. | Plan "Decide before end of week 1" |
+| Catalogue | Seeded on the server, with a bulk "add from catalogue" endpoint. | BE-08 |
+| Units | One base unit, many selling units with factors, fractional quantities. Example: 50 kg bag → kg → cup. | PRD, BE-09 |
+| Stock-in | Cost price, quantity and expiry create a batch. | BE-14 |
+| Write-offs | Reason codes. Each record carries the reason, user and value. | BE-15 |
+| Stock count | Full or partial session. Variance is calculated by the server (quantity and value), which then posts adjustment events. | BE-17 |
+| Alerts | Low stock (below the reorder level) and 3-day near-expiry, checked by a cron job. Web push via FCM, with duplicates removed: one push per item per day. | BE-18 |
+| Reports | Stock value, sales, gross margin, top/slow movers, waste by reason, and a weekly summary. **CSV is generated on the server** (BE-20). | BE-19, BE-20 |
+| Payments | Out of scope for the MVP. | PRD architecture note, Plan |
 
 ---
 
-## 3. FE task-to-code mapping and status
+## 3. Existing implementation inventory
 
-"Backend dependency" lists what the frontend needs from the Nest.js API before the task can be completed. It does not list what the frontend could build against a stub. Any work done against a stub is marked as such and never counts toward VERIFIED.
+There is nothing to inventory. No screen, component, data layer, test or CI pipeline exists (see §1).
 
-| ID | Task | Priority | Existing code | Status | Backend dependency | Can start now? |
+---
+
+## 4. FE task-to-code mapping and status
+
+Every row has existing code: **none**. Owners and weeks follow the Task Plan.
+
+| ID | Task (Task Plan wording) | Owner · Wk · Days | Depends on (Plan) | "Done when" (Plan, verbatim) | Status | Blocker / note |
 |---|---|---|---|---|---|---|
-| FE-01 | Wireframes / core flows | P0 | None | NOT STARTED | None | Yes. Format to be decided (Q1). |
-| FE-02 | UI kit and Tailwind design tokens | P0 | None | NOT STARTED | None | Yes. Brand inputs wanted (Q2). |
-| FE-03 | Next.js PWA scaffold | P0 | None | NOT STARTED | API base URL / env convention only | Yes |
-| FE-04 | Offline data layer and sync engine | P0 | None | **BLOCKED** | Sync push/pull contract, event schema, idempotency key semantics, cursor format, error codes (B1–B3) | Partially: Dexie schema, outbox and retry/backoff skeleton |
-| FE-05 | Authentication and onboarding | P0 | None | **BLOCKED** | Auth endpoints, token/session model, business creation, currency field, staff invitation flow (B4–B5) | UI only |
-| FE-06 | Product list, search, add/edit, photos | P0 | None | NOT STARTED | Product CRUD, image upload/storage contract (B6) | After FE-03/04 |
-| FE-07 | Preloaded Afro food catalogue picker | P0 | None | NOT STARTED | Catalogue source: API endpoint or bundled seed? (B7, Q5) | After FE-06 |
-| FE-08 | Units editor and conversion factors | P0 | None | NOT STARTED | Unit model: base unit, selling units, factor precision (B8) | After FE-06 |
-| FE-09 | Quick Sale | P0 | None | NOT STARTED | Sale event schema; FEFO stays server-side (B1, B9) | After FE-04/08 |
-| FE-10 | Role-aware UI | P0 | None | NOT STARTED | Role claims in session; server-side field stripping of cost/margin for attendants (B10) | After FE-05 |
-| FE-11 | Stock-in / delivery | P0 | None | NOT STARTED | Delivery/batch event schema, expiry date, optional supplier fields (B11) | After FE-04/08 |
-| FE-12 | Spoilage, damage and adjustments | P0 | None | NOT STARTED | Reason code list, adjustment event schema, role permissions (B12) | After FE-04 |
-| FE-13 | Stock count (full/partial, variance review) | P0 | None | NOT STARTED | Count session/event schema, variance computation ownership (B13) | After FE-04 |
-| FE-14 | Near-expiry and low-stock lists | P0 | None | NOT STARTED | Low-stock threshold model, near-expiry (3-day) query endpoint (B14) | After FE-11 |
-| FE-15 | Push subscription and in-app alerts | P0 | None | **BLOCKED** | VAPID public key, subscription endpoint, alert feed endpoint (B15) | Permission UX only |
-| FE-16 | Reports, weekly summary, CSV export | P0 | None | **BLOCKED** | Report endpoints (stock value, sales, gross margin, top/slow movers, waste by reason); CSV generated server- or client-side? (B16, Q7) | No |
-| FE-17 | Sync status and conflict review | P0 | None | **BLOCKED** | Conflict representation and allowed resolution actions (B3) | Status indicator only |
-| FE-18 | Activity log | P0 | None | NOT STARTED | Activity feed endpoint and filters (B17) | After FE-04 |
-| FE-19 | Empty states, plain-language copy, first-run tips | P0 | None | NOT STARTED | None | Alongside each feature |
-| FE-20 | Performance optimisation | P0 | None | NOT STARTED | None | Budgets set in FE-03; tuning later |
-| FE-21 | Playwright E2E and device testing | P0 | None | NOT STARTED | Test/staging backend with seed data; two physical Android 9+ / 2 GB devices (Q9) | Harness in FE-03 |
-| FE-22 | Recipes | P1 | None | **DEFERRED** | — | Out of MVP scope |
-| FE-23 | Suppliers and purchase orders | P1 | None | **DEFERRED** | — | Out of MVP scope. FE-11 uses only the supplier fields the stock-in contract supports. |
-| FE-24 | Multi-location and transfers | P1 | None | **DEFERRED** | — | Out of MVP scope |
+| FE-01 | Wireframes for core flows: onboarding, add product, 3-tap sale, stock-in, count, alerts, reports | Waarith · 1 · 3 | — | Flows approved by Chris by mid-W1 | NOT STARTED | A **design** deliverable. Its format and where it lives are undecided (Q1). |
+| FE-02 | UI kit as Tailwind tokens + hi-fi screens (sale & stock-in first) | Waarith · 1 · 4 | FE-01 | Sale + stock-in screens ready end W1; rest by W2 | NOT STARTED | The hi-fi screens come from design. Engineering turns the tokens into Tailwind config and components. |
+| FE-03 | Next.js PWA scaffold: TS, Tailwind, manifest, service worker, installable, bundle budget <5 MB, CI | Chris · 1 · 1.5 | — | Installs on Android 9; CI fails if bundle >5 MB | NOT STARTED | **Unblocked. Recommended first.** |
+| FE-04 | Offline data layer: IndexedDB (Dexie), local event outbox, sync engine (push/pull, retry, backoff) | Chris · 1 · 4 | FE-03, BE-03 | Events created offline reach server once online, no duplicates | **BLOCKED** | Needs BE-03 (typed client), BE-10 and BE-12. The Dexie schema, outbox and retry/backoff can be built first behind a transport interface. |
+| FE-05 | Auth & onboarding: sign-up, business setup, currency, invite staff | Pascal · 2 · 2 | BE-04 | New owner set up in <2 min | **BLOCKED** | BE-04 and BE-06 |
+| FE-06 | Product list, search, add/edit product with photo (compressed client-side) | Pascal · 2 · 2 | BE-07 | Works offline from local DB | **BLOCKED** | BE-07, plus FE-04 for the local DB |
+| FE-07 | Catalogue picker: bulk add from preloaded afro food catalogue | Pascal · 3 · 1.5 | BE-08 | 30 products added in <20 min (PRD target) | **BLOCKED** | BE-08 |
+| FE-08 | Units editor: base unit + selling units with factors, fractional qty input | Chris · 3 · 1.5 | BE-09 | Owner sets bag → kg → cup without help | **BLOCKED** | BE-09 |
+| FE-09 | Quick Sale screen: favourites grid, unit picker, works offline | Chris · 3 · 2.5 | FE-04 | Sale in 3 taps / <5 s on a 2 GB Android | NOT STARTED | Indirectly blocked through FE-04. The unit picker also needs FE-08 / BE-09. The Plan does not list that dependency (D3). |
+| FE-10 | Role-aware UI: hide cost, margin and delete for attendants | Pascal · 3 · 1 | BE-05 | Attendant view shows no cost anywhere | **BLOCKED** | BE-05 |
+| FE-11 | Stock-in (delivery): supplier, qty, cost, expiry → batch | Pascal · 4 · 1.5 | BE-14 | Delivery logged in <30 s | **BLOCKED** | BE-14. The supplier field's shape is unclear, because supplier management is P1 (Q4). |
+| FE-12 | Spoilage / damage / adjustment with reasons | Pascal · 4 · 1 | BE-15 | Reason required; value shown to owner | **BLOCKED** | BE-15. The reason-code list and whether managers see the value are open (Q6). |
+| FE-13 | Stock count flow: full/partial, counting UI, variance review & confirm | Chris · 4 · 2.5 | BE-17 | Count of 50 items works fully offline | **BLOCKED** | BE-17. How offline counting fits a server-computed variance is open (Q7). |
+| FE-14 | Near-expiry and low-stock lists | Pascal · 4 · 1 | BE-16 | Lists match server alerts | **BLOCKED** | BE-16 and BE-18 |
+| FE-15 | Push subscription + in-app alerts centre | Pascal · 5 · 1.5 | BE-18 | Push arrives on Android Chrome | **BLOCKED** | BE-18. The FCM web config or VAPID key is needed (R3). |
+| FE-16 | Reports & weekly summary dashboard + CSV download | Chris · 5 · 2.5 | BE-19 | Owner sees sales, margin, top sellers, waste, reorder list | **BLOCKED** | BE-19 and BE-20 |
+| FE-17 | Sync status indicator + conflict review screen | Chris · 5 · 1 | BE-13 | Pending count visible; flagged conflicts resolvable | **BLOCKED** | BE-13. The pending count can be built after FE-04. The resolution actions must come from the BE-13 contract. |
+| FE-18 | Activity log (who changed what, when) | Pascal · 5 · 1 | BE-10 | Every change shows user and time | **BLOCKED** | BE-10, plus a read endpoint for the activity feed (not specified, B7) |
+| FE-19 | Empty states, plain-word copy, first-run tips | Waarith · 5 · 1.5 | FE-02 | No accounting jargon anywhere | NOT STARTED | Copy and design come from Waarith. Engineering applies them in each feature batch. |
+| FE-20 | Performance pass: code-split, image compression, 3G first load <3 s | Chris · 6 · 1.5 | FE-16 | Lighthouse on throttled 3G: load <3 s | NOT STARTED | Budgets are enforced from FE-03 onward. The final pass comes after FE-16. |
+| FE-21 | E2E tests (Playwright) for offline sale, stock-in, count, sync; device testing | Pascal · 6 · 2 | FE-17 | Green on CI + tested on 2 low-end Androids | NOT STARTED | The harness is set up in FE-03. Needs a staging backend (BE-01) and 2 physical devices (Q9). |
+| FE-22 | Recipes UI (menu items, ingredients, cost per portion) | Pascal · Pilot · 2.5 | BE-26 | — | **DEFERRED** | P1 |
+| FE-23 | Suppliers & purchase orders UI | Chris · Pilot · 2 | BE-25 | — | **DEFERRED** | P1 |
+| FE-24 | Location switcher + transfers | Pascal · Pilot · 2 | BE-27 | — | **DEFERRED** | P1 |
 
-**Summary:** 0 VERIFIED, 0 IMPLEMENTED, 0 IN PROGRESS, 5 BLOCKED, 16 NOT STARTED, 3 DEFERRED.
-
----
-
-## 4. Missing backend contracts and dependencies (blockers)
-
-No OpenAPI spec or generated TypeScript client is available. Per the engineering rules, no endpoint or schema will be invented. Each item below needs a contract from the backend team, preferably as an OpenAPI document from Nest.js `@nestjs/swagger` that can generate the client.
-
-| ID | Contract needed | Blocks |
-|---|---|---|
-| B0 | **OpenAPI spec location and client-generation approach**: the repo URL or spec URL for the Nest.js backend | All API work |
-| B1 | Event envelope: client event ID (UUID v4 or v7?), device ID, business ID, actor, client timestamp, event type, payload schema per type | FE-04, 09, 11, 12, 13 |
-| B2 | Sync protocol: push endpoint (batch size, per-event ack and reject), pull endpoint (cursor or high-water mark), idempotency guarantees for duplicate event IDs, retryable vs permanent error codes | FE-04 |
-| B3 | Conflict model: what the server treats as a conflict (for example a negative stock result or an edit to a deleted product), how it is returned, and which resolution actions the client may offer | FE-04, FE-17 |
-| B4 | Auth: register, login, refresh, logout; token type and storage (httpOnly cookie or bearer); session lifetime while offline | FE-05 |
-| B5 | Business onboarding (name, currency: NGN/GHS/GBP/USD/EUR) and staff invitation (by phone, email or code?), role assignment | FE-05, FE-10 |
-| B6 | Product CRUD and image upload (direct upload, presigned URL, size limits) | FE-06 |
-| B7 | Afro food catalogue data: source, fields, and whether it is served by API or bundled | FE-07 |
-| B8 | Unit model: base unit, selling units, conversion factor type and precision, allowed fractional quantities | FE-08, 09, 11, 13 |
-| B9 | Sale event: price source (per selling unit?), discounts or none, payment method or none; confirmation that FEFO is applied only server-side | FE-09 |
-| B10 | Role permissions matrix (owner, manager, attendant) and confirmation that the API strips cost/margin for attendants. Client-side hiding alone is not a security control. | FE-10, 16 |
-| B11 | Delivery/batch event: quantity, unit, cost, expiry date, batch reference, supplier fields (if any) | FE-11 |
-| B12 | Spoilage/damage reason list (fixed enum or configurable) and adjustment semantics | FE-12, 16 |
-| B13 | Stock count: full vs partial scope, how expected quantity is snapshotted offline, who computes variance, approval step | FE-13 |
-| B14 | Low-stock threshold (per product? per unit?) and the near-expiry query (3 days, by business timezone?) | FE-14, 15 |
-| B15 | Web Push: VAPID public key, subscribe/unsubscribe endpoints, alert types, in-app alert feed and read state | FE-15 |
-| B16 | Reports: endpoints, date ranges, weekly summary definition (week start day, timezone), CSV format and generation side | FE-16 |
-| B17 | Activity log: event feed, pagination, filters, which actions are logged | FE-18 |
+**Summary:** 0 VERIFIED · 0 IMPLEMENTED · 0 IN PROGRESS · 14 BLOCKED · 7 NOT STARTED · 3 DEFERRED.
+**The critical external blocker is BE-03, the OpenAPI spec and generated TypeScript client.** Every BLOCKED task depends on it, in addition to its own BE task.
 
 ---
 
-## 5. Technical risks
+## 5. Missing backend contracts and dependencies
+
+No backend contract is available to the frontend yet. Per the engineering rules, no endpoint or schema will be invented beyond `POST /sync/events`, which BE-10 names. Each item below is expected to be answered by the BE-03 OpenAPI spec.
+
+| ID | Contract needed from the backend | BE task | Blocks |
+|---|---|---|---|
+| B0 | **Location of the backend repo, OpenAPI spec and generated TS client; staging URL** | BE-01, BE-03 | All API work |
+| B1 | Event envelope and payload schema for each event type: sale, stock-in, adjustment, spoilage, count, product and unit changes. Client UUID version. | BE-02, BE-10 | FE-04, 06, 08, 09, 11, 12, 13 |
+| B2 | `POST /sync/events` request and response: per-event acknowledgement or rejection, batch limits, retryable vs permanent errors. Pull endpoint: cursor format and delta payload. | BE-10, BE-12 | FE-04 |
+| B3 | How conflict flags are represented, how the client fetches them, and **which resolution actions are allowed** | BE-13 | FE-17 |
+| B4 | Auth endpoints, token storage (cookie or bearer), refresh behaviour, and **token expiry while a device is offline** | BE-04 | FE-05, FE-04 |
+| B5 | Business onboarding fields; invite mechanism (email, phone or link) and how an invite is accepted | BE-04, BE-06 | FE-05 |
+| B6 | Photo upload mechanism and size limits; search endpoint | BE-07 | FE-06 |
+| B7 | **Activity log read endpoint.** No BE task defines one. BE-10 only covers ingestion. | — (gap) | FE-18 |
+| B8 | **Alerts read endpoint for the in-app alerts centre** and read/unread state. BE-18 covers only the push engine. | BE-18 (partial gap) | FE-14, FE-15 |
+| B9 | Reorder level field: per product, and in which unit | BE-07, BE-18 | FE-06, FE-14 |
+| B10 | Weekly summary definition: week start and timezone. CSV endpoints. | BE-19, BE-20 | FE-16 |
+| B11 | Price model: selling price per selling unit? | BE-07, BE-09 | FE-08, FE-09 |
+
+---
+
+## 6. Inconsistencies found between the documents
+
+| # | Inconsistency | Impact | Proposed handling |
+|---|---|---|---|
+| D1 | The PRD says the MVP takes about 10 weeks; the Task Plan says 6 weeks (P0 in weeks 1–6). | Schedule only | Follow the Task Plan for sequencing. |
+| D2 | **FE-11 "supplier" vs P1 suppliers.** Stock-in records a supplier, but the supplier list and management are P1 (BE-25, FE-23). BE-02 does include a `supplier` table. | Scope creep risk | Show supplier only as the BE-14 contract defines it (probably a free-text name). Build no supplier management until P1. (Q4) |
+| D3 | FE-09 lists only FE-04 as a dependency, but its "unit picker" needs units (FE-08 / BE-09). | Sequencing | Build FE-08 before FE-09, as Week 3 of the plan already does. |
+| D4 | FE-14 depends on BE-16 (FEFO), but its criterion "Lists match server alerts" needs BE-18 (alerts engine). | Sequencing | Treat BE-18 as an additional dependency. |
+| D5 | The PRD user story describes recipes (P1), and the PRD persona "Food vendor" needs recipe deduction. | Scope | Recipes stay DEFERRED (FE-22). |
+| D6 | The PRD diagram shows the service worker doing "background sync". The Background Sync API exists only in Chromium browsers. | Fine on Android Chrome; not on iOS Safari | Use Background Sync when available, and always fall back to syncing on app open and when the device comes back online. |
+
+---
+
+## 7. Technical risks
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| R1 | **Source documents not in the repo.** Acceptance criteria may drift from the brief. | Mis-scoped work | Commit the PRD and Task Plan to `docs/` before FE-04. |
-| R2 | **No backend contract yet.** Offline sync is the core of the product and cannot be finished without B1–B3. | Rework of FE-04 and every feature on top of it | Agree on B1–B3 first. Build the Dexie outbox and retry skeleton with a transport interface, and wire the real API only when the contract exists. |
-| R3 | **Next.js and the service worker.** The App Router has no built-in SW. Common plugins (`next-pwa`) are poorly maintained. Serwist is the current maintained option. | Broken offline shell or stale caches | Choose in FE-03 and verify offline cold start in Playwright. |
-| R4 | **5 MB bundle and 3 s on 3G** on 2 GB Android 9 (Chrome WebView or Chrome ≥ 69). | Fails NFRs | Set a bundle-size CI gate in FE-03 and keep dependencies minimal (no large UI or chart libraries). Make Lighthouse CI on throttled 3G part of FE-20. |
-| R5 | **Browser support on Android 9.** Updated Chrome is fine, but some users may run an outdated WebView or browser. | Runtime errors | Set an explicit browserslist and test on real devices (FE-21). |
-| R6 | **IndexedDB eviction** under storage pressure on low-RAM devices could lose unsynced events. | Data loss, which breaks the "never discard events" rule | Call `navigator.storage.persist()`, show the pending-event count in the UI, and warn before logout while events are unsynced. |
-| R7 | **Auth while offline.** Sales must work offline, but tokens expire. | Attendant locked out mid-shift | Needs a backend decision (B4). Keep pending events tied to the original actor. |
-| R8 | **Financial data leakage.** Hiding cost or margin only in the UI still lets attendants see it in Dexie and network payloads. | Breaks the attendant restriction | The server must strip fields per role (B10). The client must not cache them for attendant sessions. |
-| R9 | **Fractional quantities and money.** Floating-point errors in conversions and currency. | Wrong totals | Use integer minor units for money and a decimal-safe representation for quantities. Must match the backend's choice (B8). |
-| R10 | **Clock skew between devices** affects event ordering and the 3-day expiry window. | Wrong alerts or ordering | The server is authoritative. The client timestamp is informational only (B1, B14). |
-| R11 | **Image upload on 3G.** | Slow, failed uploads | Compress on the client before upload and queue uploads in the outbox (B6). |
-| R12 | **Device testing needs physical hardware.** FE-21 requires two low-end Android devices. | Cannot reach VERIFIED for FE-09, 20 and 21 | Arrange devices (Q9). Emulator results are recorded as such, not as device evidence. |
+| R1 | **BE-03 is late or not frozen in week 1.** | FE-04 and everything after it stall or need rework | Build the Dexie outbox and engine behind a transport interface. Wire the generated client as soon as it lands. |
+| R2 | **Next.js App Router has no built-in service worker.** `next-pwa` is poorly maintained; Serwist is the maintained successor. | Broken offline shell or stale caches | Choose in FE-03 and prove an offline cold start in Playwright. |
+| R3 | **The FCM web SDK is large** (Firebase JS adds a lot of bundle weight). | Puts the 5 MB and 3 s-on-3G budgets at risk | Prefer the standard Push API with FCM's VAPID key. Load Firebase only if the backend requires it, and lazy-load it. Agree with the BE-18 owner. |
+| R4 | **5 MB bundle and under 3 s on 3G** on 2 GB Android 9. | Fails the NFRs | Bundle-size CI gate from FE-03. Minimal dependencies: no heavy UI or chart libraries. Lighthouse CI on throttled 3G. |
+| R5 | **IndexedDB eviction** under storage pressure on low-RAM devices. | Loses unsynced events, which breaks the "never discard" rule | Request `navigator.storage.persist()`, always show the pending count (FE-17), and warn before logout while events are unsynced. |
+| R6 | **Token expiry while offline** (JWT + refresh). | An attendant is locked out mid-shift, or events can't be attributed | Needs a decision with the backend (B4). Queued events keep the original user and device. |
+| R7 | **Cost and margin leaking to attendants.** | Breaks the PRD role rule | BE-05 strips fields on the server. The client also never stores or renders those fields for attendant sessions. FE-10 is tested against a real attendant token. |
+| R8 | **Errors in fractional quantities and money.** | Wrong stock or totals | Integer minor units for money (BE-02). Use the backend's decimal representation for quantities and avoid float arithmetic for display conversions. |
+| R9 | **Offline stock count of 50 items** when the server computes the variance (BE-17). | FE-13's criterion is hard to meet | Capture counts offline against the last stock snapshot (BE-12), then show the server's variance after sync. (Q7) |
+| R10 | **Device testing needs physical hardware.** | FE-09, FE-20 and FE-21 can't reach VERIFIED | Arrange 2 low-end Androids (Q9). Emulator results are recorded as such. |
+| R11 | **Holidays.** A Dec 7 start puts Christmas and New Year in weeks 3–4, which the Task Plan itself flags. | Schedule | A planning decision, recorded here only. |
 
 ---
 
-## 6. Proposed implementation sequence
+## 8. Proposed implementation sequence
 
-Each batch is a separate branch and commit series, pushed and reviewed independently.
+Each batch gets its own branch and focused commits. Each is pushed separately for review.
 
-| Batch | Phase | Tasks | Notes |
-|---|---|---|---|
-| 0 | 0 | Audit (this document) | Awaiting approval |
-| 1a | 1 | FE-03 scaffold: Next.js + TS + Tailwind, lint, unit-test runner, CI | Foundation for everything else |
-| 1b | 1 | FE-03 PWA: manifest, service worker, install prompt, offline shell, bundle-size CI gate | Verify offline cold start |
-| 1c | 1 | FE-02 design tokens and UI kit | Mobile-first, plain-English copy conventions |
-| 1d | 1 | FE-01 core-flow wireframes and app shell / navigation | Format per Q1 |
-| 2a | 2 | FE-04 Dexie schema, durable outbox, client IDs, retry/backoff with a transport interface | Can proceed before B2, transport stubbed |
-| 2b | 2 | FE-04 real push/pull and FE-17 sync status and conflict review | **Requires B0–B3** |
-| 3 | 3 | FE-05 → FE-10 → FE-06 → FE-07 | Requires B4–B7, B10 |
-| 4 | 4 | FE-08 → FE-09 | Requires B8–B9 |
-| 5 | 5 | FE-11 → FE-12 → FE-13 → FE-14 → FE-18 | Requires B11–B14, B17 |
-| 6 | 6 | FE-15 → FE-16 | Requires B15–B16 |
-| 7 | 7 | FE-19 sweep, FE-20, FE-21 | FE-19 copy is applied during every batch; this is the final pass |
+| Batch | Phase | Tasks | Depends on | Notes |
+|---|---|---|---|---|
+| 0 | 0 | Audit (this document) | — | Awaiting approval |
+| 1a | 1 | FE-03: Next.js + TS + Tailwind scaffold, lint, typecheck, unit-test runner, GitHub Actions CI | — | |
+| 1b | 1 | FE-03: manifest, service worker, install prompt, offline app shell, **CI bundle gate (5 MB)**, Playwright harness | 1a | Criterion: installs on Android 9; CI fails if the bundle is over 5 MB |
+| 1c | 1 | FE-02: Tailwind tokens and base components (buttons, inputs, list rows, sheets, number keypad, currency display) | FE-01 inputs | Uses Waarith's tokens when available. Neutral placeholders are marked as such until then. |
+| 1d | 1 | FE-01 app shell: mobile navigation and route skeleton for the core flows | FE-01 | No business data; empty screens only |
+| 2a | 2 | FE-04: Dexie schema, durable outbox, client UUIDs, retry/backoff, sync state machine behind a transport interface, unit tests | 1a | Testable without the backend |
+| 2b | 2 | FE-04: real push/pull via the generated client; FE-17 pending-count indicator | **BE-03, BE-10, BE-12** | |
+| 3 | 3 | FE-05 → FE-10 → FE-06 → FE-07 | BE-04–BE-08 | |
+| 4 | 4 | FE-08 → FE-09 | BE-09, FE-04 | Time the 3-tap / <5 s criterion on a device |
+| 5 | 5 | FE-11 → FE-12 → FE-13 → FE-14 → FE-18 | BE-14–BE-18, B7 | |
+| 6 | 6 | FE-17 conflict review → FE-15 → FE-16 | BE-13, BE-18–BE-20, B3, B8 | |
+| 7 | 7 | FE-19 final sweep, FE-20, FE-21 | All | |
 
 ---
 
-## 7. Unresolved product decisions
+## 9. Unresolved product decisions
 
 | # | Question | Affects |
 |---|---|---|
-| Q1 | FE-01 deliverable: design-tool wireframes (Figma), low-fidelity in-repo docs, or a clickable coded prototype of core flows? | FE-01 |
-| Q2 | Brand: name shown in the app (the repo is "Neo-lab", the product is "Afro Food Inventory"), logo, primary colours, fonts? | FE-02, FE-03 manifest |
-| Q3 | Package manager (npm or pnpm) and hosting target (Vercel, self-hosted Node, static export)? Hosting affects the SW and the API proxy. | FE-03 |
-| Q4 | Where is the backend repo or OpenAPI spec, and is there a staging environment? | All API work |
-| Q5 | Is the Afro food catalogue fixed (bundled) or managed server-side? Does it ship default units or conversion factors? | FE-07, FE-08 |
-| Q6 | Who may delete what? (The PRD forbids attendants from "prohibited" deletes; the exact matrix is needed.) Can a manager see cost or margin? | FE-10, FE-12 |
-| Q7 | CSV export: server-generated download or client-generated from report data? | FE-16 |
-| Q8 | Quick Sale favourites: set per business or per user? How many? Is a sale one item or a basket? | FE-09 |
-| Q9 | Which two physical low-end Android devices will be used for FE-21 and FE-09 timing, and who runs them? | FE-09, FE-20, FE-21 |
-| Q10 | Must stock counts and variance review work fully offline, including approval, or only data capture? | FE-13 |
-| Q11 | Login identity: phone number or email? This matters for the target market. | FE-05 |
-| Q12 | Language: English only for the MVP, with i18n scaffolding now or later? | FE-02, FE-19 |
+| Q1 | FE-01 and FE-02 are owned by Waarith (design). Where do the wireframes, hi-fi screens and tokens live (Figma link?), and should engineering wait for them or build with neutral placeholders? | FE-01, FE-02, FE-19 |
+| Q2 | Product name and branding. The PRD says "Working name: TBD" and the repo is "Neo-lab". What name, icon and colours go in the manifest? | FE-03 |
+| Q3 | Package manager (npm or pnpm) and hosting target for the PWA (Vercel or self-hosted). | FE-03 |
+| Q4 | What does "supplier" in stock-in (FE-11) mean in P0: a free-text name on the batch, or a pick from a supplier list (P1)? | FE-11 |
+| Q5 | Launch market: Nigeria or diaspora (UK/US)? An open PRD question, due by the end of week 1. It affects the default currency, phone/email login and copy. | FE-05, FE-19 |
+| Q6 | Can managers see cost, margin and write-off value? The PRD restricts only attendants. FE-12 says "value shown to owner". | FE-10, FE-12, FE-16 |
+| Q7 | Stock count offline: is it acceptable to capture counts offline and review the variance after sync (server-computed per BE-17), or must the variance be previewed offline? | FE-13 |
+| Q8 | Quick Sale favourites: set per business or per user, and how many? One item per sale, or a basket? | FE-09 |
+| Q9 | Which two physical low-end Android devices are used for FE-21 and FE-09 timing? | FE-09, FE-20, FE-21 |
+| Q10 | Should the two requirement `.docx` files be committed to the repo (for example `docs/requirements/`)? | Traceability |
 
 ---
 
-## 8. Batch log
+## 10. Batch log
 
 ### Batch 0 — Phase 0 audit (2026-12-06)
-- **Work:** Inspected the full repository (tracked files, working tree, local branches, remote refs) and created this tracker.
-- **Files changed:** `docs/FRONTEND_IMPLEMENTATION_TRACKER.md` (new).
-- **Tests run:** None. This batch changes documentation only, and no test tooling exists yet.
-- **Blockers:** Source documents missing from the repo (R1); backend contracts B0–B17.
-- **Next recommended task:** FE-03 (batch 1a). It has no backend dependency and every other task depends on it.
+- **Work:** Inspected the full repository and read both source documents, including the PRD's architecture and release-plan diagrams. Created this tracker with FE IDs, owners, dependencies and verbatim "Done when" criteria from the Task Plan.
+- **Files changed:** `docs/FRONTEND_IMPLEMENTATION_TRACKER.md` (new, then revised after the source documents arrived).
+- **Tests run:** None. Documentation only; no test tooling exists yet.
+- **Blockers:** BE-03 (OpenAPI spec and typed client) and the other BE tasks listed in §4; contract gaps B7 (activity feed) and B8 (alerts read endpoint).
+- **Next recommended task:** FE-03 batch 1a. It has no dependencies, and FE-04 (the critical path) depends on it.
