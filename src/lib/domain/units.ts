@@ -64,13 +64,14 @@ export function formatQty(n: number): string {
   return `${sign}${Number(a.toFixed(2))}`;
 }
 
-/** Display a base quantity in the most natural unit (largest unit where qty >= 1), e.g. "2 bags + 13 kg" → "2.26 bags". */
+/** Display a base quantity readably: base unit ("95 kg"), or the next unit up for very large counts ("24 pack (100)"). */
 export function formatInBestUnit(qtyBase: number, units: Unit[]): string {
   if (!units.length) return formatQty(qtyBase);
-  const sorted = [...units].sort((a, b) => b.factor - a.factor);
-  const base = units.find((u) => u.isBase) ?? sorted[sorted.length - 1];
-  const pick = sorted.find((u) => Math.abs(qtyBase) >= u.factor && Math.abs(qtyBase / u.factor) < 1000) ?? base;
-  return `${formatQty(fromBase(qtyBase, pick))} ${pick.name}`;
+  const base = units.find((u) => u.isBase) ?? [...units].sort((a, b) => a.factor - b.factor)[0];
+  if (Math.abs(qtyBase) < 1000) return `${formatQty(qtyBase)} ${base.name}`;
+  const bigger = [...units].filter((u) => u.factor > 1).sort((a, b) => a.factor - b.factor)[0];
+  const u = bigger ?? base;
+  return `${formatQty(fromBase(qtyBase, u))} ${u.name}`;
 }
 
 export function baseUnit(units: Unit[]): Unit | undefined {

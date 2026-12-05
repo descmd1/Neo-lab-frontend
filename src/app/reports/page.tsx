@@ -109,7 +109,7 @@ function Reports() {
             <h2 className="font-bold">Sales by day</h2>
             <div className="mt-3 flex h-32 items-end gap-1" role="img" aria-label="Sales by day bar chart">
               {r.daily.map((d) => (
-                <div key={d.date} className="group flex flex-1 flex-col items-center justify-end gap-1">
+                <div key={d.date} className="flex h-full flex-1 flex-col items-center justify-end">
                   <div className="w-full rounded-t-md bg-brand-500" style={{ height: `${Math.max(2, (d.salesMinor / maxDay) * 100)}%` }} title={`${fmtDate(d.date)}: ${formatMoney(d.salesMinor, currency)}`} />
                 </div>
               ))}
