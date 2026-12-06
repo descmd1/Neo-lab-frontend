@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convert, describeChain, formatQty, parseQuantity, resolveFactors, toBase, fromBase, type UnitDraft } from '@/lib/domain/units';
+import { convert, describeChain, draftsFromUnits, formatQty, parseQuantity, resolveFactors, toBase, fromBase, unitsFromDrafts, type UnitDraft } from '@/lib/domain/units';
 
 describe('parseQuantity (fractional input at the counter)', () => {
   it.each([
@@ -52,5 +52,46 @@ describe('units editor: bag → kg → cup (FE-08 / BE-09)', () => {
       '1 bag = 50 kg = 200 cup',
       '1 kg = 4 cup',
     ]);
+  });
+});
+
+describe('units editor: saved units ↔ editor rows (FE-08)', () => {
+  const units = [
+    { id: 'u-kg', productId: 'p', name: 'kg', factor: 1, isBase: true, sellPriceMinor: 120000, isDefaultSale: false, allowFraction: true },
+    { id: 'u-cup', productId: 'p', name: 'cup', factor: 0.25, isBase: false, sellPriceMinor: 35000, isDefaultSale: true, allowFraction: false },
+    { id: 'u-bag', productId: 'p', name: '50 kg bag', factor: 50, isBase: false, sellPriceMinor: undefined, isDefaultSale: false, allowFraction: true },
+  ];
+
+  it('round-trips without changing anything', () => {
+    const drafts = draftsFromUnits(units);
+    expect(drafts.map((d) => [d.name, d.amount, d.sellPrice])).toEqual([['cup', '¼', '350'], ['kg', '1', '1200'], ['50 kg bag', '50', '']]);
+    const r = resolveFactors(drafts);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const back = unitsFromDrafts(drafts, r.factors, 'p', () => 'new');
+    expect([...back].sort((a, b) => a.factor - b.factor)).toEqual([...units].sort((a, b) => a.factor - b.factor));
+  });
+
+  it('keeps existing ids, gives new units fresh ids and exactly one default sale unit', () => {
+    const drafts = draftsFromUnits(units).map((d) => ({ ...d, isDefaultSale: false }));
+    drafts.push({ key: 'tmp', name: 'paint bucket', isBase: false, amount: '16', relativeToKey: 'u-cup', sellPrice: '4,600', isDefaultSale: false, allowFraction: false });
+    // no default chosen and prices present → resolveFactors asks for one
+    expect(resolveFactors(drafts).ok).toBe(false);
+    drafts[3].isDefaultSale = true;
+    const r = resolveFactors(drafts);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const out = unitsFromDrafts(drafts, r.factors, 'p', () => 'fresh-id');
+    const bucket = out.find((u) => u.name === 'paint bucket')!;
+    expect(bucket).toMatchObject({ id: 'fresh-id', factor: 4, sellPriceMinor: 460000, isDefaultSale: true });
+    expect(out.filter((u) => u.isDefaultSale)).toHaveLength(1);
+  });
+
+  it('falls back to the base unit as default when nothing is priced', () => {
+    const drafts = draftsFromUnits(units).map((d) => ({ ...d, sellPrice: '', isDefaultSale: false }));
+    const r = resolveFactors(drafts);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(unitsFromDrafts(drafts, r.factors, 'p', () => 'x').find((u) => u.isDefaultSale)?.name).toBe('kg');
   });
 });

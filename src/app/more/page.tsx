@@ -25,6 +25,7 @@ export default function MorePage() {
         <ul className="divide-y divide-line">
           <li><Link className="block px-4 py-3 font-medium" href="/sync/">Sync status</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/todo/?task=FE-06">Products</Link></li>
+          <li><Link className="block px-4 py-3 font-medium" href="/units/">Units &amp; prices</Link></li>
         </ul>
       </Card>
       {API_MODE === 'mock' && (

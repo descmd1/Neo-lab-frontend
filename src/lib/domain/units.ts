@@ -1,4 +1,5 @@
 import type { Unit } from '../api/contract';
+import { minorToMajorString, parseMoney } from './money';
 
 /** Round to 4 decimal places — matches numeric(14,4) on the server and kills float dust. */
 export function round4(n: number): number {
@@ -176,6 +177,55 @@ export function describeChain(units: Array<{ name: string; factor: number }>): s
       const parts = sorted.filter((o) => o.factor < u.factor).map((o) => `${formatQty(round4(u.factor / o.factor))} ${o.name}`);
       return `1 ${u.name} = ${parts.join(' = ')}`;
     });
+}
+
+/** Show a factor the way people type it ("¼", "50") when that is exact; otherwise the plain number. */
+function amountText(n: number): string {
+  const pretty = formatQty(n);
+  return parseQuantity(pretty) === round4(n) ? pretty : String(round4(n));
+}
+
+/** Saved units → editor rows. Every non-base unit is shown relative to the base unit. */
+export function draftsFromUnits(units: Unit[]): UnitDraft[] {
+  const base = units.find((u) => u.isBase) ?? [...units].sort((a, b) => a.factor - b.factor)[0];
+  return [...units]
+    .sort((a, b) => a.factor - b.factor)
+    .map((u) => ({
+      key: u.id,
+      id: u.id,
+      name: u.name,
+      isBase: u.id === base?.id,
+      amount: u.id === base?.id ? '1' : amountText(u.factor),
+      relativeToKey: base?.id ?? u.id,
+      sellPrice: minorToMajorString(u.sellPriceMinor),
+      isDefaultSale: u.isDefaultSale,
+      allowFraction: u.allowFraction,
+    }));
+}
+
+/**
+ * Editor rows + resolved factors → units to save. Keeps existing ids (past events point at them)
+ * and guarantees exactly one default sale unit: the chosen priced one, else the base unit.
+ */
+export function unitsFromDrafts(drafts: UnitDraft[], factors: Record<string, number>, productId: string, newId: () => string): Unit[] {
+  const units: Unit[] = drafts.map((d) => {
+    const price = d.sellPrice.trim() ? parseMoney(d.sellPrice) : null;
+    return {
+      id: d.id ?? newId(),
+      productId,
+      name: d.name.trim(),
+      factor: d.isBase ? 1 : factors[d.key],
+      isBase: d.isBase,
+      sellPriceMinor: price ?? undefined,
+      isDefaultSale: false,
+      allowFraction: d.allowFraction,
+    };
+  });
+  const chosen = drafts.findIndex((d, i) => d.isDefaultSale && units[i].sellPriceMinor != null);
+  const fallback = units.findIndex((u) => u.sellPriceMinor != null);
+  const def = chosen >= 0 ? chosen : fallback >= 0 ? fallback : units.findIndex((u) => u.isBase);
+  if (def >= 0) units[def].isDefaultSale = true;
+  return units;
 }
 
 /** Common market measures, offered as quick-pick chips in the editor. */

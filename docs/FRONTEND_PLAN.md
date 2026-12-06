@@ -37,7 +37,7 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 | FE-13 | Stock count: full/partial, blind count, mixed units, variance review | ✅ done |
 | FE-16 | Reports dashboard + CSV (summary / sales / stock), offline cache | ✅ done |
 | FE-17 | Sync status pill + conflict/rejection review | ✅ done |
-| FE-08 | Units editor | 🟡 logic done (`resolveFactors`, `describeChain`, tests); screen to build |
+| FE-08 | Units editor | ✅ done (`/units/`, reusable `UnitsEditor`; base unit locked once saved) + tests |
 | FE-06 | Product list, search, add/edit, photo (client-side compression) | ⬜ |
 | FE-07 | Catalogue picker (bulk add from preloaded afro catalogue) | ⬜ template data exists in `mock/seed.ts` |
 | FE-05 | Sign-up, business setup, currency, invite staff | ⬜ `setSession()` hook ready |
