@@ -215,6 +215,21 @@ export class MockServer {
           this.touch(`p:${p.id}`);
           break;
         }
+        case 'product.create': {
+          if (m.products.some((x) => x.id === mut.productId)) break; // same id twice = same product
+          const p: ProductWithUnits = { ...mut.product, id: mut.productId, updatedAt: now, units: mut.product.units.map((u) => ({ ...u, productId: mut.productId })) };
+          m.products.push(p);
+          this.touch(`p:${p.id}`);
+          break;
+        }
+        case 'product.delete': {
+          const p = m.products.find((x) => x.id === mut.productId);
+          if (!p) throw new ApiError(404, 'not_found', 'Product not found');
+          p.deletedAt = p.deletedAt ?? now;
+          p.updatedAt = now;
+          this.touch(`p:${p.id}`);
+          break;
+        }
         case 'supplier.upsert': {
           const i = m.suppliers.findIndex((s) => s.id === mut.supplier.id);
           const s = { ...mut.supplier, updatedAt: now };

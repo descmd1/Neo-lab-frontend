@@ -61,7 +61,7 @@ function PickProduct() {
 }
 
 function EditUnits({ productId, back }: { productId: string; back: string }) {
-  const product = useLive(() => db().products.get(productId), [productId]);
+  const product = useLive(async () => (await db().products.get(productId)) ?? null, [productId]);
   if (product === undefined) return <Skeleton className="h-40" />;
   if (!product || product.deletedAt) {
     return (

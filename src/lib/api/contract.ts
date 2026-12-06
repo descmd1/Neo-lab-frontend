@@ -79,6 +79,12 @@ export interface Product {
   updatedAt: ISODateTime;
 }
 
+/**
+ * Editable product fields. `photoUrl` may be a compressed JPEG data URL until
+ * POST /uploads/photo is agreed (see FRONTEND_PLAN "Contract additions").
+ */
+export type ProductPatch = Partial<Pick<Product, 'reorderLevelBase' | 'isFavourite' | 'name' | 'category' | 'sku' | 'photoUrl'>>;
+
 /** Product + units, as returned by GET /products/:id and in sync pulls. */
 export interface ProductWithUnits extends Product {
   units: Unit[];
@@ -217,7 +223,11 @@ export interface PushEventsResponse {
  */
 export type Mutation =
   | { kind: 'units.replace'; productId: UUID; units: Unit[] }
-  | { kind: 'product.update'; productId: UUID; patch: Partial<Pick<Product, 'reorderLevelBase' | 'isFavourite' | 'name' | 'category'>> }
+  | { kind: 'product.update'; productId: UUID; patch: ProductPatch }
+  /** PROPOSED (FE-06/07), pending agreement with backend: POST /products. Client-generated id. */
+  | { kind: 'product.create'; productId: UUID; product: ProductWithUnits }
+  /** PROPOSED (FE-06), pending agreement with backend: DELETE /products/:id (soft delete, sets deletedAt). */
+  | { kind: 'product.delete'; productId: UUID }
   | { kind: 'supplier.upsert'; supplier: Supplier }
   | { kind: 'po.upsert'; purchaseOrder: PurchaseOrder };
 

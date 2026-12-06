@@ -38,7 +38,7 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 | FE-16 | Reports dashboard + CSV (summary / sales / stock), offline cache | ✅ done |
 | FE-17 | Sync status pill + conflict/rejection review | ✅ done |
 | FE-08 | Units editor | ✅ done (`/units/`, reusable `UnitsEditor`; base unit locked once saved) + tests |
-| FE-06 | Product list, search, add/edit, photo (client-side compression) | ⬜ |
+| FE-06 | Product list, search, add/edit, photo (client-side compression) | ✅ done (`/products/`, `/products/edit/`) + tests — uses **proposed** `product.create` / `product.delete` mutations (see below) |
 | FE-07 | Catalogue picker (bulk add from preloaded afro catalogue) | ⬜ template data exists in `mock/seed.ts` |
 | FE-05 | Sign-up, business setup, currency, invite staff | ⬜ `setSession()` hook ready |
 | FE-10 | Role-aware UI audit | 🟡 `can()` / `useCan()` in place, used by built screens |
@@ -56,7 +56,7 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 ## Contract additions needed for the remaining tasks
 Agree these with Timi before building:
 - **FE-05**: `POST /auth/signup {ownerName, phone, password, businessName, currency}` → Session; `POST /staff/invites {name, phone, role}` → Invite with 6-digit code; `POST /auth/accept-invite`.
-- **FE-06/07**: mutations `product.create {product}` and `product.delete {productId}`; `POST /uploads/photo` → URL (queue the data URL offline, then upload on sync); `GET /catalogue/templates`.
+- **FE-06/07**: mutations `product.create {productId, product}` → `POST /products` and `product.delete {productId}` → `DELETE /products/:id` (soft delete). *Implemented in the contract, mock server and `http-client.ts` as a proposal — still to confirm with Timi.* `POST /uploads/photo` → URL is not built yet: for now `photoUrl` holds a compressed JPEG data URL (≤480 px, ~20–60 KB) sent in `product.create` / `product.update`. `GET /catalogue/templates`.
 - **FE-15**: `POST /push/subscriptions {endpoint, keys}`.
 - **FE-18**: `GET /activity?before&limit&productId&userId&type` → `{entries:[{event, userName, productName, valueMinor?}], next}`.
 - **FE-22**: `Recipe {id, name, priceMinor, ingredients[{productId, unitId, qty}]}`; a menu sale is recorded as one `sale` event per ingredient, all sharing `recipeSaleId`.

@@ -1,5 +1,5 @@
 import type {
-  AdjustmentReason, Mutation, ProductWithUnits, PurchaseOrder, SaleEvent, SpoilageReason, StockEvent, Supplier, Unit,
+  AdjustmentReason, Mutation, ProductPatch, ProductWithUnits, PurchaseOrder, SaleEvent, SpoilageReason, StockEvent, Supplier, Unit,
 } from '../api/contract';
 import { getSession } from '../auth/session';
 import { db, deviceId, type CountSession } from '../db/local-db';
@@ -117,7 +117,34 @@ export async function replaceUnits(productId: string, units: Unit[]): Promise<vo
   });
 }
 
-export async function updateProduct(productId: string, patch: Extract<Mutation, { kind: 'product.update' }>['patch']): Promise<void> {
+/** FE-06/07: new product, usable straight away offline. Its id is generated on the phone. */
+export async function createProduct(product: ProductWithUnits): Promise<void> {
+  const d = db();
+  await d.transaction('rw', d.products, d.outbox, async () => {
+    await d.products.add(product);
+    await enqueueMutation({ kind: 'product.create', productId: product.id, product });
+  });
+}
+
+/** FE-07: several products in one go (catalogue picker). */
+export async function createProducts(products: ProductWithUnits[]): Promise<void> {
+  const d = db();
+  await d.transaction('rw', d.products, d.outbox, async () => {
+    for (const p of products) await createProduct(p);
+  });
+}
+
+/** Soft delete: hidden everywhere; sales recorded for it on other phones are flagged by the server. */
+export async function deleteProduct(productId: string): Promise<void> {
+  const d = db();
+  const now = new Date().toISOString();
+  await d.transaction('rw', d.products, d.outbox, async () => {
+    await d.products.update(productId, { deletedAt: now, updatedAt: now });
+    await enqueueMutation({ kind: 'product.delete', productId });
+  });
+}
+
+export async function updateProduct(productId: string, patch: ProductPatch): Promise<void> {
   const d = db();
   await d.transaction('rw', d.products, d.outbox, async () => {
     await d.products.update(productId, { ...patch, updatedAt: new Date().toISOString() });

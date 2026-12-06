@@ -18,6 +18,8 @@ import {
  *  POST   /sync/conflicts/:id/resolve      ConflictResolution → Conflict
  *  PUT    /products/:id/units              Unit[]                                    (Idempotency-Key header)
  *  PATCH  /products/:id                    Partial<Product>                          (Idempotency-Key header)
+ *  POST   /products                        ProductWithUnits (client id)              (Idempotency-Key header) PROPOSED
+ *  DELETE /products/:id                    soft delete                               (Idempotency-Key header) PROPOSED
  *  PUT    /suppliers/:id                   Supplier                                  (Idempotency-Key header)
  *  PUT    /purchase-orders/:id             PurchaseOrder                             (Idempotency-Key header)
  *  GET    /catalogue/templates             → CatalogueTemplate[]
@@ -78,6 +80,8 @@ export class HttpApiClient implements ApiClient {
     switch (m.kind) {
       case 'units.replace': return this.request<void>('PUT', `/products/${m.productId}/units`, m.units, k);
       case 'product.update': return this.request<void>('PATCH', `/products/${m.productId}`, m.patch, k);
+      case 'product.create': return this.request<void>('POST', '/products', m.product, k);
+      case 'product.delete': return this.request<void>('DELETE', `/products/${m.productId}`, undefined, k);
       case 'supplier.upsert': return this.request<void>('PUT', `/suppliers/${m.supplier.id}`, m.supplier, k);
       case 'po.upsert': return this.request<void>('PUT', `/purchase-orders/${m.purchaseOrder.id}`, m.purchaseOrder, k);
     }
