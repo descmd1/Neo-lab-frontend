@@ -57,7 +57,7 @@ export default function HomePage() {
           <IconSell width={28} height={28} /> Record a sale
         </Link>
         <QuickLink href="/count/" icon={<IconCount />} label="Count stock" />
-        <QuickLink href="/todo/?task=FE-11" icon={<IconTruck />} label="Record delivery" />
+        <QuickLink href="/delivery/" icon={<IconTruck />} label="Record delivery" />
         <QuickLink href="/todo/?task=FE-12" icon={<IconTrash />} label="Spoiled / damaged" />
         <QuickLink href="/products/" icon={<IconBox />} label="Products" />
       </section>

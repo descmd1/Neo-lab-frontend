@@ -42,7 +42,7 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 | FE-07 | Catalogue picker (bulk add from preloaded afro catalogue) | ✅ done (`/products/catalogue/`: tick → price → add; templates cached for offline) + tests |
 | FE-05 | Sign-up, business setup, currency, invite staff | ⬜ `setSession()` hook ready |
 | FE-10 | Role-aware UI audit | 🟡 `can()` / `useCan()` in place, used by built screens |
-| FE-11 | Stock-in (delivery) | ⬜ call `recordStockIn()` |
+| FE-11 | Stock-in (delivery) | ✅ done (`/delivery/`: multi-line, supplier, cost per unit or total, expiry; cost hidden for attendants) + tests |
 | FE-12 | Spoilage / adjustment with reasons | ⬜ call `recordSpoilage()` / `recordAdjustment()` |
 | FE-14 | Near-expiry & low-stock lists | ⬜ data in `useLocalView()` (home shows a preview) |
 | FE-15 | Push subscription + alerts centre | ⬜ SW `push` handler done |
@@ -64,4 +64,4 @@ Agree these with Timi before building:
 
 ## Week gates you can demo now
 - **Week 3 — offline sale on 2 devices, synced and merged**: open `/` and `/?device=B` in two tabs. Go to More → Network → Offline in both and sell the last items of the same product on each. Switch both back online: both sales are kept and the Sync screen flags "Sold more than we had". This is covered by `tests/sync.test.ts`.
-- **Week 4 — delivery → FEFO sale → count variance**: FEFO and variance logic are done and tested. The delivery screen (FE-11) is still to build.
+- **Week 4 — delivery → FEFO sale → count variance**: Home → Record delivery (add a batch with an expiry date) → Sell (the earliest-expiring batch goes first) → Count (review shows the variance). FEFO and variance logic are covered by tests.
