@@ -4,7 +4,8 @@ import { useMemo } from 'react';
 import { Badge, Card, cx, Skeleton } from '@/components/ui';
 import { IconAlert, IconBox, IconChevron, IconCount, IconSell, IconTrash, IconTruck } from '@/components/icons';
 import { db } from '@/lib/db/local-db';
-import { localDate, daysBetween, expiryLabel } from '@/lib/domain/dates';
+import { expiringBatches, lowStock } from '@/lib/domain/attention';
+import { localDate, expiryLabel } from '@/lib/domain/dates';
 import { formatMoney } from '@/lib/domain/money';
 import { formatInBestUnit } from '@/lib/domain/units';
 import { useCan, useLive, useLocalView, useSession } from '@/lib/hooks';
@@ -25,15 +26,10 @@ export default function HomePage() {
 
   const attention = useMemo(() => {
     if (!view) return null;
-    const byId = new Map(view.products.map((p) => [p.id, p]));
-    const expiring = view.batches
-      .filter((b) => b.expiryDate && b.qtyRemainingBase > 0 && daysBetween(today, b.expiryDate) <= 3 && byId.has(b.productId))
-      .sort((a, b) => (a.expiryDate! < b.expiryDate! ? -1 : 1));
-    const low = view.products
-      .map((p) => ({ p, qty: view.levels.get(p.id)?.qtyOnHandBase ?? 0 }))
-      .filter(({ p, qty }) => p.reorderLevelBase > 0 && qty <= p.reorderLevelBase)
-      .sort((a, b) => a.qty / a.p.reorderLevelBase - b.qty / b.p.reorderLevelBase);
-    return { expiring, low, byId };
+    return {
+      expiring: expiringBatches(view.products, view.batches, today, 3),
+      low: lowStock(view.products, view.levels),
+    };
   }, [view, today]);
 
   return (
@@ -74,8 +70,7 @@ export default function HomePage() {
                 <Badge tone={attention.expiring.length ? 'warn' : 'ok'}>{attention.expiring.length}</Badge>
               </div>
               <ul className="divide-y divide-line">
-                {attention.expiring.slice(0, 4).map((b) => {
-                  const p = attention.byId.get(b.productId)!;
+                {attention.expiring.slice(0, 4).map(({ batch: b, product: p }) => {
                   const lab = expiryLabel(b.expiryDate);
                   return (
                     <li key={b.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
@@ -87,7 +82,8 @@ export default function HomePage() {
                 })}
                 {!attention.expiring.length && <li className="px-4 py-3 text-sm text-ink-soft">Nothing expiring soon.</li>}
               </ul>
-              <p className="px-4 pb-3 pt-1 text-xs text-ink-faint">Sell these first — the app already takes them first when you sell.</p>
+              <p className="px-4 pt-1 text-xs text-ink-faint">Sell these first — the app already takes them first when you sell.</p>
+              <SeeAll href="/attention/?tab=expiring" />
             </Card>
             <Card className="p-0">
               <div className="flex items-center justify-between px-4 pt-3">
@@ -95,7 +91,7 @@ export default function HomePage() {
                 <Badge tone={attention.low.length ? 'danger' : 'ok'}>{attention.low.length}</Badge>
               </div>
               <ul className="divide-y divide-line">
-                {attention.low.slice(0, 5).map(({ p, qty }) => (
+                {attention.low.slice(0, 5).map(({ product: p, qtyBase: qty }) => (
                   <li key={p.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                     <span className="flex-1 truncate">{p.name}</span>
                     <span className={cx('tabular-nums', qty <= 0 ? 'font-semibold text-danger-600' : 'text-ink-soft')}>{qty <= 0 ? 'None left' : `${formatInBestUnit(qty, p.units)} left`}</span>
@@ -103,6 +99,7 @@ export default function HomePage() {
                 ))}
                 {!attention.low.length && <li className="px-4 py-3 text-sm text-ink-soft">Everything is above its reorder level.</li>}
               </ul>
+              <SeeAll href="/attention/?tab=low" />
             </Card>
           </div>
         )}
@@ -115,6 +112,14 @@ function QuickLink({ href, icon, label }: { href: string; icon: React.ReactNode;
   return (
     <Link href={href} className="flex min-h-[64px] items-center gap-3 rounded-xl2 border border-line bg-white px-4 font-semibold text-ink active:scale-[.99]">
       <span className="text-brand-600">{icon}</span>{label}
+    </Link>
+  );
+}
+
+function SeeAll({ href }: { href: string }) {
+  return (
+    <Link href={href} className="flex min-h-tap items-center justify-center gap-1 border-t border-line text-sm font-semibold text-brand-700">
+      See all <IconChevron width={16} height={16} />
     </Link>
   );
 }

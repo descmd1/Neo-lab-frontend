@@ -31,7 +31,7 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 
 | ID | Task | Status |
 |---|---|---|
-| FE-03 | PWA scaffold, manifest, SW, installable, <5 MB budget in CI | ✅ done (1.08 MB) |
+| FE-03 | PWA scaffold, manifest, SW, installable, <5 MB budget in CI | ✅ done (1.23 MB) |
 | FE-04 | Offline data layer: Dexie, outbox, sync engine (push/pull, retry, backoff) | ✅ done + tests |
 | FE-09 | Quick Sale: favourites grid, unit picker, fractions, undo, offline | ✅ done |
 | FE-13 | Stock count: full/partial, blind count, mixed units, variance review | ✅ done |
@@ -44,7 +44,7 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 | FE-10 | Role-aware UI audit | 🟡 `can()` / `useCan()` in place, used by built screens |
 | FE-11 | Stock-in (delivery) | ✅ done (`/delivery/`: multi-line, supplier, cost per unit or total, expiry; cost hidden for attendants) + tests |
 | FE-12 | Spoilage / adjustment with reasons | ✅ done (`/spoilage/`: anyone records spoilage; "Found / fix a mistake" adjustments for owner/manager only) + tests |
-| FE-14 | Near-expiry & low-stock lists | ⬜ data in `useLocalView()` (home shows a preview) |
+| FE-14 | Near-expiry & low-stock lists | ✅ done (`/attention/`: expiring by window + running low, with sell / throw away / delivery actions; Home preview shares the same logic) + tests |
 | FE-15 | Push subscription + alerts centre | ⬜ SW `push` handler done |
 | FE-18 | Activity log | ⬜ |
 | FE-19 | Empty states, plain-word copy, first-run tips | 🟡 built screens follow it |
