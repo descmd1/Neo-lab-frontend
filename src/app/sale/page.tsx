@@ -8,7 +8,7 @@ import { relativeTime } from '@/lib/domain/dates';
 import { formatMoney } from '@/lib/domain/money';
 import { defaultSaleUnit, formatInBestUnit, formatQty, fromBase, parseQuantity, round4 } from '@/lib/domain/units';
 import { useCan, useLive, useLocalView, useSession } from '@/lib/hooks';
-import { recordSale, undoSale } from '@/lib/sync/actions';
+import { recordSale, undoMessage, undoSale } from '@/lib/sync/actions';
 
 /**
  * FE-09 Quick Sale. Target: a sale in ≤3 taps / <5 s on a 2 GB Android, fully offline.
@@ -117,7 +117,7 @@ function SaleSheet({ product, onHandBase, currency, onClose }: { product: Produc
       onClose();
       toast({
         text: `Sold ${formatQty(qty!)} ${unit.name} ${product.name} · ${formatMoney(total, currency)}`,
-        action: { label: 'Undo', onClick: () => void undoSale(e.id, product.id).then(() => toast({ text: 'Sale undone' }, 2500)) },
+        action: { label: 'Undo', onClick: () => void undoSale(e.id, product.id).then((how) => toast({ text: undoMessage(how) }, 3500)) },
       }, 6000);
     } catch (err) {
       toast({ text: (err as Error).message, tone: 'danger' });
@@ -207,7 +207,7 @@ function RecentSales({ currency }: { currency: 'NGN' | 'GHS' | 'GBP' | 'USD' | '
               </div>
               <span className="font-semibold tabular-nums">{formatMoney(r.totalMinor, currency)}</span>
               {undoable && (
-                <button className="grid min-h-[40px] min-w-[40px] place-items-center rounded-lg text-ink-soft hover:bg-surface-sunk" aria-label={`Undo sale of ${r.productName}`} onClick={() => void undoSale(r.id, r.productId).then(() => toast({ text: 'Sale undone' }, 2500))}>
+                <button className="grid min-h-[40px] min-w-[40px] place-items-center rounded-lg text-ink-soft hover:bg-surface-sunk" aria-label={`Undo sale of ${r.productName}`} onClick={() => void undoSale(r.id, r.productId).then((how) => toast({ text: undoMessage(how) }, 3500))}>
                   <IconUndo width={18} height={18} />
                 </button>
               )}

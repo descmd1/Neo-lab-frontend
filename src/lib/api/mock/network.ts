@@ -4,6 +4,8 @@ export interface NetworkSim {
   latencyMs: number;
   /** 0..1 chance each request fails with a NetworkError */
   failRate: number;
+  /** Demo: the mock server's clock = phone clock + this (ms). Negative = phone is ahead. */
+  serverClockOffsetMs?: number;
 }
 
 const KEY = 'afroinv.networkSim';

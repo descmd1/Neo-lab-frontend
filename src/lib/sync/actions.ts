@@ -54,18 +54,32 @@ export async function recordSale(product: ProductWithUnits, unit: Unit, qty: num
   return e;
 }
 
-/** Undo a sale. If it hasn't left the phone yet, just drop it; otherwise record a void. */
+/**
+ * Undo a sale (FE-04.2 / DEF-003).
+ *  - 'removed': the sale never reached the server (still waiting on the phone, or refused by the
+ *    server). It is deleted here and nothing is ever sent.
+ *  - 'voided':  the sale is being sent, or the server already has it. A `sale_void` is queued, so the
+ *    server ends up with the sale AND its cancellation. Never reports "removed" for a sale the
+ *    server may have recorded.
+ * The check and the delete happen in one IndexedDB transaction, and the sync engine claims entries
+ * ('pending' → 'sending') in a transaction too, so the two can't interleave.
+ */
 export async function undoSale(saleEventId: string, productId: string): Promise<'removed' | 'voided'> {
   const d = db();
   const removed = await d.transaction('rw', d.outbox, async () => {
     const entry = await d.outbox.where('id').equals(saleEventId).first();
-    if (entry && entry.status === 'pending') { await d.outbox.delete(entry.seq!); return true; }
+    if (entry && (entry.status === 'pending' || entry.status === 'rejected')) { await d.outbox.delete(entry.seq!); return true; }
     return false;
   });
   await d.journal.update(saleEventId, { voided: true });
   if (removed) return 'removed';
   await enqueueEvents([envelope({ type: 'sale_void', productId, payload: { saleEventId } })]);
   return 'voided';
+}
+
+/** What to tell the person after an undo. */
+export function undoMessage(how: 'removed' | 'voided'): string {
+  return how === 'removed' ? 'Sale undone.' : 'Sale undone. The cancellation will be sent with your next sync.';
 }
 
 export async function recordStockIn(args: { product: ProductWithUnits; unit: Unit; qty: number; costPerUnitMinor?: number; expiryDate?: string; supplierId?: string; purchaseOrderId?: string }): Promise<StockEvent> {
@@ -170,7 +184,13 @@ export async function upsertPurchaseOrder(po: PurchaseOrder): Promise<void> {
 
 /** Rejected items: try again (e.g. after a role change) or throw away. */
 export async function retryRejected(seq: number): Promise<void> {
-  await db().outbox.update(seq, { status: 'pending', lastError: undefined });
+  const d = db();
+  await d.transaction('rw', d.outbox, d.products, async () => {
+    const entry = await d.outbox.get(seq);
+    // A refused new product was removed from the phone (DEF-017); trying again puts it back.
+    if (entry?.mutation?.kind === 'product.create') await d.products.put(entry.mutation.product);
+    await d.outbox.update(seq, { status: 'pending', lastError: undefined });
+  });
   requestSync(0);
 }
 export async function discardRejected(seq: number): Promise<void> {

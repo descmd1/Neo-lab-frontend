@@ -4,7 +4,7 @@ import { MockApiClient, MockServer, demoSession } from '@/lib/api/mock/server';
 import { setApi } from '@/lib/api';
 import { setSession } from '@/lib/auth/session';
 import { LocalDb, setDb, db } from '@/lib/db/local-db';
-import { pullChanges, pushOutbox } from '@/lib/sync/engine';
+import { pullChanges, pushOutbox, cancelScheduledSync } from '@/lib/sync/engine';
 import { createProduct, deleteProduct, updateProduct } from '@/lib/sync/actions';
 import { loadLocalView } from '@/lib/sync/local-stock';
 import { setNetworkSim } from '@/lib/api/mock/network';
@@ -54,6 +54,7 @@ describe('product create / delete sync (FE-06)', () => {
   let role: Role = 'owner';
 
   beforeEach(async () => {
+    cancelScheduledSync(); // no stray debounced sync from a previous test
     server = new MockServer(`prod-server-${++n}`);
     role = 'owner';
     setSession(demoSession('owner'));

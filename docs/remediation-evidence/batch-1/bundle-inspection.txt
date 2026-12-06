@@ -1,0 +1,20 @@
+== Production build (out/): mock-only strings (expect 0) ==
+0 files: Mama Ngozi Foods
+0 files: afroinv-mock-server
+0 files: Mile 12 Market
+0 files: Demo tools (mock backend only)
+0 files: afroinv.networkSim
+0 files: Simulated network failure
+0 files: Phone clock 2 h fast
+0 files: serverClockOffsetMs
+0 files: Garri (white)
+0 files: Reset demo data
+
+== Demo build (out-demo/): control (expect >0) ==
+1 files: Mama Ngozi Foods
+1 files: Phone clock 2 h fast
+1 files: serverClockOffsetMs
+
+== Sizes (excluding .map) ==
+out: 1.283 MB in 70 files
+out-demo: 1.307 MB in 71 files

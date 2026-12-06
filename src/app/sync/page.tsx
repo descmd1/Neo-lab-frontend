@@ -11,6 +11,7 @@ import { relativeTime } from '@/lib/domain/dates';
 import { formatQty } from '@/lib/domain/units';
 import { useCan, useLive, useLocalView, useOnline, useOutboxCounts, useSyncStatus, useTick } from '@/lib/hooks';
 import { discardRejected, retryRejected } from '@/lib/sync/actions';
+import { ClockSkewWarning } from '@/components/ClockSkewWarning';
 import { pullChanges, syncNow } from '@/lib/sync/engine';
 
 /**
@@ -49,6 +50,7 @@ export default function SyncPage() {
         <span className="mt-0.5">{headline.icon}</span>
         <div className="flex-1"><p className="font-bold">{headline.title}</p><p className="text-sm opacity-90">{headline.body}</p></div>
       </div>
+      <ClockSkewWarning />
       <Button block variant="secondary" disabled={!online || status.phase === 'syncing'} onClick={() => void syncNow()}>
         <IconSync width={18} height={18} /> Sync now
       </Button>
@@ -57,20 +59,20 @@ export default function SyncPage() {
         <h2 className="mb-2 flex items-center gap-2 font-bold">Needs checking <Badge tone={(conflicts?.length ?? 0) + rejected.length ? 'danger' : 'ok'}>{(conflicts?.length ?? 0) + rejected.length}</Badge></h2>
         <div className="space-y-2">
           {conflicts?.map((c) => <ConflictCard key={c.id} c={c} productName={names.get(c.productId)?.name} canFix={canFix} baseUnit={names.get(c.productId)?.units.find((u) => u.isBase)?.name} onHand={view?.levels.get(c.productId)?.qtyOnHandBase} />)}
-          {rejected.map((o) => <RejectedCard key={o.id} o={o} productName={o.event ? names.get(o.event.productId)?.name : undefined} />)}
+          {rejected.map((o) => <RejectedCard key={o.id} o={o} productName={o.event ? names.get(o.event.productId)?.name : o.mutation?.kind === 'product.create' ? o.mutation.product.name : o.mutation && 'productId' in o.mutation ? names.get(o.mutation.productId)?.name : undefined} />)}
           {!conflicts?.length && !rejected.length && <EmptyState title="Nothing to check" body="When two phones disagree, or the server refuses something, it shows up here." />}
         </div>
       </section>
 
       <section>
-        <h2 className="mb-2 font-bold">Waiting on this phone ({counts.pending + counts.acked})</h2>
+        <h2 className="mb-2 font-bold">Waiting on this phone ({counts.waiting})</h2>
         {waiting.length ? (
           <ul className="divide-y divide-line rounded-xl2 border border-line bg-white" data-testid="outbox-list">
             {waiting.slice(0, 50).map((o) => (
               <li key={o.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                 <span className="flex-1 truncate">{describe(o, (id) => names.get(id)?.name)}</span>
                 <span className="text-xs text-ink-faint">{relativeTime(o.createdAt)}</span>
-                <Badge tone={o.status === 'acked' ? 'ok' : 'neutral'}>{o.status === 'acked' ? 'sent' : o.attempts ? `try ${o.attempts}` : 'new'}</Badge>
+                <ItemState o={o} />
               </li>
             ))}
           </ul>
@@ -124,10 +126,22 @@ function ConflictCard({ c, productName, canFix, baseUnit, onHand }: { c: Conflic
   );
 }
 
+/** Per-item sync state (FE-17.1): waiting → sending → sent; refused items are listed under "Needs checking" as failed. */
+const STATE_LABEL: Record<OutboxEntry['status'], { text: string; tone: 'neutral' | 'brand' | 'ok' | 'danger' }> = {
+  pending: { text: 'waiting', tone: 'neutral' },
+  sending: { text: 'sending', tone: 'brand' },
+  acked: { text: 'sent', tone: 'ok' },
+  rejected: { text: 'failed', tone: 'danger' },
+};
+function ItemState({ o }: { o: OutboxEntry }) {
+  const s = STATE_LABEL[o.status];
+  return <Badge tone={s.tone}>{s.text}{o.status === 'pending' && o.attempts > 0 ? ` · tried ${o.attempts}×` : ''}</Badge>;
+}
+
 function RejectedCard({ o, productName }: { o: OutboxEntry; productName?: string }) {
   return (
     <Card className="border-warn-600/30">
-      <p className="font-bold">Not accepted{productName ? ` · ${productName}` : ''}</p>
+      <div className="flex items-center gap-2"><p className="flex-1 font-bold">Not accepted{productName ? ` · ${productName}` : ''}</p><ItemState o={o} /></div>
       <p className="mt-0.5 text-sm text-ink-soft">{describe(o, () => productName)} — {o.lastError ?? 'the server refused it'}.</p>
       <div className="mt-3 flex gap-2">
         <Button size="sm" variant="secondary" onClick={() => retryRejected(o.seq!)}>Try again</Button>
@@ -142,6 +156,8 @@ function describe(o: OutboxEntry, name: (id: string) => string | undefined): str
     const m = o.mutation!;
     if (m.kind === 'units.replace') return `Units changed · ${name(m.productId) ?? 'product'}`;
     if (m.kind === 'product.update') return `Product changed · ${name(m.productId) ?? ''}`;
+    if (m.kind === 'product.create') return `New product · ${m.product.name}`;
+    if (m.kind === 'product.delete') return `Product deleted · ${name(m.productId) ?? 'product'}`;
     if (m.kind === 'supplier.upsert') return `Supplier saved · ${m.supplier.name}`;
     return 'Purchase order saved';
   }

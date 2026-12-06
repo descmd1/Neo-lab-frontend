@@ -282,7 +282,13 @@ export class MockServer {
     return role === 'attendant' ? stripPull(res) : res;
   }
 
-  async resolveConflict(id: string, r: ConflictResolution, userId: string): Promise<Conflict> {
+  /**
+   * BE-13 conflict resolution. Owner/manager only (FE-10.1 / DEF-004): resolving can cancel another
+   * person's sale ('void') or overwrite stock ('adjust'), which attendants may not do. Enforced HERE,
+   * in the (mock) server, not just by hiding buttons. Backend requirement: readiness report §6.
+   */
+  async resolveConflict(id: string, r: ConflictResolution, userId: string, role: Role): Promise<Conflict> {
+    if (role === 'attendant') throw new ApiError(403, 'forbidden', 'Only the owner or a manager can sort out stock problems.');
     return this.exclusive(async () => {
       await this.load();
       const c = this.meta!.conflicts.find((x) => x.id === id);
@@ -433,8 +439,15 @@ export class MockApiClient implements ApiClient {
   async refresh(): Promise<void> { await this.net(async () => undefined); }
   pushEvents(req: PushEventsRequest) { return this.net(() => this.server.pushEvents(req, this.role(), this.userId())); }
   applyMutation(id: string, m: Mutation) { return this.net(() => this.server.applyMutation(id, m, this.role())); }
-  pull(cursor: string | null) { return this.net(() => this.server.pull(cursor, this.role())); }
-  resolveConflict(id: string, r: ConflictResolution) { return this.net(() => this.server.resolveConflict(id, r, this.userId())); }
+  pull(cursor: string | null) {
+    return this.net(async () => {
+      const res = await this.server.pull(cursor, this.role());
+      // Demo only: pretend the server's clock differs from the phone's (to show the clock warning).
+      const off = getNetworkSim().serverClockOffsetMs;
+      return off ? { ...res, serverTime: new Date(Date.parse(res.serverTime) + off).toISOString() } : res;
+    });
+  }
+  resolveConflict(id: string, r: ConflictResolution) { return this.net(() => this.server.resolveConflict(id, r, this.userId(), this.role())); }
   listCatalogueTemplates() { return this.net(async () => catalogueTemplates()); }
   listAlerts() { return this.net(() => this.server.alerts()); }
   getReportSummary(q: ReportQuery) {

@@ -98,10 +98,14 @@ export function buildSeed(today: string = localDate()): SeedData {
   const state = emptyState();
   let n = 0;
   const staff = [DEMO_USERS[0], DEMO_USERS[2], DEMO_USERS[2], DEMO_USERS[1]];
+  // DEF-016: never date demo events in the future. Today's early-morning deliveries (07:00–08:00) used
+  // to be "in the future" when the app was opened before 8 am, which then overrode stock counts.
+  const latest = Date.now() - 60_000;
   const at = (day: string, hour: number) => {
     const h = Math.floor(hour);
     const m = Math.floor((hour - h) * 60);
-    return new Date(`${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(Math.floor(rnd() * 60)).padStart(2, '0')}`).toISOString();
+    const t = new Date(`${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(Math.floor(rnd() * 60)).padStart(2, '0')}`).getTime();
+    return new Date(Math.min(t, latest)).toISOString();
   };
   const push = (e: StockEvent) => { events.push(e); applyEvent(state, e); };
 

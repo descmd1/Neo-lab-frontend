@@ -10,7 +10,7 @@ import {
 } from '@/lib/auth/session';
 import { createRenewer } from '@/lib/auth/renewal';
 import { LocalDb, setDb, db } from '@/lib/db/local-db';
-import { getSyncStatus, pushOutbox, syncNow } from '@/lib/sync/engine';
+import { getSyncStatus, pushOutbox, syncNow, cancelScheduledSync } from '@/lib/sync/engine';
 import { recordSale, updateProduct } from '@/lib/sync/actions';
 import { loadLocalView } from '@/lib/sync/local-stock';
 import { pullChanges } from '@/lib/sync/engine';
@@ -44,6 +44,7 @@ const json = (status: number, body: unknown) => new Response(body === undefined 
 const count = (path: string) => calls.filter((c) => c.path === path).length;
 
 beforeEach(() => {
+  cancelScheduledSync(); // no stray debounced sync from a previous test
   ls.clear();
   __setRefreshStoreForTests(new LocalStorageRefreshStore());
   setSession(null);

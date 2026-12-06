@@ -9,13 +9,14 @@ import { catalogueTemplates } from '@/lib/api/mock/seed';
 import { getCatalogueTemplates } from '@/lib/catalogue';
 import { alreadyStocked, productFromTemplate } from '@/lib/domain/products';
 import { createProducts } from '@/lib/sync/actions';
-import { pullChanges, pushOutbox } from '@/lib/sync/engine';
+import { pullChanges, pushOutbox, cancelScheduledSync } from '@/lib/sync/engine';
 import { loadLocalView } from '@/lib/sync/local-stock';
 import type { CatalogueTemplate } from '@/lib/api/contract';
 
 let n = 0;
 let server: MockServer;
 beforeEach(() => {
+  cancelScheduledSync(); // no stray debounced sync from a previous test
   server = new MockServer(`cat-server-${++n}`);
   setSession(demoSession('owner'));
   setApi(new MockApiClient({ getSession: () => demoSession('owner'), getRole: () => 'owner' }, server));

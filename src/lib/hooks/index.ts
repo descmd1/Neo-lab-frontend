@@ -3,7 +3,8 @@ import { liveQuery } from 'dexie';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Role } from '../api/contract';
 import { can, getAuthState, getSession, onSessionChange, type AuthState, type Permission, type SessionProfile } from '../auth/session';
-import { db } from '../db/local-db';
+import { db, kvGet } from '../db/local-db';
+import { CLOCK_SKEW_KEY, type ClockSkew } from '../sync/clock';
 import { getSyncStatus, onSyncStatus, type SyncStatus } from '../sync/engine';
 import { loadLocalView, type LocalView } from '../sync/local-stock';
 import { isForcedOffline, onConnectivityChange } from '../api/connectivity';
@@ -48,18 +49,26 @@ export function useSyncStatus(): SyncStatus {
   return useSyncExternalStore(onSyncStatus, getSyncStatus, () => initialSync);
 }
 
-export interface OutboxCounts { pending: number; acked: number; rejected: number; conflicts: number }
+/** Outbox totals. `waiting` = not yet confirmed by a pull: pending + sending + acked. */
+export interface OutboxCounts { pending: number; sending: number; acked: number; rejected: number; conflicts: number; waiting: number }
+const NO_COUNTS: OutboxCounts = { pending: 0, sending: 0, acked: 0, rejected: 0, conflicts: 0, waiting: 0 };
 export function useOutboxCounts(): OutboxCounts {
   return useLive(async () => {
     const d = db();
-    const [pending, acked, rejected, conflicts] = await Promise.all([
+    const [pending, sending, acked, rejected, conflicts] = await Promise.all([
       d.outbox.where('status').equals('pending').count(),
+      d.outbox.where('status').equals('sending').count(),
       d.outbox.where('status').equals('acked').count(),
       d.outbox.where('status').equals('rejected').count(),
       d.conflicts.where('status').equals('open').count(),
     ]);
-    return { pending, acked, rejected, conflicts };
-  }) ?? { pending: 0, acked: 0, rejected: 0, conflicts: 0 };
+    return { pending, sending, acked, rejected, conflicts, waiting: pending + sending + acked };
+  }) ?? NO_COUNTS;
+}
+
+/** Last measured phone-vs-server clock difference (FE-17.1), or undefined if never measured. */
+export function useClockSkew(): ClockSkew | undefined {
+  return useLive(() => kvGet<ClockSkew>(CLOCK_SKEW_KEY));
 }
 
 export function useOnline(): boolean {

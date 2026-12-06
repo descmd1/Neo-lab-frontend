@@ -4,7 +4,7 @@ import { MockApiClient, MockServer, demoSession } from '@/lib/api/mock/server';
 import { setApi } from '@/lib/api';
 import { setSession } from '@/lib/auth/session';
 import { LocalDb, setDb, db } from '@/lib/db/local-db';
-import { pullChanges, pushOutbox, syncNow, backoffDelay } from '@/lib/sync/engine';
+import { pullChanges, pushOutbox, syncNow, backoffDelay, cancelScheduledSync } from '@/lib/sync/engine';
 import { recordSale, recordStockIn, undoSale, submitCount } from '@/lib/sync/actions';
 import { loadLocalView } from '@/lib/sync/local-stock';
 import { setNetworkSim } from '@/lib/api/mock/network';
@@ -20,6 +20,7 @@ function device(name: string) {
 }
 
 beforeEach(async () => {
+  cancelScheduledSync(); // no stray debounced sync from a previous test
   server = new MockServer(`test-server-${++dbn}`);
   role = 'owner';
   setSession(demoSession('owner'));

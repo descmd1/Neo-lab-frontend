@@ -64,6 +64,8 @@ export function DemoToolsPanel() {
         <Chip active={!sim.offline} onClick={() => setNetworkSim({ offline: false })}>Online</Chip>
         <Chip active={sim.offline} onClick={() => setNetworkSim({ offline: true })}>Offline</Chip>
         <Chip active={sim.failRate > 0} onClick={() => setNetworkSim({ failRate: sim.failRate ? 0 : 0.5 })}>Flaky (50% fail)</Chip>
+        <Chip active={(sim.latencyMs ?? 0) >= 3000} onClick={() => setNetworkSim({ latencyMs: (sim.latencyMs ?? 0) >= 3000 ? 250 : 3000 })} data-testid="demo-slow-network">Slow (3 s)</Chip>
+        <Chip active={!!sim.serverClockOffsetMs} onClick={() => { setNetworkSim({ serverClockOffsetMs: sim.serverClockOffsetMs ? 0 : -2 * 3600_000 }); void syncNow(); }} data-testid="demo-clock-skew">Phone clock 2 h fast</Chip>
       </div>
       <p className="mt-3 text-xs text-ink-soft">Two-device demo: open a second tab with <code>?device=B</code>. Each tab has its own phone database and network switch; they share the mock server.</p>
       <div className="mt-4 flex flex-wrap gap-2">

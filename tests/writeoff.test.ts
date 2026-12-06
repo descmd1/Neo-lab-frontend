@@ -5,7 +5,7 @@ import { setApi } from '@/lib/api';
 import { setSession } from '@/lib/auth/session';
 import { LocalDb, setDb, db } from '@/lib/db/local-db';
 import { setNetworkSim } from '@/lib/api/mock/network';
-import { pullChanges, pushOutbox } from '@/lib/sync/engine';
+import { pullChanges, pushOutbox, cancelScheduledSync } from '@/lib/sync/engine';
 import { recordAdjustment, recordSpoilage } from '@/lib/sync/actions';
 import { loadLocalView } from '@/lib/sync/local-stock';
 import { checkWriteOff, type WriteOffInput } from '@/lib/domain/writeoff';
@@ -47,6 +47,7 @@ describe('write-offs sync (FE-12)', () => {
   let role: Role = 'owner';
   let n = 0;
   beforeEach(async () => {
+    cancelScheduledSync(); // no stray debounced sync from a previous test
     const server = new MockServer(`wo-server-${++n}`);
     role = 'owner';
     setSession(demoSession('owner'));

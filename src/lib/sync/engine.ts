@@ -2,12 +2,15 @@ import { api } from '../api';
 import { ApiError, NetworkError, SessionExpiredError, type PullResponse, type StockEvent } from '../api/contract';
 import { getAuthState } from '../auth/session';
 import { db, deviceId, kvGet, kvSet, type OutboxEntry } from '../db/local-db';
+import { measureClockSkew, recordClockSkew } from './clock';
 
 /**
  * SYNC ENGINE (FE-04). Push the outbox, then pull deltas. Safe to call any time, from anywhere.
  *
  * Guarantees:
  *  - Events are pushed in creation order, in batches of up to BATCH_SIZE.
+ *  - Each batch is claimed atomically ('pending' → 'sending') before the request, so concurrent syncs
+ *    and undo can't race it (FE-04.2). A crashed 'sending' batch is recovered and resent safely.
  *  - Every event carries a device-generated UUID; the server ignores repeats, so a retry after a
  *    dropped response never creates duplicates (BE-10 "same batch twice creates no duplicates").
  *  - Network failures back off exponentially (2 s → 5 min, with jitter) and retry automatically.
@@ -61,18 +64,42 @@ export function requestSync(delayMs = 600): void {
   debounceTimer = setTimeout(() => void syncNow(), delayMs);
 }
 
-/** Run one push+pull cycle. Concurrent calls share the same run. */
+let queued: Promise<void> | null = null;
+
+/**
+ * Run a push+pull cycle. Never more than one at a time. If a cycle is already running, ONE follow-up
+ * cycle is queued (shared by all callers meanwhile), so when this resolves, a cycle that started
+ * AFTER the call has finished: a change made just before "Sync now" is always included.
+ */
 export function syncNow(): Promise<void> {
-  if (inFlight) return inFlight;
-  inFlight = runExclusive(cycle).finally(() => { inFlight = null; });
-  return inFlight;
+  if (!inFlight) {
+    inFlight = runExclusive(cycle).finally(() => { inFlight = null; });
+    return inFlight;
+  }
+  if (!queued) queued = inFlight.catch(() => undefined).then(() => { queued = null; return syncNow(); });
+  return queued;
 }
 
-/** Two tabs of the SAME device must not push the same outbox concurrently. */
+/** Cancel scheduled (debounced / retry) syncs. Used by tests and on sign-out. Doesn't stop a running cycle. */
+export function cancelScheduledSync(): void {
+  if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+}
+
+/** True while this page holds the device-wide sync lock (Web Locks). */
+let holdingSyncLock = false;
+
+/**
+ * Two tabs of the SAME device must not push the same outbox concurrently. The browser releases the
+ * lock when a page closes or crashes, so whoever holds it knows no other page is mid-send.
+ */
 async function runExclusive(fn: () => Promise<void>): Promise<void> {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
   if (locks) {
-    await locks.request(`afroinv-sync-${deviceId()}`, fn);
+    await locks.request(`afroinv-sync-${deviceId()}`, async () => {
+      holdingSyncLock = true;
+      try { await fn(); } finally { holdingSyncLock = false; }
+    });
     return;
   }
   await fn();
@@ -105,53 +132,130 @@ async function cycle(): Promise<void> {
   }
 }
 
+/**
+ * A request can't be in flight longer than its timeout (60 s max in HttpApiClient). A 'sending' entry
+ * older than this was left by a crash or a closed tab, and is safe to send again: the server
+ * ignores repeated event ids and repeated Idempotency-Keys.
+ */
+export const STALE_SENDING_MS = 2 * 60_000;
+
+/** Outbox entries this JavaScript context is sending right now (never recovered as stale). */
+const inFlightSeqs = new Set<number>();
+
+/**
+ * Atomically claim the next unit of work (FE-04.2 / DEF-003): one mutation, or up to BATCH_SIZE
+ * consecutive events, moved from 'pending' to 'sending' in ONE IndexedDB transaction.
+ * Undo can only delete a 'pending' sale, so a sale that is (or may be) on its way to the server is
+ * never silently dropped: undo sends a void instead. Two concurrent pushes (or two tabs) can never
+ * claim the same entry.
+ */
+async function claimNext(d: ReturnType<typeof db>): Promise<OutboxEntry[]> {
+  return d.transaction('rw', d.outbox, async () => {
+    const pending = await d.outbox.where('status').equals('pending').sortBy('seq');
+    if (!pending.length) return [];
+    const batch: OutboxEntry[] = [];
+    if (pending[0].kind === 'mutation') batch.push(pending[0]);
+    else for (const e of pending) { if (e.kind !== 'event' || batch.length >= BATCH_SIZE) break; batch.push(e); }
+    const now = Date.now();
+    await d.outbox.bulkUpdate(batch.map((b) => ({ key: b.seq!, changes: { status: 'sending' as const, attempts: b.attempts + 1, sendingSince: now } })));
+    batch.forEach((b) => inFlightSeqs.add(b.seq!));
+    return batch;
+  });
+}
+
+/** Put a claim back in the queue (network failure, expired session, 401). Its entries keep their ids. */
+async function release(d: ReturnType<typeof db>, batch: OutboxEntry[]): Promise<void> {
+  await d.transaction('rw', d.outbox, async () => {
+    for (const b of batch) {
+      const cur = await d.outbox.get(b.seq!);
+      if (cur?.status === 'sending') await d.outbox.update(b.seq!, { status: 'pending', sendingSince: undefined });
+    }
+  });
+}
+
+/**
+ * Recover 'sending' entries left behind by a page that closed or crashed mid-send.
+ *  - Holding the device sync lock: no other page can be sending, so every 'sending' entry that isn't
+ *    ours is stale and is resent at once (no waiting after an app restart).
+ *  - Without the lock (old browsers, direct calls): only entries older than STALE_SENDING_MS.
+ * Resending is always safe: the server ignores repeated event ids and Idempotency-Keys.
+ */
+export async function recoverStaleSending(now = Date.now(), opts: { holdingSyncLock?: boolean } = {}): Promise<number> {
+  const d = db();
+  const immediate = opts.holdingSyncLock ?? holdingSyncLock;
+  return d.transaction('rw', d.outbox, async () => {
+    const stale = (await d.outbox.where('status').equals('sending').toArray())
+      .filter((e) => !inFlightSeqs.has(e.seq!) && (immediate || (e.sendingSince ?? 0) < now - STALE_SENDING_MS));
+    for (const e of stale) await d.outbox.update(e.seq!, { status: 'pending', sendingSince: undefined });
+    return stale.length;
+  });
+}
+
+/** Whether an error means "try again later" (keep the entry) rather than "the server refused it". */
+function isRetryable(e: unknown): boolean {
+  return e instanceof NetworkError || e instanceof SessionExpiredError || (e instanceof ApiError && e.status === 401) || !(e instanceof ApiError);
+}
+
+async function sendClaim(d: ReturnType<typeof db>, batch: OutboxEntry[]): Promise<void> {
+  if (batch[0].kind === 'mutation') {
+    const entry = batch[0];
+    try {
+      await api().applyMutation(entry.id, entry.mutation!);
+      await d.outbox.update(entry.seq!, { status: 'acked', sendingSince: undefined });
+    } catch (e) {
+      if (isRetryable(e)) throw e; // DEF-010: 401 / expiry / network keep the change queued
+      await d.transaction('rw', d.outbox, d.products, async () => {
+        await d.outbox.update(entry.seq!, { status: 'rejected', lastError: (e as Error).message, sendingSince: undefined });
+        // DEF-017: a product the server refused to create must not linger on the phone.
+        if (entry.mutation?.kind === 'product.create') await d.products.delete(entry.mutation.productId);
+      });
+    }
+    return;
+  }
+  try {
+    const res = await api().pushEvents({ deviceId: deviceId(), events: batch.map((b) => b.event as StockEvent) });
+    const ok = new Set([...res.accepted, ...res.duplicates]);
+    const rejected = new Map(res.rejected.map((r) => [r.id, r.message]));
+    await d.transaction('rw', d.outbox, async () => {
+      for (const b of batch) {
+        if (ok.has(b.id)) await d.outbox.update(b.seq!, { status: 'acked', sendingSince: undefined });
+        else if (rejected.has(b.id)) await d.outbox.update(b.seq!, { status: 'rejected', lastError: rejected.get(b.id), sendingSince: undefined });
+        else await d.outbox.update(b.seq!, { status: 'pending', sendingSince: undefined }); // not mentioned: send again
+      }
+    });
+  } catch (e) {
+    if (isRetryable(e)) throw e;
+    // Whole batch refused (e.g. 400 schema). Park it so the queue keeps moving.
+    await d.outbox.bulkUpdate(batch.map((b) => ({ key: b.seq!, changes: { status: 'rejected' as const, lastError: (e as Error).message, sendingSince: undefined } })));
+  }
+}
+
 export async function pushOutbox(): Promise<void> {
   const d = db();
-  const pending = await d.outbox.where('status').equals('pending').sortBy('seq');
-  let i = 0;
-  while (i < pending.length) {
-    const entry = pending[i];
-    if (entry.kind === 'mutation') {
-      await d.outbox.update(entry.seq!, { attempts: entry.attempts + 1 });
-      try {
-        await api().applyMutation(entry.id, entry.mutation!);
-        await d.outbox.update(entry.seq!, { status: 'acked' });
-      } catch (e) {
-        // An expired sign-in is not the server refusing this change: keep it pending.
-        if (e instanceof SessionExpiredError) throw e;
-        if (e instanceof ApiError) await d.outbox.update(entry.seq!, { status: 'rejected', lastError: e.message });
-        else throw e;
-      }
-      i += 1;
-      continue;
-    }
-    // consecutive events → one batch
-    const batch: OutboxEntry[] = [];
-    while (i < pending.length && pending[i].kind === 'event' && batch.length < BATCH_SIZE) batch.push(pending[i++]);
-    await d.outbox.bulkUpdate(batch.map((b) => ({ key: b.seq!, changes: { attempts: b.attempts + 1 } })));
+  await recoverStaleSending();
+  for (;;) {
+    // Stop at once if the sign-in expired mid-cycle (FE-04.1): nothing more goes out until the same person signs in.
+    if (getAuthState() === 'expired') throw new SessionExpiredError();
+    const batch = await claimNext(d);
+    if (!batch.length) return;
     try {
-      const res = await api().pushEvents({ deviceId: deviceId(), events: batch.map((b) => b.event as StockEvent) });
-      const ok = new Set([...res.accepted, ...res.duplicates]);
-      const rejected = new Map(res.rejected.map((r) => [r.id, r.message]));
-      await d.transaction('rw', d.outbox, async () => {
-        for (const b of batch) {
-          if (ok.has(b.id)) await d.outbox.update(b.seq!, { status: 'acked' });
-          else if (rejected.has(b.id)) await d.outbox.update(b.seq!, { status: 'rejected', lastError: rejected.get(b.id) });
-        }
-      });
+      await sendClaim(d, batch);
     } catch (e) {
-      if (e instanceof ApiError && e.status !== 401) {
-        // whole batch refused (e.g. 400 schema). Park it so the queue keeps moving.
-        await d.outbox.bulkUpdate(batch.map((b) => ({ key: b.seq!, changes: { status: 'rejected' as const, lastError: e.message } })));
-      } else throw e;
+      await release(d, batch);
+      throw e;
+    } finally {
+      batch.forEach((b) => inFlightSeqs.delete(b.seq!));
     }
   }
 }
 
 export async function pullChanges(): Promise<PullResponse> {
   const cursor = (await kvGet<string>('cursor')) ?? null;
+  const sentAt = Date.now();
   const res = await api().pull(cursor);
+  const receivedAt = Date.now();
   await applyPull(res);
+  await recordClockSkew(measureClockSkew(sentAt, receivedAt, res.serverTime), receivedAt);
   return res;
 }
 
@@ -199,14 +303,16 @@ export function startSyncLoop(): () => void {
   const kick = () => void syncNow();
   const onVisible = () => document.visibilityState === 'visible' && kick();
   const onSwMessage = (e: MessageEvent) => e.data?.type === 'sync' && kick();
+  const onOffline = () => setStatus({ phase: 'offline' });
   window.addEventListener('online', kick);
-  window.addEventListener('offline', () => setStatus({ phase: 'offline' }));
+  window.addEventListener('offline', onOffline);
   document.addEventListener('visibilitychange', onVisible);
   navigator.serviceWorker?.addEventListener('message', onSwMessage);
   const poll = setInterval(() => { if (document.visibilityState === 'visible' && status.phase !== 'syncing') kick(); }, POLL_MS);
   kick();
   return () => {
     window.removeEventListener('online', kick);
+    window.removeEventListener('offline', onOffline); // DEF-019
     document.removeEventListener('visibilitychange', onVisible);
     navigator.serviceWorker?.removeEventListener('message', onSwMessage);
     clearInterval(poll);

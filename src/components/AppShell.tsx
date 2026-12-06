@@ -9,6 +9,7 @@ import { relativeTime } from '@/lib/domain/dates';
 import { IconChart, IconCloudOff, IconCount, IconHome, IconMore, IconSell, IconSync, IconAlert, IconCheck } from './icons';
 import { cx, ToastProvider } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
+import { ClockSkewWarning } from './ClockSkewWarning';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSession();
@@ -54,6 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
         <TopBar />
         <SessionExpiredBanner />
+        <ClockSkewWarning compact />
         <main className="flex-1 px-4 pb-28 pt-4">{children}</main>
         <BottomNav />
       </div>
@@ -81,7 +83,7 @@ export function SyncPill() {
   const counts = useOutboxCounts();
   const auth = useAuthState();
   useTick(15_000);
-  const waiting = counts.pending + counts.acked;
+  const waiting = counts.waiting;
   const problems = counts.rejected + counts.conflicts;
 
   let tone = 'bg-white/15 text-white';

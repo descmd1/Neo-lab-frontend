@@ -1,0 +1,43 @@
+== Batch 1 regression tests run against the code BEFORE Batch 1 (commit 091a707) ==
+Edits made only so the old code can load the files: removed imports of APIs added in Batch 1
+(cancelScheduledSync, recoverStaleSending, STALE_SENDING_MS -> 120000, the clock module). No assertion changed.
+
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-01 attendant pull has no cost fields anywhere 495ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-02 attendant cannot read reports or any CSV export 13ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-01 offline sales survive an app restart and sync exactly once 784ms
+ × tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-01 an expired token (401) on a catalogue change must be retried, not thrown away (DEF-010) 652ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-03 attendant cannot delete products or edit catalogue (mutations rejected) 578ms
+ × tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-02 a rejected new product does not linger on the phone after the next sync (DEF-017) 610ms
+ × tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-02 crash after push but before pull: restart + resend creates no duplicates 717ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-04 attendant may void only their own sale within 10 minutes 620ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-03 flaky network mid-sync: events stay pending (not rejected) and retry later 453ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-02b "Try again" on a refused new product puts it back and it syncs once allowed 599ms
+ × tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-03 stopping the sync loop removes every listener it added (DEF-019) 346ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-01 demo seed contains no events dated in the future 47ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-04 two concurrent pushes of the same outbox do not double-count 570ms
+ × tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05 attendant cannot resolve a conflict by voiding a sale or adjusting stock (DEF-004) 735ms
+ × tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-01b same check at 06:30, before the seeded 07:00–08:00 deliveries (reproduces DEF-016 at any hour) 86ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-02 the seed still includes today's deliveries (dated no later than now) and near-expiry stock for the alerts demo 81ms
+ × tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-05 undo pressed while that sale is being sent: server must not keep the sale (DEF-003) 662ms
+ × tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05b direct calls to the mock service: every resolution action is refused for attendants and nothing changes 838ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-01 three devices sell the same item offline; all sales kept, oversell flagged not overwritten 1219ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05c a owner can still resolve conflicts 793ms
+ × tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-02 clock skew is measured from the server time on every pull and stored (DEF-012, frontend part) 438ms
+ × tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-02b skew maths and wording: small drift is ignored, large differences are explained 2ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE14 near-expiry and low-stock lists match server alerts (FE-14 done-when) 311ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05c a manager can still resolve conflicts 574ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE11 a delivery for a product created offline syncs in the right order 524ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE07 [OPEN: DEF-011, Batch 5] catalogue has enough items to add 30 products from it (FE-07 done-when) 4ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-06 [OPEN: DEF-005, Batch 2] after an owner used this phone, an attendant session must not keep cost data on the device 369ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-06 a count of 50 items (32 products created offline) works fully offline, then syncs 4968ms
+ × tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-01 two concurrent pushes never SEND the same event twice (atomic claim) 481ms
+ × tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-02 two tabs on the same phone (two DB connections) syncing at once send each event once 638ms
+ × tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-03 crash while sending: a stale "sending" claim is recovered and resent; stock moves once 288ms
+ × tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-04 a fresh "sending" claim (another tab mid-request) is NOT taken over 194ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-05 deliveries and spoilage on a 50%-failing network: every movement stored exactly once 329ms
+ × tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-06 "Sync now" right after a sale always includes that sale, even if a sync was already running 386ms
+ × tests/audit/offline-sync.test.ts > user attribution is kept (Batch 1) > AUD-ATTR-01 events keep the user, device and time they were made with, through failures, retries and crash recovery 599ms
+ ✓ tests/audit/offline-sync.test.ts > user attribution is kept (Batch 1) > AUD-ATTR-02 an undo is attributed to the person who undid it, and the sale keeps its own author 260ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 16 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  3 failed (3)
+      Tests  16 failed | 18 passed | 2 expected fail (36)

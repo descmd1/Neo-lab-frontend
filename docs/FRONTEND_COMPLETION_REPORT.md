@@ -5,12 +5,24 @@
 | Scope | Frontend completion only: implemented and tested with local tools and mock services. Server-dependent behaviour is in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). **Mock results are not server results.** |
 | Plan | [`FRONTEND_REMEDIATION_PLAN.md`](FRONTEND_REMEDIATION_PLAN.md) revision 2 |
 | Tracker | [`FRONTEND_PLAN.md`](FRONTEND_PLAN.md) → Task status |
-| State | **Interim: after Batch 0 of 6.** The final assessment comes after Batch 6. |
+| State | **Interim: after Batch 1 of 6.** The final assessment comes after Batch 6. |
 
-## Current status (after Batch 0)
+## Current status (after Batch 1)
 
 | Status | Count | Tasks |
 |---|---|---|
+| VERIFIED (LOCAL) | 1 | FE-04 |
+| IMPLEMENTED | 11 | FE-03, 06, 07, 08, 09, 11, 12, 13, 14, 16, 17 |
+| IN PROGRESS | 6 | FE-02, 05, 10, 19, 20, 21 |
+| NOT STARTED | 2 | FE-15, FE-18 |
+| BLOCKED | 1 | FE-01 (design) |
+
+Changes in Batch 1:
+- **FE-04 → VERIFIED (LOCAL):** its High defect DEF-003 is fixed, with unit and E2E evidence.
+- **FE-03 → back to IMPLEMENTED:** a new High defect, **DEF-024** (offline in-app navigation), was found during Batch 1 testing. It's open and not yet scheduled.
+- **FE-09 stays IMPLEMENTED:** its offline path can hit DEF-024.
+
+---|---|---|
 | VERIFIED (LOCAL) | 1 | FE-03 |
 | IMPLEMENTED | 11 | FE-04, 06, 07, 08, 09, 11, 12, 13, 14, 16, 17 |
 | IN PROGRESS | 6 | FE-02, 05, 10, 19, 20, 21 |
@@ -128,3 +140,117 @@ Runtime `dependencies` are unchanged: `dexie`, `next`, `react`, `react-dom`. Pro
 | Medium | DEF-004 (frontend part), DEF-010, DEF-011, DEF-013, DEF-014; DEF-015 (production decision pending) |
 | Low | DEF-012 (frontend part), DEF-016, DEF-017, DEF-018, DEF-019, DEF-020 |
 | Fixed in Batch 0 | DEF-009, DEF-021, DEF-022, DEF-023, DEF-015 (frontend part) |
+
+---
+
+## Batch 1: Sync correctness and mock fidelity (complete, 6 Dec 2026)
+
+Mock sync is **not** server sync. Everything below was shown against the in-browser mock backend; the server-side checks are IT-01…IT-20 in the backend readiness report.
+
+### Completion criteria (plan §6, Batch 1)
+
+| # | Criterion | Result | Evidence |
+|---|---|---|---|
+| 1 | Regression tests for DEF-003, 004, 010, 012 (frontend part), 016, 017 and 019 pass, and each fails on the code before the fix | ✅ **16** of the `tests/audit` tests failed on the Batch 0 code (`091a707`) and pass now, including at least one per defect | `remediation-evidence/batch-1/before-fix.txt`, `unit-tests.txt` |
+| 2 | Audit tests moved into `tests/` without weakening assertions | ✅ `tests/audit/` (4 files). The original assertions are kept word for word. AUD-OFF-05 gained an *extra* assertion (`how === 'voided'`). The two still-open defects (AUD-RBAC-06 → DEF-005, AUD-ACC-FE07 → DEF-011) are kept as `it.fails`, so they stay visible and alert us when fixed | `tests/audit/*.test.ts` |
+| 3 | The 67 original tests stay green | ✅ part of **115 passed + 2 expected failures** (117 in total) | `unit-tests.txt` |
+| 4 | Sync screen shows the four item states in E2E | ✅ waiting, sending, sent and failed, each asserted in a browser test | `e2e.txt` (sync.demo tests 6, 8, 9) |
+| 5 | Lint, typecheck, production build and Playwright pass | ✅ lint 0 problems; typecheck 0; both builds within budget and the guard passes; E2E **10 passed** (9 + 1 expected failure for DEF-024) | `lint.txt`, `typecheck.txt`, `build-*.txt`, `e2e.txt` |
+
+### Defects fixed
+
+| Defect | What was wrong | Fix | Regression tests | Before → after |
+|---|---|---|---|---|
+| **DEF-003** (High) | Undo deleted a sale that was already on its way to the server; the server kept it | New outbox status `sending`. The engine claims work **atomically** (one IndexedDB transaction: `pending` → `sending`) before each request. Undo deletes only an entry that never reached the server (`pending` or `rejected`); anything `sending` or `acked` gets a `sale_void`. The message says "Sale undone. The cancellation will be sent with your next sync." | AUD-OFF-05; E2E undo during a 3-second sync | Server stock 94 (sale kept) → 95 (sale + cancellation). The phone never says "removed" for a sale the server may have |
+| **DEF-004** (Medium) | The mock let attendants resolve conflicts (adjust stock, void sales) | `MockServer.resolveConflict` refuses all three actions (accept / adjust / void) for attendants with 403, **inside the server**, so direct calls are blocked too | AUD-RBAC-05 (client), **05b (direct mock-service calls; nothing changes)**, 05c (owner and manager still allowed) | Attendant resolved → 403 |
+| **DEF-010** (Medium) | A 401 on a queued catalogue change parked it as rejected | 401, session expiry and network errors put the claim back to `pending` | AUD-ENG-01 | `rejected` → `pending` |
+| **DEF-012** frontend part (Low) | A wrong phone clock silently produced wrong dates | Every pull measures phone-vs-server time from `serverTime` (halfway through the round trip) and stores it. Over 5 minutes, an app-wide banner and a Sync-screen panel explain it in plain words and say how to fix it. The server-side rule is still a backend requirement | AUD-SYNC-02, 02b; E2E clock warning | No detection → warning shown and cleared |
+| **DEF-016** (Low) | Demo deliveries dated later "today" overrode stock counts and expiry tests | Seeded event times are capped at "now − 1 min" (the random sequence is unchanged, so the demo stays deterministic) | AUD-SEED-01, **01b (clock fixed at 06:30, so it reproduces at any hour)**, 02 | 6 future deliveries at 06:30 → 0. AUD-OFF-06 now passes after sync too |
+| **DEF-017** (Low) | A refused new product stayed visible on the phone | A refused `product.create` removes the product; "Try again" restores it; the Sync screen labels it "New product · name" (it used to be mislabelled "Purchase order saved") | AUD-ENG-02, 02b | Ghost product kept → removed and restorable |
+| **DEF-019** (Low) | Stopping the sync loop left the `offline` listener attached | The handler is kept and removed on cleanup | AUD-ENG-03 | `offline` listeners 1 → 0 after stop |
+
+### Duplicates: retries, reconnects and concurrent syncs
+
+| Scenario | Test | Result |
+|---|---|---|
+| Offline sales survive a restart and sync exactly once | AUD-OFF-01 | ✅ |
+| Crash after the server got it but before the phone recorded the answer | AUD-OFF-02 | ✅ stored once |
+| Network fails mid-sync, then retries | AUD-OFF-03 | ✅ stays pending, then acked |
+| Concurrent pushes in one page | AUD-OFF-04, **AUD-DUP-01** | ✅ stored once **and sent once** (3 concurrent pushes, 5 sales → 5 sends, no repeats) |
+| Two tabs on the same phone syncing at once | **AUD-DUP-02** | ✅ each event sent once; stock moved once |
+| Page crashes mid-send (stale claim) | **AUD-DUP-03**, **04b** | ✅ resent once. With the device sync lock held, resent at once |
+| Another tab is mid-request | **AUD-DUP-04** | ✅ its claim isn't taken over |
+| Deliveries and spoilage on a 50%-failing network, repeated reconnects | **AUD-DUP-05** | ✅ every movement stored exactly once (+104 kg) |
+| "Sync now" pressed while a sync is already running | **AUD-DUP-06** | ✅ the latest sale is included |
+
+### User attribution
+
+| Check | Test | Result |
+|---|---|---|
+| Events keep the user, device and time they were created with, through network failure, retry and crash recovery | AUD-ATTR-01 (attendant's sales) | ✅ identical on the server |
+| An undo is attributed to the person who undid it; the sale keeps its own author | AUD-ATTR-02 | ✅ |
+| Changes queued by one person are never **sent under another person's sign-in** | Not in Batch 1 scope | ⏳ **Batch 2 (FE-04.5).** Today, a demo role switch with unsent changes still sends them under the new role (the E2E "failed" test relies on this as a stand-in). The events still carry their original `userId` |
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `src/lib/db/local-db.ts` | Outbox status `sending`; `sendingSince` (value-only, no index change) |
+| `src/lib/sync/engine.ts` | Atomic `claimNext`; `release`; `recoverStaleSending` (immediate while holding the device sync lock, otherwise 2 minutes); retryable vs refused errors (DEF-010); refused `product.create` removes the product (DEF-017); `syncNow` follow-up queueing; `cancelScheduledSync`; stops on expiry mid-cycle; clock measurement on pull; `offline` listener cleanup (DEF-019) |
+| `src/lib/sync/clock.ts` (new) | Skew measurement, storage, plain-words message |
+| `src/lib/sync/actions.ts` | `undoSale` (pending/rejected → removed; sending/acked → void); `undoMessage`; `retryRejected` restores a refused new product |
+| `src/lib/hooks/index.ts` | `OutboxCounts` with `sending` and `waiting`; `useClockSkew` |
+| `src/components/ClockSkewWarning.tsx` (new) | Banner and panel |
+| `src/components/AppShell.tsx`, `src/components/SessionExpired.tsx` | Clock banner; counts use `waiting` |
+| `src/app/sync/page.tsx` | Per-item states; clock panel; correct labels and names for product create/delete |
+| `src/app/sale/page.tsx` | Undo messages say whether a cancellation will be sent |
+| `src/lib/api/mock/server.ts` | `resolveConflict` role check (DEF-004); demo server clock offset on pull |
+| `src/lib/api/mock/network.ts`, `src/lib/api/mock/dev-tools.tsx` | Demo-only `serverClockOffsetMs`; "Slow (3 s)" and "Phone clock 2 h fast" switches |
+| `src/lib/api/mock/seed.ts` | Event times capped at now (DEF-016) |
+| `tests/audit/helpers.ts`, `offline-sync.test.ts`, `roles.test.ts`, `engine-acceptance.test.ts` (new) | 19 audit tests moved (37 tests in total, counting `it.each` cases: 19 moved + 18 new) |
+| `tests/auth.test.ts`, `catalogue.test.ts`, `products.test.ts`, `sync.test.ts`, `writeoff.test.ts` | `cancelScheduledSync()` in set-up only (stops a stray timer from a previous test firing into the next). No assertion changed |
+| `e2e/sync.demo.spec.ts` (new) | Undo during slow sync, waiting / sending / sent / failed states, clock warning, DEF-024 expected failure |
+| `docs/FRONTEND_PLAN.md`, `FRONTEND_REMEDIATION_PLAN.md`, `BACKEND_INTEGRATION_READINESS_REPORT.md`, this report | Updated with Batch 1 evidence |
+| `docs/remediation-evidence/batch-1/` (new) | Command outputs; before-fix run |
+
+No dependencies were added in Batch 1.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Lint | 0 problems |
+| Typecheck | 0 errors |
+| Unit and integration | **115 passed + 2 expected failures** (DEF-005, DEF-011); stable over repeated runs |
+| Production build | 1.283 MB; guard: no mock or dev markers; 0 of 10 mock strings (including the new demo-only clock/slow switches) |
+| Demo build | 1.307 MB; control: mock markers present |
+| Playwright | **10 passed**: 1 production + 8 demo + 1 expected failure (DEF-024) |
+
+### Tests that could not run, and why
+
+| Test | Why |
+|---|---|
+| Playwright on Playwright's bundled Chromium; the CI pipeline | The Chromium download is blocked from this machine (`ENOTFOUND cdn.playwright.dev`), so local runs used the installed Microsoft Edge 158. CI hasn't run because nothing has been pushed |
+| Conflict resolution in the browser (owner resolves; attendant sees no buttons) | Needs a two-device conflict in the browser; scheduled for the Batch 6 two-device spec. Covered at the API level now (AUD-RBAC-05/05b/05c) |
+| Anything against a real server (IT-01…IT-20) | No backend available |
+| Before-fix run of AUD-DUP-04b | It was added after the before-fix run, to catch a regression that the first Batch 1 version introduced and fixed within this batch (a 2-minute wait after a page closed mid-send). It wasn't run against `091a707`, where the "sending" state didn't exist |
+| AUD-OFF-02 on the old code | Fails only sometimes on the Batch 0 code (once in two before-fix runs), because of the "Sync now" timing problem this batch fixed. It passed in every run on the fixed code |
+
+### New defect found: DEF-024 (High, open)
+
+Offline, an in-app link to a screen whose page data (`<route>/index.txt`) was never fetched while online lands on **Home** instead of the screen. Probe from Home while offline: "Count stock" opened; "Record delivery" and "Products" ended at `/delivery/index.txt` and `/products/index.txt` and showed Home. Typing the address or opening the app directly on a screen still works (the HTML is precached).
+
+- **Cause:** `scripts/postbuild.mjs` leaves `.txt` RSC payloads out of the service-worker precache.
+- **Proposed fix:** precache them (about 17 small files) and match ignoring the query string.
+- **Status:** not fixed in Batch 1 (outside the approved scope). The regression test is in the suite as an expected failure. FE-03 and FE-09 are held at IMPLEMENTED until it's fixed.
+
+### Remaining defects after Batch 1
+
+| Severity | Open |
+|---|---|
+| Critical | DEF-001 |
+| High | DEF-005, DEF-006, DEF-007, DEF-008 (partly addressed), **DEF-024 (new)** |
+| Medium | DEF-011, DEF-013, DEF-014; DEF-015 (production decision pending) |
+| Low | DEF-012 (backend rule only), DEF-018, DEF-020 |
+| Fixed in Batch 1 | DEF-003, DEF-004 (frontend/mock part; the backend must enforce too), DEF-010, DEF-012 (frontend part), DEF-016, DEF-017, DEF-019 |
+

@@ -16,7 +16,7 @@ export function SessionExpiredBanner() {
   const counts = useOutboxCounts();
   const [open, setOpen] = useState(false);
   if (auth !== 'expired') return null;
-  const waiting = counts.pending + counts.acked;
+  const waiting = counts.waiting;
   return (
     <div className="border-b border-accent-500 bg-accent-100 px-4 py-3 text-sm text-ink" role="status" data-testid="session-expired">
       <p className="font-semibold">Your sign-in has expired</p>

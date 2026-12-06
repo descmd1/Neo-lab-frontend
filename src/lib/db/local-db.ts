@@ -14,7 +14,13 @@ import { uuid } from '../domain/ids';
  * Screens write: ONLY through src/lib/sync/actions.ts, which appends to the outbox.
  */
 
-export type OutboxStatus = 'pending' | 'acked' | 'rejected';
+/**
+ * pending  → waiting on this phone
+ * sending  → claimed by the sync engine; a request is (or was) in flight. Never deleted by undo (FE-04.2 / DEF-003)
+ * acked    → the server confirmed it (accepted or duplicate); removed after the next pull
+ * rejected → the server permanently refused it; shown on the Sync screen
+ */
+export type OutboxStatus = 'pending' | 'sending' | 'acked' | 'rejected';
 
 export interface OutboxEntry {
   seq?: number; // auto-increment: preserves creation order
@@ -24,6 +30,8 @@ export interface OutboxEntry {
   createdAt: string;
   attempts: number;
   lastError?: string;
+  /** epoch ms when the entry was claimed for sending; lets a crashed send be recovered safely */
+  sendingSince?: number;
   event?: StockEvent;
   mutation?: Mutation;
 }

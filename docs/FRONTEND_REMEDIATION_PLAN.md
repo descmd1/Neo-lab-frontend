@@ -166,6 +166,7 @@ External verification (real backend, Android devices, timed user tests) is track
 | DEF-021 | Medium | The mock server and demo seed ship in every build, including http mode (a 57 KB chunk containing "Mama Ngozi"). `AppShell.tsx`, `more/page.tsx` and `hooks/index.ts` import mock modules directly. | Import search; search of `out/_next/static/chunks` |
 | DEF-022 | Medium | No session-expired / re-authentication state; a failed renewal just surfaces as `ApiError(401)` | `http-client.ts` lines 50–54 |
 | DEF-023 | Medium | Unbounded retry after renewal (it can loop); no coordination between concurrent renewals | Same |
+| DEF-024 | **High** | *(found during Batch 1 testing)* Offline, an in-app link to a screen whose page data (`<route>/index.txt`, the RSC payload) wasn't fetched while online fails: Next.js falls back to loading `…/index.txt` as a page, and the service worker answers with the cached Home page. In a probe from Home offline, "Count stock" opened but "Record delivery" and "Products" landed on Home. Cause: `scripts/postbuild.mjs` leaves `.txt` files out of the precache list. Proposed fix: precache the RSC payloads (about 17 small files) and match them ignoring the query string in `public/sw.js`. | E2E `[OPEN: DEF-024]` in `e2e/sync.demo.spec.ts` (expected failure) |
 
 ## 5. Current task status (baseline, before Batch 0)
 
@@ -390,10 +391,20 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 | Batch | Status | Date | Report |
 |---|---|---|---|
 | 0: Foundations | **Complete.** All 6 completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 0](FRONTEND_COMPLETION_REPORT.md#batch-0-foundations-complete-6-dec-2026) |
-| 1–6 | Not started (awaiting review of Batch 0) | — | — |
+| 1: Sync correctness and mock fidelity | **Complete.** All completion criteria passed (details in the report) | 6 Dec 2026 | [Frontend completion report → Batch 1](FRONTEND_COMPLETION_REPORT.md#batch-1-sync-correctness-and-mock-fidelity-complete-6-dec-2026) |
+| 2–6 | Not started (awaiting review of Batch 1) | — | — |
 
 **Batch 0 deviations from this plan (for review):**
 1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.
 2. Local E2E ran on the installed Microsoft Edge 158 (`PW_CHANNEL=msedge`), because Playwright's Chromium download is blocked on this machine. CI is set up for bundled Chromium but hasn't run yet.
 3. `npm run build` is now the **production** (http) build, and the demo build moved to `npm run build:demo` → `out-demo/`.
+
+**Batch 1 deviations and new findings (for review):**
+1. **New defect DEF-024 (High)** found while writing the E2E tests. It's outside Batch 1's approved scope, so it's **not fixed**. It's recorded with an expected-failure regression test, and FE-03 and FE-09 were moved back to IMPLEMENTED. Recommendation: fix it as a small, separate change (precache RSC payloads) before or at the start of Batch 2.
+2. **Extra engine changes beyond the plan, each needed to make the Batch 1 tests reliable or to fix a regression found during the batch:**
+   - `syncNow()` now queues one follow-up cycle when a sync is already running, so "Sync now" always includes the latest change (AUD-DUP-06).
+   - `cancelScheduledSync()` was added.
+   - Sending stops as soon as the sign-in expires mid-cycle.
+   - A "sending" entry left by a page that closed mid-send is resent at once while this page holds the device sync lock. This replaced a 2-minute wait that the first Batch 1 version introduced and the E2E caught (AUD-DUP-04b).
+3. A demo-only "server clock offset" and a "slow network" switch were added to the mock dev tools, so the clock warning and undo-during-sync can be shown and tested in the browser. Both are absent from production builds (bundle inspection).
 

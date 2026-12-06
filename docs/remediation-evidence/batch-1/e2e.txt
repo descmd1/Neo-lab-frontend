@@ -1,0 +1,32 @@
+﻿node.exe : [WebServer] (node:28368) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WebServer] (no... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:25584) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 10 tests using 3 workers
+
+(node:14992) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:1876) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3584) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  3 [production] › e2e\smoke.prod.spec.ts:4:1 › production build loads without the mock: no demo shop, no demo tools, not signed in (3.8s)
+  ok  2 [demo] › e2e\smoke.demo.spec.ts:4:1 › app loads, a sale made offline waits on the phone, then syncs when back online (7.9s)
+  ok  4 [demo] › e2e\smoke.demo.spec.ts:22:1 › More shows the account state and the demo tools (demo build only) (998ms)
+  ok  5 [demo] › e2e\smoke.demo.spec.ts:28:1 › expired sign-in: data stays usable, banner explains, the same person signs back in (3.6s)
+  ok  1 [demo] › e2e\sync.demo.spec.ts:18:1 › undo while the sale is being sent: the phone says the cancellation will be sent, and stock ends where it started (27.0s)
+  ok  6 [demo] › e2e\sync.demo.spec.ts:42:1 › a sale made offline shows as "waiting" on the Sync screen, then disappears once sent and confirmed (4.2s)
+  ok  7 [demo] › e2e\sync.demo.spec.ts:55:1 › a wrong phone clock is detected and explained, and the warning clears when the clock agrees again (4.5s)
+  ok  8 [demo] › e2e\sync.demo.spec.ts:69:1 › Sync screen shows each change moving from "sending" to "sent" before it clears (17.5s)
+  ok  9 [demo] › e2e\sync.demo.spec.ts:85:1 › a change the server refuses is shown as "failed" under "Needs checking" (4.6s)
+  x  10 [demo] › e2e\sync.demo.spec.ts:106:6 › [OPEN: DEF-024] offline, tapping into a screen not opened before still opens it (9.1s)
+
+  10 passed (1.2m)
+e2e exit=0 (browser: installed Microsoft Edge 158 via PW_CHANNEL=msedge; Playwright Chromium download blocked: ENOTFOUND cdn.playwright.dev)

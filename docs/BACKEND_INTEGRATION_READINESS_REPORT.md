@@ -128,7 +128,7 @@ The frontend only **hides** controls. Under the clarified scope, these rules are
 | `adjustment` events | ✓ | ✓ | **403 (rejected)** |
 | `sale_void` | ✓ any | ✓ any | own sale, within 10 min only |
 | Product, unit and catalogue mutations (create, bulk, update, delete, units) | ✓ | ✓ | **403** |
-| `POST /sync/conflicts/:id/resolve` | ✓ | ✓ | **403** (**not in the contract yet**; the mock currently allows it, DEF-004) |
+| `POST /sync/conflicts/:id/resolve` | ✓ | ✓ | **403** for every action (accept / adjust / void). **Not in the contract yet.** The mock enforces it since Batch 1 (AUD-RBAC-05/05b/05c); the real backend must too |
 | Reports summary and every CSV kind | ✓ | ✓ | **403** |
 | Cost history | ✓ | ✓ | **403** or empty |
 | `GET /activity` | ✓ | ✓ | ✓ with **value fields stripped** (proposed) |
@@ -146,7 +146,7 @@ None of these can be run until a staging API exists. Each one already exists as 
 | IT-02 | The same batch sent twice, from one or two devices, creates no duplicates | `sync.test.ts` | BE-10 |
 | IT-03 | App restart with pending events, then sync | AUD-OFF-01 | BE-10/12 |
 | IT-04 | Two and three devices oversell; the conflict is flagged and every device converges | week-3 test, AUD-SYNC-01 | BE-11/13 |
-| IT-05 | Undo during an in-flight push ends with the sale voided on the server | AUD-OFF-05 (after Batch 1) | BE-10 |
+| IT-05 | Undo during an in-flight push ends with the sale voided on the server | AUD-OFF-05 (passes against the mock since Batch 1); E2E undo during slow sync | BE-10 |
 | IT-06 | FEFO: a sale draws from the earliest expiry; the delivery → sale → count variance chain | `projection.test.ts` | BE-14/16/17 |
 | IT-07 | Expiring and low-stock lists equal `GET /alerts` | AUD-ACC-FE14 | BE-18 |
 | IT-08 | Report figures equal a hand-calculated test shop; the CSV opens in Excel and Sheets | `reports.test.ts` | BE-19/20 |
@@ -172,6 +172,10 @@ None of these can be run until a staging API exists. Each one already exists as 
 | 0 | Access token is never stored; after a restart the first API call is preceded by `POST /auth/refresh` | Refresh endpoint must be cheap and rate-limited sensibly (one call per app start per device) |
 | 0 | A 401 after a successful renewal is treated as session expiry, never retried in a loop | Return 401 only for token problems (A2); return 403 for role refusals |
 | 0 | Production builds are always http mode and contain no mock | Staging/production URLs come only from `NEXT_PUBLIC_API_URL` |
+| 1 | The phone compares `PullResponse.serverTime` with its own clock on every pull and warns if they differ by more than 5 minutes | `serverTime` must be the server's real current time (UTC ISO-8601) on **every** pull response. The server-side rule for future-dated events (§3 item 7) is still needed |
+| 1 | An event batch is marked "sending" before the request. If the page dies mid-request, the same event ids are sent again on the next sync | `POST /sync/events` must keep returning repeated ids in `duplicates` (S2). The frontend relies on this for crash recovery |
+| 1 | A queued catalogue change that gets 401 is retried (after renewal), never parked | 401 must only mean token problems (A2); use 403/4xx for real refusals |
+| 1 | Undo of a sale that may already be on the server sends `sale_void`, never a silent delete | Owner/manager voids must be accepted for any sale; attendant voids only for their own sale within 10 minutes (S6) |
 
 ## 9. Path to integration readiness
 
