@@ -86,31 +86,32 @@ function Reports() {
   return (
     <div className="space-y-4">
       <PageHeader title="Reports" sub={r ? `${fmtDate(r.from)} – ${fmtDate(r.to)}` : undefined} />
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0">
         {(Object.keys(LABEL) as Period[]).map((p) => <Chip key={p} active={period === p} onClick={() => setPeriod(p)}>{LABEL[p]}</Chip>)}
       </div>
 
       {stale && r && <p className="rounded-xl bg-warn-100 px-3 py-2 text-sm text-warn-600">You are offline. Showing figures from {relativeTime(r.generatedAt)}.</p>}
 
       {loading && !r ? (
-        <div className="grid grid-cols-2 gap-3">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div>
       ) : !r ? (
         <EmptyState title="No figures yet" body="Reports need internet the first time. Connect and try again." action={<Button variant="secondary" onClick={load}>Try again</Button>} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3" data-testid="report-stats">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" data-testid="report-stats">
             <Stat label="Sales" value={formatMoney(r.salesMinor, currency, { compact: true })} sub={`${r.salesCount} sales`} />
             <Stat label="Profit on goods sold" value={formatMoney(r.grossProfitMinor ?? 0, currency, { compact: true })} sub={`${r.marginPct ?? 0}% of sales · before rent & bills`} />
             <Stat label="Thrown away" value={formatMoney(r.wasteValueMinor ?? 0, currency, { compact: true })} tone={(r.wasteValueMinor ?? 0) > 0 ? 'danger' : undefined} sub="spoiled, damaged, expired — at cost" />
             <Stat label="Stock on shelves" value={formatMoney(r.stockValueMinor ?? 0, currency, { compact: true })} sub="what it cost you" />
           </div>
 
-          <Card>
-            <h2 className="font-bold">Sales by day</h2>
-            <div className="mt-3 flex h-32 items-end gap-1" role="img" aria-label="Sales by day bar chart">
+          <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+          <Card className="lg:col-span-2">
+            <h2 className="font-bold lg:text-lg">Sales by day</h2>
+            <div className="mt-3 flex h-32 items-end gap-1 lg:mt-5 lg:h-56 lg:gap-2" role="img" aria-label="Sales by day bar chart">
               {r.daily.map((d) => (
                 <div key={d.date} className="flex h-full flex-1 flex-col items-center justify-end">
-                  <div className="w-full rounded-t-md bg-brand-500" style={{ height: `${Math.max(2, (d.salesMinor / maxDay) * 100)}%` }} title={`${fmtDate(d.date)}: ${formatMoney(d.salesMinor, currency)}`} />
+                  <div className="w-full max-w-[72px] rounded-t-md bg-brand-500 transition hover:bg-brand-600" style={{ height: `${Math.max(2, (d.salesMinor / maxDay) * 100)}%` }} title={`${fmtDate(d.date)}: ${formatMoney(d.salesMinor, currency)}`} />
                 </div>
               ))}
             </div>
@@ -120,10 +121,10 @@ function Reports() {
           </Card>
 
           <Card className="p-0">
-            <h2 className="px-4 pt-3 font-bold">Best sellers</h2>
+            <h2 className="px-4 pt-3 font-bold lg:px-5 lg:pt-4 lg:text-lg">Best sellers</h2>
             <ol className="divide-y divide-line">
               {r.topSellers.map((t, i) => (
-                <li key={t.productId} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <li key={t.productId} className="flex items-center gap-3 px-4 py-2.5 text-sm lg:px-5 lg:py-3">
                   <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-700">{i + 1}</span>
                   <span className="flex-1 truncate font-medium">{t.name}</span>
                   <span className="text-ink-soft">{formatQty(t.qtyBase)} {t.baseUnitName}</span>
@@ -138,7 +139,7 @@ function Reports() {
             <div className="flex items-center justify-between px-4 pt-3"><h2 className="font-bold">To reorder</h2><Badge tone={r.reorder.length ? 'danger' : 'ok'}>{r.reorder.length}</Badge></div>
             <ul className="divide-y divide-line">
               {r.reorder.map((x) => (
-                <li key={x.productId} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <li key={x.productId} className="flex items-center gap-3 px-4 py-2.5 text-sm lg:px-5 lg:py-3">
                   <span className="flex-1 truncate font-medium">{x.name}</span>
                   <span className={cx('tabular-nums', x.onHandBase <= 0 ? 'font-semibold text-danger-600' : 'text-ink-soft')}>{formatQty(x.onHandBase)} / {formatQty(x.reorderLevelBase)} {x.baseUnitName}</span>
                 </li>
@@ -148,7 +149,7 @@ function Reports() {
           </Card>
 
           <Card>
-            <h2 className="font-bold">Where money was lost</h2>
+            <h2 className="font-bold lg:text-lg">Where money was lost</h2>
             <ul className="mt-3 space-y-2.5">
               {r.wasteByReason.map((w) => (
                 <li key={w.reason} className="text-sm">
@@ -161,11 +162,11 @@ function Reports() {
           </Card>
 
           <Card className="p-0">
-            <h2 className="px-4 pt-3 font-bold">Slow movers</h2>
+            <h2 className="px-4 pt-3 font-bold lg:px-5 lg:pt-4 lg:text-lg">Slow movers</h2>
             <p className="px-4 text-xs text-ink-faint">In stock but selling least — consider buying less.</p>
             <ul className="divide-y divide-line">
               {r.slowMovers.map((t) => (
-                <li key={t.productId} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <li key={t.productId} className="flex items-center gap-3 px-4 py-2.5 text-sm lg:px-5 lg:py-3">
                   <span className="flex-1 truncate">{t.name}</span>
                   <span className="text-ink-soft tabular-nums">{t.qtyBase ? `${formatQty(t.qtyBase)} ${t.baseUnitName} sold` : 'none sold'}</span>
                 </li>
@@ -173,7 +174,7 @@ function Reports() {
             </ul>
           </Card>
 
-          <Card>
+          <Card className="lg:col-span-2">
             <h2 className="font-bold">Download (opens in Excel or Google Sheets)</h2>
             <div className="mt-3 grid gap-2 sm:grid-cols-3">
               {([['summary', 'Summary'], ['sales', 'Every sale'], ['stock', 'Stock list']] as const).map(([k, l]) => (
@@ -183,6 +184,7 @@ function Reports() {
               ))}
             </div>
           </Card>
+          </div>
         </>
       )}
     </div>

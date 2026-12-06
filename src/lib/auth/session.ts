@@ -33,7 +33,7 @@ export function onSessionChange(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-// ---------- permissions (mirror of BE-05; UI hides, server enforces) ----------
+// ---------- permissions (mirror of the backend's D-012 matrix; UI hides, server enforces) ----------
 
 export type Permission =
   | 'viewCost' // cost price, stock value, margin
@@ -42,14 +42,35 @@ export type Permission =
   | 'editProducts' // products, units, reorder levels
   | 'manageSuppliers'
   | 'deleteRecords' // void any sale, delete
-  | 'recordDelivery';
+  | 'recordDelivery'
+  | 'submitCount' // confirm a stock count (sets stock)
+  | 'manageStaff'; // invite and manage attendants
 
+/** UI permission → backend permission (GET /me returns the backend names). */
+const SERVER_PERMISSION: Record<Permission, string> = {
+  viewCost: 'cost.view',
+  viewReports: 'report.view',
+  adjustStock: 'stock.adjust',
+  editProducts: 'catalogue.write',
+  manageSuppliers: 'catalogue.write',
+  deleteRecords: 'record.archive',
+  recordDelivery: 'stock.in',
+  submitCount: 'count.submit',
+  manageStaff: 'staff.manage_attendants',
+};
+
+const ALL: Permission[] = ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery', 'submitCount', 'manageStaff'];
+
+/** Fallback when the server's list is not known (mock mode). Attendants: sell, record spoilage, count. */
 const MATRIX: Record<Role, Permission[]> = {
-  owner: ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery'],
-  manager: ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery'],
-  attendant: ['recordDelivery'],
+  owner: ALL,
+  manager: ALL,
+  attendant: [],
 };
 
 export function can(role: Role | undefined, p: Permission): boolean {
-  return !!role && MATRIX[role].includes(p);
+  if (!role) return false;
+  const s = getSession();
+  if (s?.permissions && s.user.role === role) return s.permissions.includes(SERVER_PERMISSION[p]);
+  return MATRIX[role].includes(p);
 }

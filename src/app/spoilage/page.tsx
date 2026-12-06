@@ -87,7 +87,7 @@ function WriteOffForm({ view, preselect, initialReason, initialMode }: { view: L
   };
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4 pb-24 lg:max-w-3xl">
       <PageHeader title={mode === 'spoilage' ? 'Spoiled / damaged' : 'Fix stock'} back="/" sub={mode === 'spoilage' ? 'Record stock you had to throw away or lost.' : 'Add found stock, or correct a mistake.'} />
 
       {canAdjust && (
@@ -170,8 +170,8 @@ function WriteOffForm({ view, preselect, initialReason, initialMode }: { view: L
         )}
       </section>
 
-      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur">
-        <div className="mx-auto max-w-2xl">
+      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-64 lg:px-8 xl:px-10">
+        <div className="mx-auto max-w-2xl lg:mr-0 lg:max-w-md">
           <Button block size="lg" variant={mode === 'spoilage' ? 'danger' : 'primary'} onClick={save} disabled={busy || !live} data-testid="save-writeoff">
             {mode === 'spoilage' ? 'Record thrown away' : 'Save stock change'}
           </Button>

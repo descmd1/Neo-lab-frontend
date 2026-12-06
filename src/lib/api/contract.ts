@@ -45,6 +45,12 @@ export interface Session {
   expiresAt: number;
   user: User;
   business: Business;
+  /** Real backend only: the server's id for this device (sent again on the next sign-in). */
+  deviceId?: string;
+  /** Real backend only: the business's IANA time zone. */
+  timezone?: string;
+  /** Real backend only: what this role may do (GET /me), e.g. 'cost.view'. */
+  permissions?: string[];
 }
 
 // ---------- Catalogue (BE-07 / BE-08 / BE-09) ----------

@@ -43,7 +43,7 @@ export default function SyncPage() {
           : { icon: <IconCheck />, tone: 'bg-ok-100 text-ok-600', title: 'All up to date', body: status.lastSyncAt ? `Last synced ${relativeTime(status.lastSyncAt)}.` : 'This phone matches the shop.' };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-w-4xl">
       <PageHeader title="Sync" back="/" />
       <div className={cx('flex gap-3 rounded-xl2 p-4', headline.tone)} data-testid="sync-headline">
         <span className="mt-0.5">{headline.icon}</span>

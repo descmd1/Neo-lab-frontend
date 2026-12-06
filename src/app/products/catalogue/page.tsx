@@ -82,7 +82,7 @@ function Picker({ templates, have }: { templates: CatalogueTemplate[]; have: Set
 
   if (step === 'price') {
     return (
-      <div className="pb-24">
+      <div className="pb-24 lg:max-w-4xl">
         <PageHeader title="Set your prices" back="/products/" sub="You can change these, and add prices for other units, later." />
         <ul className="space-y-2" data-testid="catalogue-prices">
           {chosen.map((t) => {
@@ -112,9 +112,9 @@ function Picker({ templates, have }: { templates: CatalogueTemplate[]; have: Set
   }
 
   return (
-    <div className="pb-24">
+    <div className="pb-24 lg:max-w-4xl">
       <PageHeader title="Common items" back="/products/" sub="Tick what you sell. Units like cup, derica and bag are set up for you." />
-      <div className="sticky top-[60px] z-20 -mx-4 bg-surface px-4 pb-2 pt-1">
+      <div className="sticky top-[60px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 bg-surface px-4 pb-2 pt-1">
         <label className="relative block">
           <IconSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" width={20} height={20} />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search common items" className={cx(inputCls, 'pl-10')} aria-label="Search common items" />
@@ -173,8 +173,8 @@ function Picker({ templates, have }: { templates: CatalogueTemplate[]; have: Set
 
 function Footer({ children }: { children: React.ReactNode }) {
   return (
-    <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur">
-      <div className="mx-auto flex max-w-2xl gap-3">{children}</div>
+    <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-64 lg:px-8 xl:px-10">
+      <div className="mx-auto flex max-w-2xl gap-3 lg:mr-0 lg:max-w-md">{children}</div>
     </div>
   );
 }

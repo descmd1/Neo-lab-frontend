@@ -132,7 +132,7 @@ function ProductEditor({ product }: { product: ProductWithUnits | null }) {
   const unitsHref = product ? `/units/?product=${product.id}&back=${encodeURIComponent(`/products/edit/?id=${product.id}`)}` : '';
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4 pb-24 lg:max-w-3xl">
       <PageHeader title={isNew ? 'Add a product' : product.name} back="/products/" />
 
       <Card className="space-y-4">
@@ -206,8 +206,8 @@ function ProductEditor({ product }: { product: ProductWithUnits | null }) {
         </Button>
       )}
 
-      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur">
-        <div className="mx-auto max-w-2xl">
+      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-64 lg:px-8 xl:px-10">
+        <div className="mx-auto max-w-2xl lg:mr-0 lg:max-w-md">
           <Button block size="lg" onClick={save} disabled={busy || photoBusy} data-testid="save-product">{isNew ? 'Add product' : 'Save'}</Button>
         </div>
       </div>

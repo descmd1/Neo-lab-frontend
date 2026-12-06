@@ -5,29 +5,49 @@ import { API_MODE } from '@/lib/api';
 import { demoSession, mockServer } from '@/lib/api/mock/server';
 import { setNetworkSim } from '@/lib/api/mock/network';
 import { setSession } from '@/lib/auth/session';
+import { signOut, unsentCount } from '@/lib/auth/account';
 import { db, kvSet } from '@/lib/db/local-db';
 import { Button, Card, Chip, PageHeader } from '@/components/ui';
-import { useNetworkSim, useRole } from '@/lib/hooks';
+import { useCan, useNetworkSim, useRole, useSession } from '@/lib/hooks';
 import { syncNow } from '@/lib/sync/engine';
 
 export default function MorePage() {
   const role = useRole();
+  const session = useSession();
+  const canStaff = useCan('manageStaff');
   const sim = useNetworkSim();
+  const doSignOut = async () => {
+    const n = await unsentCount();
+    const msg = n
+      ? `${n} record(s) have not reached the server yet. They stay on this phone and are sent after you sign in again. Sign out?`
+      : 'Sign out of this phone?';
+    if (!confirm(msg)) return;
+    await signOut();
+  };
   const switchRole = async (r: Role) => {
     setSession(demoSession(r));
     await kvSet('cursor', null); // full re-pull: server strips cost fields per role
     void syncNow();
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-w-3xl">
       <PageHeader title="More" />
       <Card className="p-0">
         <ul className="divide-y divide-line">
           <li><Link className="block px-4 py-3 font-medium" href="/sync/">Sync status</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/products/">Products</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/units/">Units &amp; prices</Link></li>
+          {API_MODE === 'http' && canStaff && <li><Link className="block px-4 py-3 font-medium" href="/staff/">Staff &amp; invites</Link></li>}
         </ul>
       </Card>
+      {API_MODE === 'http' && session && (
+        <Card>
+          <p className="text-sm text-ink-soft">Signed in as</p>
+          <p className="font-bold">{session.user.name} <span className="font-normal text-ink-soft">· {session.user.role}</span></p>
+          <p className="text-sm text-ink-soft">{session.user.email ?? session.user.phone} · {session.business.name}</p>
+          <Button className="mt-4" variant="secondary" onClick={doSignOut} data-testid="sign-out">Sign out</Button>
+        </Card>
+      )}
       {API_MODE === 'mock' && (
         <Card>
           <h2 className="font-bold">Demo tools (mock backend only)</h2>
