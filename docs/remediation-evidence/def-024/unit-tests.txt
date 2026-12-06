@@ -1,0 +1,158 @@
+﻿node.exe : (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to 
+become the default in a future major version of Vite:
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((!) Your Vite c...ersion of Vite::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  - `__dirname` (vitest.config.mts:4:41). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 C:/project/personal/Neo-lab-frontend
+
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /products/index.txt?_rsc=1x2y3 8ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /products/edit/index.txt?id=abc&_rsc=9 1ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /delivery/index.txt 1ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /index.txt?_rsc=home 1ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > treats page loads as pages (network first, then precached page, then the offline page) 1ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > maps a payload URL that Next.js loads as a page back to its page 1ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves immutable build assets and precached shell files from the cache 1ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /sync/pull?cursor=42 goes straight to the network 1ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /reports/summary?from=2026-12-01&to=2026-12-06 goes straight to the network 1ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /reports/export.csv?kind=stock&from=2026-12-01&to=2026-12-06 goes straight to the network 1ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /alerts goes straight to the network 0ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /suppliers/cost-history?productId=p1 goes straight to the network 0ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /catalogue/templates goes straight to the network 0ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /activity?limit=50 goes straight to the network 0ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /api/anything goes straight to the network 0ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /not-a-route/index.txt goes straight to the network 0ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > never handles authenticated requests, even for shell paths 1ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > never handles writes or a separate API origin 1ms
+ ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-01 five parallel requests that get 401 share exactly one renewal 137ms
+ ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-02 a server that always answers 401 gets 1 renewal + 1 retry, then the session expires (no loop) 7ms
+ ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-03 renewal hit by network errors: 3 attempts in total, then NetworkError; session kept 25ms
+ ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-03b default backoff between renewal attempts is 1 s then 3 s 2ms
+ ✓ tests/products.test.ts > product form (FE-06) > requires a name and a category, and blocks duplicate names (case-insensitive) 13ms
+ ✓ tests/products.test.ts > product form (FE-06) > builds a product and patches only what changed 3ms
+ ✓ tests/products.test.ts > product form (FE-06) > searches by name, category or exact SKU 1ms
+ ✓ tests/products.test.ts > product form (FE-06) > shrinks photos to fit 480 px without scaling small ones up 1ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-01 attendant pull has no cost fields anywhere 758ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-02 attendant cannot read reports or any CSV export 16ms
+ ✓ tests/products.test.ts > product create / delete sync (FE-06) > creates offline, shows straight away, reaches the server once 1043ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > queues offline, syncs once online, and never duplicates on retry 1169ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-01 offline sales survive an app restart and sync exactly once 1152ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-01 an expired token (401) on a catalogue change must be retried, not thrown away (DEF-010) 904ms
+ ✓ tests/writeoff.test.ts > write-off checks (FE-12) > spoilage always takes away, in base units 10ms
+ ✓ tests/writeoff.test.ts > write-off checks (FE-12) > adjustments add or take away 2ms
+ ✓ tests/writeoff.test.ts > write-off checks (FE-12) > needs a quantity, a reason that fits the mode, and a note for "other" 2ms
+ ✓ tests/writeoff.test.ts > write-off checks (FE-12) > warns, but allows, taking away more than is on hand 1ms
+ ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-04 renewal refused (401) → session expired; outbox, products and profile untouched 851ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-03 attendant cannot delete products or edit catalogue (mutations rejected) 806ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-02 a rejected new product does not linger on the phone after the next sync (DEF-017) 741ms
+ ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-07 while expired, sync makes no server calls and leaves the outbox pending 629ms
+ ✓ tests/products.test.ts > product create / delete sync (FE-06) > edits and soft-deletes; deleted products disappear from lists 931ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > same batch sent twice creates no duplicates (BE-10) 865ms
+ ✓ tests/writeoff.test.ts > write-offs sync (FE-12) > spoilage and adjustment change local stock straight away and sync 1199ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-02 crash after push but before pull: restart + resend creates no duplicates 1029ms
+ ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-08 a queued product change hit by session expiry stays pending (not rejected) 483ms
+ ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-09 after a restart the first server call renews, then uses the new token 3ms
+ ✓ tests/auth.test.ts > token storage (DEF-015 frontend part) > AUD-AUTH-05 access tokens never reach localStorage or IndexedDB; the old all-in-one session is migrated 24ms
+ ✓ tests/auth.test.ts > token storage (DEF-015 frontend part) > AUD-AUTH-06 HttpOnly-cookie mode stores no refresh token and sends credentials: include 3ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-04 attendant may void only their own sale within 10 minutes 842ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-02b "Try again" on a refused new product puts it back and it syncs once allowed 739ms
+ ✓ tests/products.test.ts > product create / delete sync (FE-06) > rejects product creation from an attendant (server enforces) 602ms
+ ✓ tests/writeoff.test.ts > write-offs sync (FE-12) > server accepts spoilage from an attendant but rejects their adjustments 706ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-03 flaky network mid-sync: events stay pending (not rejected) and retry later 599ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-03 stopping the sync loop removes every listener it added (DEF-019) 416ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > week-3 gate: two offline devices sell the same item, then merge cleanly with a flag 959ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-01 demo seed contains no events dated in the future 115ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05 attendant cannot resolve a conflict by voiding a sale or adjusting stock (DEF-004) 773ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-04 two concurrent pushes of the same outbox do not double-count 568ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-01b same check at 06:30, before the seeded 07:00–08:00 deliveries (reproduces DEF-016 at any hour) 114ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-02 the seed still includes today's deliveries (dated no later than now) and near-expiry stock for the alerts demo 60ms
+ ✓ tests/architecture.test.ts > mock and dev-tool isolation (DEF-021) > no screen, component, hook or sync module imports the mock backend 33ms
+ ✓ tests/architecture.test.ts > mock and dev-tool isolation (DEF-021) > no app code imports test or build tooling 32ms
+ ✓ tests/architecture.test.ts > mock and dev-tool isolation (DEF-021) > the API layer loads the mock only behind the build-time mode check 3ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > turns a template into a product with the price on the usual sale unit 29ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > falls back to the base unit as default when the template has none 5ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > marks templates the shop already has 3ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > undo removes an unsynced sale, voids a synced one 808ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05b direct calls to the mock service: every resolution action is refused for attendants and nothing changes 686ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 2 → 2 7ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1.5 → 1.5 1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1,5 → 1.5 1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1/2 → 0.5 1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1 1/2 → 1.5 1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > ½ → 0.5 1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1½ → 1.5 0ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 0.25 → 0.25 0ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > .5 → 0.5 1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects  2ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects abc 2ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects -1 0ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects 1/0 0ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects 2 kg 0ms
+ ✓ tests/units.test.ts > formatQty > uses fraction glyphs people read easily 1ms
+ ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > resolves factors relative to any unit 3ms
+ ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > converts correctly both ways 1ms
+ ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > detects loops and missing base 1ms
+ ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > describes the chain in plain words 1ms
+ ✓ tests/units.test.ts > units editor: saved units ↔ editor rows (FE-08) > round-trips without changing anything 3ms
+ ✓ tests/units.test.ts > units editor: saved units ↔ editor rows (FE-08) > keeps existing ids, gives new units fresh ids and exactly one default sale unit 18ms
+ ✓ tests/units.test.ts > units editor: saved units ↔ editor rows (FE-08) > falls back to the base unit as default when nothing is priced 1ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > keeps templates on the phone for offline use 128ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > fails offline when nothing was cached yet 20ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > attendants never receive cost fields (BE-05 mirror) 374ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-05 undo pressed while that sale is being sent: server must not keep the sale (DEF-003) 1043ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05c a owner can still resolve conflicts 683ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > stock-in creates a batch with cost and expiry 479ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > backoff grows and caps 2ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-01 three devices sell the same item offline; all sales kept, oversell flagged not overwritten 1298ms
+ ✓ tests/projection.test.ts > FEFO (BE-16) > sells from the earliest-expiring batch first, regardless of delivery order 10ms
+ ✓ tests/projection.test.ts > FEFO (BE-16) > costs a sale from the batches it drew on 1ms
+ ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > flags negative stock instead of hiding it 3ms
+ ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > a late-recorded delivery covers stock already sold 1ms
+ ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > count sets stock as of when it was counted; later sales apply on top 1ms
+ ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > replay is deterministic regardless of arrival order 1ms
+ ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > voiding a sale puts stock back into the same batch 1ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > bulk-adds picked items and syncs them 1202ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05c a manager can still resolve conflicts 555ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-02 clock skew is measured from the server time on every pull and stored (DEF-012, frontend part) 488ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-02b skew maths and wording: small drift is ignored, large differences are explained 2ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE14 near-expiry and low-stock lists match server alerts (FE-14 done-when) 286ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > defaults to the biggest unit 6ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > accepts a line with no cost and no expiry 10ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > works out cost per unit from a line total 1ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > rejects missing product, zero or bad quantity 1ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > warns (but allows) short or past expiry dates 1ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > totals known costs and counts unknown ones 1ms
+ ✓ tests/attention.test.ts > expiring list (FE-14) > includes expired, filters by window, skips empty/undated/deleted, soonest first 8ms
+ ✓ tests/attention.test.ts > expiring list (FE-14) > values stock at cost only when cost is known 1ms
+ ✓ tests/attention.test.ts > low stock list (FE-14) > lists items at or below reorder level, emptiest first, ignoring those without a level 1ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-06 [OPEN: DEF-005, Batch 2] after an owner used this phone, an attendant session must not keep cost data on the device 356ms
+ ✓ tests/reports.test.ts > reports match a hand-calculated test shop (BE-19 done-when) > sales, cost, profit 3ms
+ ✓ tests/reports.test.ts > reports match a hand-calculated test shop (BE-19 done-when) > waste and stock value 2ms
+ ✓ tests/reports.test.ts > reports match a hand-calculated test shop (BE-19 done-when) > top sellers and reorder list 1ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE11 a delivery for a product created offline syncs in the right order 415ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE07 [OPEN: DEF-011, Batch 5] catalogue has enough items to add 30 products from it (FE-07 done-when) 17ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-06 a count of 50 items (32 products created offline) works fully offline, then syncs 2656ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-01 two concurrent pushes never SEND the same event twice (atomic claim) 420ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-02 two tabs on the same phone (two DB connections) syncing at once send each event once 333ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-03 crash while sending: a stale "sending" claim is recovered and resent; stock moves once 408ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-04 a fresh "sending" claim (another tab mid-request) is NOT taken over 201ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-04b holding the device sync lock, a "sending" claim left by a closed page is resent at once (no 2-minute wait) 384ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-05 deliveries and spoilage on a 50%-failing network: every movement stored exactly once 401ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-06 "Sync now" right after a sale always includes that sale, even if a sync was already running 604ms
+ ✓ tests/audit/offline-sync.test.ts > user attribution is kept (Batch 1) > AUD-ATTR-01 events keep the user, device and time they were made with, through failures, retries and crash recovery 370ms
+ ✓ tests/audit/offline-sync.test.ts > user attribution is kept (Batch 1) > AUD-ATTR-02 an undo is attributed to the person who undid it, and the sale keeps its own author 344ms
+
+ Test Files  15 passed (15)
+      Tests  133 passed | 2 expected fail (135)
+   Start at  19:58:34
+   Duration  11.66s (tests 88%, import 9%, transform 1%, worker 1%)
+
+    Isolate  15 workers spawned · ~704ms startup each (spawn + environment, per file)
+             at least ~804ms faster with isolate: false — reuses workers across files instead of one per file
+
+test exit=0

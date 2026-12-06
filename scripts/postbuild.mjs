@@ -16,7 +16,10 @@ function walk(dir) {
   });
 }
 
-const files = walk(OUT).filter((f) => !f.endsWith('.map') && !f.endsWith('sw.js') && !f.endsWith('.txt'));
+// RSC payloads (`<route>/index.txt`) ARE precached: Next.js fetches them for in-app navigation, and
+// without them a screen never opened online can't be reached offline (DEF-024). They're build
+// artifacts with no business data. Other .txt files (none today) stay out.
+const files = walk(OUT).filter((f) => !f.endsWith('.map') && !f.endsWith('sw.js') && (!f.endsWith('.txt') || f.endsWith('index.txt')));
 const hash = createHash('sha256');
 let total = 0;
 let gz = 0;

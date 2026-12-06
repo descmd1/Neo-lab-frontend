@@ -167,6 +167,8 @@ External verification (real backend, Android devices, timed user tests) is track
 | DEF-022 | Medium | No session-expired / re-authentication state; a failed renewal just surfaces as `ApiError(401)` | `http-client.ts` lines 50–54 |
 | DEF-023 | Medium | Unbounded retry after renewal (it can loop); no coordination between concurrent renewals | Same |
 | DEF-024 | **High** | *(found during Batch 1 testing)* Offline, an in-app link to a screen whose page data (`<route>/index.txt`, the RSC payload) wasn't fetched while online fails: Next.js falls back to loading `…/index.txt` as a page, and the service worker answers with the cached Home page. In a probe from Home offline, "Count stock" opened but "Record delivery" and "Products" landed on Home. Cause: `scripts/postbuild.mjs` leaves `.txt` files out of the precache list. Proposed fix: precache the RSC payloads (about 17 small files) and match them ignoring the query string in `public/sw.js`. | E2E `[OPEN: DEF-024]` in `e2e/sync.demo.spec.ts` (expected failure) |
+| DEF-025 | **High** | *(found during the DEF-024 change; fixed in it)* The service worker cached every same-origin GET, API responses included when the API shares the origin, cache-first, ignoring the query string and `Authorization` | `tests/service-worker.test.ts`; E2E cache-contents test |
+| DEF-026 | Low | *(found during the DEF-024 change; open)* FE-13: the "Count saved" screen can vanish straight after confirming, because the active-count view unmounts on submit. The toast still confirms | Noted in `e2e/offline-navigation.demo.spec.ts` |
 
 ## 5. Current task status (baseline, before Batch 0)
 
@@ -392,7 +394,8 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 |---|---|---|---|
 | 0: Foundations | **Complete.** All 6 completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 0](FRONTEND_COMPLETION_REPORT.md#batch-0-foundations-complete-6-dec-2026) |
 | 1: Sync correctness and mock fidelity | **Complete.** All completion criteria passed (details in the report) | 6 Dec 2026 | [Frontend completion report → Batch 1](FRONTEND_COMPLETION_REPORT.md#batch-1-sync-correctness-and-mock-fidelity-complete-6-dec-2026) |
-| 2–6 | Not started (awaiting review of Batch 1) | — | — |
+| DEF-024 change (separate, approved after Batch 1) | **Complete.** DEF-024 and DEF-025 fixed; DEF-026 recorded | 6 Dec 2026 | [Frontend completion report → DEF-024 change](FRONTEND_COMPLETION_REPORT.md#def-024-change-offline-navigation-and-service-worker-caching-complete-6-dec-2026) |
+| 2–6 | Not started (awaiting review of the DEF-024 change) | — | — |
 
 **Batch 0 deviations from this plan (for review):**
 1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.

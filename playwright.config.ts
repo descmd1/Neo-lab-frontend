@@ -21,7 +21,8 @@ export default defineConfig({
     { name: 'production', testMatch: /.*\.prod\.spec\.ts/, use: { baseURL: 'http://localhost:4174' } },
   ],
   webServer: [
-    { command: 'node scripts/serve-static.mjs out-demo 4173', url: 'http://localhost:4173', reuseExistingServer: !process.env.CI },
+    // E2E_DEMO_DIR lets the same specs run against another demo build (e.g. a before-fix build for evidence).
+    { command: `node scripts/serve-static.mjs ${process.env.E2E_DEMO_DIR || 'out-demo'} 4173`, url: 'http://localhost:4173', reuseExistingServer: !process.env.CI },
     { command: 'node scripts/serve-static.mjs out 4174', url: 'http://localhost:4174', reuseExistingServer: !process.env.CI },
   ],
 });

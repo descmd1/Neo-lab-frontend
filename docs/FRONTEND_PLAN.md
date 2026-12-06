@@ -31,23 +31,23 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 
 Statuses follow [FRONTEND_REMEDIATION_PLAN.md](FRONTEND_REMEDIATION_PLAN.md) §3. **VERIFIED (LOCAL)** means the local acceptance checks passed (unit or integration tests and a browser E2E test against the mock), with no open Critical or High defect. Mock results are never counted as server results. Device, real-backend and timed checks are listed separately in the [frontend completion report](FRONTEND_COMPLETION_REPORT.md).
 
-Last updated: **after Batch 1** (6 Dec 2026).
+Last updated: **after the DEF-024 offline-navigation change** (6 Dec 2026), which came after Batch 1 and before Batch 2.
 
 | ID | Task (MVP Task Plan) | Status | Open defects | Notes |
 |---|---|---|---|---|
 | FE-01 | Wireframes | BLOCKED (design) | — | Design deliverable |
 | FE-02 | UI kit tokens + hi-fi screens | IN PROGRESS | DEF-013 | Tokens are placeholders |
-| FE-03 | PWA scaffold, manifest, SW, installable, < 5 MB budget in CI | IMPLEMENTED | **DEF-024 (High, found in Batch 1)** | Was VERIFIED (LOCAL) after Batch 0. Downgraded: offline, in-app links to screens whose page data (`index.txt`) wasn't fetched online land on Home (expected-failure E2E). Budget and isolation checks still pass (1.28 MB). External: Android 9 install; first CI run |
+| FE-03 | PWA scaffold, manifest, SW, installable, < 5 MB budget in CI | **VERIFIED (LOCAL)** | — | DEF-024 change: route data (`index.txt`) precached; offline in-app navigation, direct navigation, reload and offline fallback page all covered by E2E; service worker caches only the app shell (DEF-025); an interrupted first install heals itself. Budget and isolation checks pass (1.29 MB). External: Android 9 install; first CI run |
 | FE-04 | Offline data layer and sync engine | **VERIFIED (LOCAL)** | DEF-012 (backend rule only) | Batch 1: atomic claim (`sending`), undo never drops an in-flight sale (DEF-003), 401 keeps changes queued (DEF-010), stale-claim recovery, "Sync now" includes the latest change, listener leak fixed (DEF-019). Unit + E2E (offline sale → sync; undo during slow sync). External: real server |
 | FE-05 | Auth and onboarding | IN PROGRESS | DEF-001 (Critical) | Batch 0: FE-05.1 session/token abstraction done. Screens in Batch 2 |
 | FE-06 | Products | IMPLEMENTED | DEF-020 | Batch 1: a refused new product is removed from the phone; "Try again" restores it (DEF-017). No products E2E yet (Batch 6) |
 | FE-07 | Catalogue picker | IMPLEMENTED (criterion not met) | DEF-011 | 18 templates < 30 |
 | FE-08 | Units editor | IMPLEMENTED | — | — |
-| FE-09 | Quick Sale | IMPLEMENTED | DEF-024 (via FE-03) | Offline sale in 2 taps (E2E); undo during sync correct (DEF-003 fixed). Held at IMPLEMENTED because reaching Sell through the app while offline can hit DEF-024. External: timing on a 2 GB Android |
+| FE-09 | Quick Sale | **VERIFIED (LOCAL)** | — | Offline sale in 2 taps (E2E); undo during sync correct (DEF-003); Sell reachable by in-app link offline (DEF-024 fixed). External: timing on a 2 GB Android |
 | FE-10 | Role-aware UI | IN PROGRESS | DEF-005 (High) | Batch 1: conflict resolution refused for attendants inside the mock server, including direct calls (DEF-004) |
 | FE-11 | Stock-in (delivery) | IMPLEMENTED | — | — |
 | FE-12 | Spoilage / adjustment | IMPLEMENTED | DEF-018 | — |
-| FE-13 | Stock count | IMPLEMENTED | DEF-020 | Batch 1: demo seed no longer dated in the future (DEF-016); the 50-item offline count passes, including after sync. No count E2E yet (Batch 6) |
+| FE-13 | Stock count | IMPLEMENTED | DEF-020, **DEF-026 (Low, new)** | Offline count started by in-app link, saved and synced (E2E, 1 item); 50-item offline count passes at the data layer. The 50-item browser test is planned for Batch 6. DEF-026: the "Count saved" screen can vanish straight after confirming (the toast still confirms) |
 | FE-14 | Near-expiry and low-stock lists | IMPLEMENTED | — | — |
 | FE-15 | Push subscription + alerts centre | NOT STARTED | DEF-006 (High) | Batch 3 |
 | FE-16 | Reports + CSV | IMPLEMENTED | DEF-018 | — |
@@ -58,7 +58,7 @@ Last updated: **after Batch 1** (6 Dec 2026).
 | FE-21 | Playwright E2E + device testing | IN PROGRESS | DEF-008 (High, partly addressed) | Batch 0: ESLint (DEF-009 fixed), Playwright harness, 4 smoke tests. Full suite in Batch 6 |
 | FE-22/23/24 | Recipes, suppliers & POs, locations (P1) | Not in MVP | — | — |
 
-**Counts:** VERIFIED (LOCAL) 1 · IMPLEMENTED 11 · IN PROGRESS 6 · NOT STARTED 2 · BLOCKED 1. (FE-03 moved back from VERIFIED (LOCAL) because of DEF-024; FE-04 moved up to VERIFIED (LOCAL).)
+**Counts:** VERIFIED (LOCAL) 3 · IMPLEMENTED 9 · IN PROGRESS 6 · NOT STARTED 2 · BLOCKED 1. (After the DEF-024 change: FE-03 and FE-09 to VERIFIED (LOCAL), joining FE-04.)
 
 ### Remediation subtasks
 
@@ -77,7 +77,9 @@ Last updated: **after Batch 1** (6 Dec 2026).
 | FE-10.1 Mock server refuses conflict resolution for attendants | FE-10 | 1 | DEF-004 (frontend/mock part) | **Done** | AUD-RBAC-05, 05b, 05c |
 | FE-13.1 Demo seed never dated in the future | FE-13 | 1 | DEF-016 | **Done** | AUD-SEED-01, 01b, 02 |
 | Audit tests moved into `tests/audit/` (assertions unchanged; two open defects kept as `it.fails`) | FE-21 | 1 | — | **Done** | `tests/audit/*.test.ts` |
-| DEF-024 offline in-app navigation to screens not opened online (found in Batch 1) | FE-03 | **Not scheduled: awaiting decision** | DEF-024 | Open: regression test added as expected failure | `e2e/sync.demo.spec.ts` `[OPEN: DEF-024]` |
+| FE-03.2 DEF-024: route data (`index.txt`) precached; RSC requests served from the precache; payload URLs loaded as pages map back to their page; offline fallback page; precache top-up after an interrupted install | FE-03 | DEF-024 change (between Batch 1 and 2) | DEF-024 | **Done** | `e2e/offline-navigation.demo.spec.ts`; `tests/service-worker.test.ts`; `remediation-evidence/def-024/` |
+| FE-03.3 DEF-025 (found in this change): service worker caches only the app shell; API calls, authenticated requests and other same-origin GETs are never stored | FE-03 | DEF-024 change | DEF-025 | **Done** | `tests/service-worker.test.ts` (DEF-025 block); E2E cache-contents test |
+| DEF-026 (found in this change): "Count saved" screen can vanish straight after confirming | FE-13 | Not scheduled (Low) | DEF-026 | Open | Noted in `e2e/offline-navigation.demo.spec.ts` |
 | FE-05.2–05.4, FE-04.5, FE-10.2 | FE-05, FE-04, FE-10 | 2 | DEF-001, 005 | Not started | — |
 | FE-15.1–15.3 | FE-15 | 3 | DEF-006 | Not started | — |
 | FE-18.1–18.3 | FE-18 | 4 | DEF-007 | Not started | — |

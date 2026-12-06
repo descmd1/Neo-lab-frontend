@@ -1,0 +1,37 @@
+== Production build: RSC payloads now in the service-worker precache ==
+"/attention/index.txt"
+"/count/index.txt"
+"/delivery/index.txt"
+"/index.txt"
+"/more/index.txt"
+"/offline.html"
+"/products/catalogue/index.txt"
+"/products/edit/index.txt"
+"/products/index.txt"
+"/reports/index.txt"
+"/sale/index.txt"
+"/spoilage/index.txt"
+"/sync/index.txt"
+"/todo/index.txt"
+"/units/index.txt"]
+
+precache entries: 68 in production (69 in the demo build; the pre-change demo build had 54)
+
+== Precached RSC payloads / pages contain no business data or secrets (expect 0 each) ==
+0 files: Mama Ngozi
+0 files: Garri
+0 files: Bearer
+0 files: accessToken
+0 files: refreshToken
+0 files: costPerBaseMinor
+0 files: afroinv.profile
+
+== Production build: mock-only strings (expect 0) ==
+0 files: Mama Ngozi Foods
+0 files: afroinv-mock-server
+0 files: Demo tools (mock backend only)
+0 files: Phone clock 2 h fast
+
+== Sizes (excluding .map) ==
+out: 1.287 MB
+out-demo: 1.312 MB

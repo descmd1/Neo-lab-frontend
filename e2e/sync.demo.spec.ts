@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { waitOfflineReady } from './helpers';
 
 /**
  * Batch 1 E2E (demo build, mock backend). Mock sync is NOT server sync.
@@ -100,12 +101,12 @@ test('a change the server refuses is shown as "failed" under "Needs checking"', 
   await expect(page.getByText('failed').first()).toBeVisible();
 });
 
-// DEF-024 (found in Batch 1, OPEN): offline, an in-app link to a screen whose page data was never fetched
-// online lands on Home instead (the RSC payload `index.txt` isn't precached). Kept as an expected
-// failure so it stays visible; switch `test.fail` back to `test` when it is fixed.
-test.fail('[OPEN: DEF-024] offline, tapping into a screen not opened before still opens it', async ({ page, context }) => {
+// DEF-024 (found in Batch 1): fixed in the separate offline-navigation change. This test is now a normal
+// regression test; the full route matrix is in e2e/offline-navigation.demo.spec.ts.
+test('[DEF-024] offline, tapping into a screen not opened before still opens it', async ({ page, context }) => {
   await page.goto('/');
   await expect(page.getByText('Mama Ngozi Foods')).toBeVisible();
+  await waitOfflineReady(page); // the app finished installing for offline use
   await context.setOffline(true);
   await page.getByRole('link', { name: 'Products' }).first().click();
   await expect(page.getByRole('heading', { name: 'Products', level: 1 })).toBeVisible({ timeout: 8_000 });

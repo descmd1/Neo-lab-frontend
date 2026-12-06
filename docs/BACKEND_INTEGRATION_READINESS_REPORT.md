@@ -176,6 +176,7 @@ None of these can be run until a staging API exists. Each one already exists as 
 | 1 | An event batch is marked "sending" before the request. If the page dies mid-request, the same event ids are sent again on the next sync | `POST /sync/events` must keep returning repeated ids in `duplicates` (S2). The frontend relies on this for crash recovery |
 | 1 | A queued catalogue change that gets 401 is retried (after renewal), never parked | 401 must only mean token problems (A2); use 403/4xx for real refusals |
 | 1 | Undo of a sale that may already be on the server sends `sale_void`, never a silent delete | Owner/manager voids must be accepted for any sale; attendant voids only for their own sale within 10 minutes (S6) |
+| DEF-024 change | The service worker never caches or answers API calls: any same-origin request outside the app shell, any request with `Authorization`, and all writes go straight to the network | If the API is served from the same origin as the PWA (for example under `/api/`), its responses are never stored by the worker. Use normal HTTP caching headers (`Cache-Control: no-store` on authenticated responses is recommended) |
 
 ## 9. Path to integration readiness
 

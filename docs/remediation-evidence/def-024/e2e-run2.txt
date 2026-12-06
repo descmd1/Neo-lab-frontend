@@ -1,0 +1,43 @@
+﻿node.exe : [WebServer] (node:20420) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WebServer] (no... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:26520) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 19 tests using 4 workers
+
+(node:25180) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:25160) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:24548) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:23012) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  4 [production] › e2e\smoke.prod.spec.ts:4:1 › production build loads without the mock: no demo shop, no demo tools, not signed in (13.8s)
+  ok  3 [demo] › e2e\smoke.demo.spec.ts:4:1 › app loads, a sale made offline waits on the phone, then syncs when back online (15.2s)
+  ok  1 [demo] › e2e\offline-navigation.demo.spec.ts:35:3 › offline in-app navigation (DEF-024) › every screen opens by in-app link offline, even if it was NEVER opened online (16.6s)
+  ok  5 [demo] › e2e\smoke.demo.spec.ts:22:1 › More shows the account state and the demo tools (demo build only) (1.6s)
+  ok  7 [demo] › e2e\smoke.demo.spec.ts:28:1 › expired sign-in: data stays usable, banner explains, the same person signs back in (7.2s)
+  ok  2 [demo] › e2e\sync.demo.spec.ts:19:1 › undo while the sale is being sent: the phone says the cancellation will be sent, and stock ends where it started (30.5s)
+  ok  6 [demo] › e2e\offline-navigation.demo.spec.ts:47:3 › offline in-app navigation (DEF-024) › every screen opens by in-app link offline after being opened online first (15.6s)
+  ok  8 [demo] › e2e\sync.demo.spec.ts:43:1 › a sale made offline shows as "waiting" on the Sync screen, then disappears once sent and confirmed (5.4s)
+  ok  9 [demo] › e2e\offline-navigation.demo.spec.ts:66:3 › offline in-app navigation (DEF-024) › typing an address (direct navigation) works offline for every screen (8.2s)
+  ok 10 [demo] › e2e\sync.demo.spec.ts:56:1 › a wrong phone clock is detected and explained, and the warning clears when the clock agrees again (5.4s)
+  ok 11 [demo] › e2e\offline-navigation.demo.spec.ts:76:3 › offline in-app navigation (DEF-024) › refreshing a screen while offline keeps it, including a product opened by id (7.2s)
+  ok 13 [demo] › e2e\offline-navigation.demo.spec.ts:96:3 › offline in-app navigation (DEF-024) › a genuinely unknown page offline shows the offline page (not a silent Home), with a way back (3.9s)
+  ok 14 [demo] › e2e\offline-navigation.demo.spec.ts:108:3 › offline in-app navigation (DEF-024) › an unknown page online still gets the normal "not found" page, not the offline page (3.6s)
+  ok 15 [demo] › e2e\offline-navigation.demo.spec.ts:118:3 › interrupted first install heals itself › files missing from the precache (connection dropped during install) are re-added on the next online page load (3.1s)
+  ok 12 [demo] › e2e\sync.demo.spec.ts:70:1 › Sync screen shows each change moving from "sending" to "sent" before it clears (19.5s)
+  ok 16 [demo] › e2e\offline-navigation.demo.spec.ts:139:3 › service-worker cache holds only the app shell (DEF-025) › after real use, every cached entry is a build file; same-origin and authenticated requests are never stored (5.7s)
+  ok 17 [demo] › e2e\sync.demo.spec.ts:86:1 › a change the server refuses is shown as "failed" under "Needs checking" (6.3s)
+  ok 18 [demo] › e2e\offline-navigation.demo.spec.ts:169:3 › offline sales, counts and sync still work (regression) › a stock count started by in-app link while offline is saved on the phone and syncs later (5.9s)
+  ok 19 [demo] › e2e\sync.demo.spec.ts:106:1 › [DEF-024] offline, tapping into a screen not opened before still opens it (3.4s)
+
+  19 passed (1.3m)
+e2e run2 exit=0 (browser: installed Microsoft Edge 158 via PW_CHANNEL=msedge; Playwright Chromium download blocked)

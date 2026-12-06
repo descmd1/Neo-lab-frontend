@@ -5,12 +5,24 @@
 | Scope | Frontend completion only: implemented and tested with local tools and mock services. Server-dependent behaviour is in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). **Mock results are not server results.** |
 | Plan | [`FRONTEND_REMEDIATION_PLAN.md`](FRONTEND_REMEDIATION_PLAN.md) revision 2 |
 | Tracker | [`FRONTEND_PLAN.md`](FRONTEND_PLAN.md) → Task status |
-| State | **Interim: after Batch 1 of 6.** The final assessment comes after Batch 6. |
+| State | **Interim: after Batch 1 and the separate DEF-024 offline-navigation change.** Batch 2 not started. The final assessment comes after Batch 6. |
 
-## Current status (after Batch 1)
+## Current status (after the DEF-024 change)
 
 | Status | Count | Tasks |
 |---|---|---|
+| VERIFIED (LOCAL) | 3 | FE-03, FE-04, FE-09 |
+| IMPLEMENTED | 9 | FE-06, 07, 08, 11, 12, 13, 14, 16, 17 |
+| IN PROGRESS | 6 | FE-02, 05, 10, 19, 20, 21 |
+| NOT STARTED | 2 | FE-15, FE-18 |
+| BLOCKED | 1 | FE-01 (design) |
+
+History:
+- **After Batch 0:** FE-03 VERIFIED (LOCAL).
+- **After Batch 1:** FE-04 → VERIFIED (LOCAL); FE-03 → back to IMPLEMENTED (DEF-024 found).
+- **After the DEF-024 change:** FE-03 and FE-09 → VERIFIED (LOCAL).
+
+---|---|---|
 | VERIFIED (LOCAL) | 1 | FE-04 |
 | IMPLEMENTED | 11 | FE-03, 06, 07, 08, 09, 11, 12, 13, 14, 16, 17 |
 | IN PROGRESS | 6 | FE-02, 05, 10, 19, 20, 21 |
@@ -253,4 +265,66 @@ Offline, an in-app link to a screen whose page data (`<route>/index.txt`) was ne
 | Medium | DEF-011, DEF-013, DEF-014; DEF-015 (production decision pending) |
 | Low | DEF-012 (backend rule only), DEF-018, DEF-020 |
 | Fixed in Batch 1 | DEF-003, DEF-004 (frontend/mock part; the backend must enforce too), DEF-010, DEF-012 (frontend part), DEF-016, DEF-017, DEF-019 |
+
+---
+
+## DEF-024 change: offline navigation and service-worker caching (complete, 6 Dec 2026)
+
+A separate remediation change, approved after Batch 1 and done before Batch 2. Its scope is limited to offline navigation and service-worker caching.
+
+### Why screens were unavailable offline (requirement 1)
+
+1. **Route data wasn't precached.** For in-app links, Next.js fetches each screen's RSC payload, `<route>/index.txt` (14 files, 63 KB). `scripts/postbuild.mjs` excluded every `.txt` file from the precache list, so a screen whose link wasn't prefetched while online had no data offline.
+2. **Failures were hidden.** The worker's catch-all handler returned *nothing* when both the cache and the network failed. Next.js then fell back to loading `…/index.txt` **as a page**, and the page fallback served the cached **Home** page for any unknown path. So the person landed on Home with no explanation.
+3. **First-visit installs could leave permanent gaps.** Install ignores individual download failures (on purpose, for flaky 3G), but never retried them. If the connection dropped during the first install, files stayed missing until the next deploy.
+4. **DEF-025 (High, found here).** The catch-all handler also cached **every** same-origin GET, API calls included when the API shares the app's origin, and served it cache-first, ignoring the query string and the `Authorization` header. One person's cached report or sync response could be served to another person on the same phone.
+
+### What changed (requirements 2 and 3)
+
+| File | Change |
+|---|---|
+| `scripts/postbuild.mjs` | Route payloads (`<route>/index.txt`) are added to the precache. `/offline.html` is picked up automatically |
+| `public/sw.js` | One pure routing function, `routeFor()`, unit-tested. **Only the app shell is cached:** precached files of this build and immutable `/_next/static/` assets. RSC requests are served from the precache, ignoring the query string. A payload URL loaded as a page maps back to its page. Unknown pages offline get `/offline.html`, not a silent Home page. **API calls, any request with `Authorization`, writes, other origins and any other same-origin GET go straight to the network and are never stored.** Precache top-up on the first online page load the worker handles. Old caches are still deleted on every new version |
+| `public/offline.html` (new) | Self-contained "This page isn't saved on this phone" page with a way back into the app |
+| `tests/service-worker.test.ts` (new) | 18 unit tests on `routeFor` and `pageForPayload`: RSC routes, pages, shell files, and DEF-025 (API paths, authenticated, POST, other origin → network) |
+| `e2e/offline-navigation.demo.spec.ts` (new), `e2e/helpers.ts` (new) | 9 browser tests, plus a shared readiness check (worker activated, controlling, all precache files stored) |
+| `e2e/sync.demo.spec.ts` | The DEF-024 test changed from an expected failure to a normal test, and waits for offline readiness |
+| `playwright.config.ts` | Optional `E2E_DEMO_DIR` to run the same specs against another build (used for the before-fix run) |
+
+**Private data:** the precached files are build artifacts. Searching every precached page and payload for shop data, tokens, cost fields and the session key found **0** hits (`bundle-inspection.txt`). Business data stays in IndexedDB under the existing session rules (Batch 0) and the data-wipe rules due in Batch 2.
+
+### Test evidence (requirements 4–7)
+
+| # | Requirement | Test | Before fix (`c524bb8` build) | After fix |
+|---|---|---|---|---|
+| 4 | Each screen opened online, then offline, reached again by in-app link (12 screens) | E2E "after being opened online first" | ✗ failed at "Record a delivery" | ✅ |
+| 4/2 | Each screen reached by in-app link offline **without ever being opened** | E2E "even if it was NEVER opened online" | ✗ failed at "Needs attention" (the first seven worked only because Next.js had prefetched their links) | ✅ |
+| 5 | Direct navigation (typing an address) offline, all 12 screens | E2E | ✅ (HTML was already precached) | ✅ |
+| 5 | Refresh while offline, including a product opened by id | E2E | ✅ | ✅ |
+| 5 | Genuinely unknown page offline → offline page with a way back, not a silent Home page | E2E | ✗ (served Home) | ✅ |
+| 5 | Unknown page online → normal 404, not the offline page | E2E | ✅ | ✅ |
+| 2 | Interrupted first install heals on the next online page load | E2E (4 precache entries deleted, restored, then "Needs attention" opens offline) | ✗ | ✅ |
+| 3 | After real use, every cached entry is an app-shell file; authenticated and API-looking same-origin requests aren't stored | E2E cache-contents test + 18 unit tests | ✗ (the old worker stored `/sw.js`, an ordinary non-shell response; a same-origin API response with status 200 would be stored the same way) | ✅ |
+| 6 | Offline stock count started by in-app link, saved, synced | E2E | ✅ | ✅ |
+| 6 | Offline sale → sync; undo during sync; waiting / sending / sent / failed; clock warning; expiry | Existing E2E (smoke + sync specs) | — | ✅ all still pass |
+| 7 | Lint / typecheck / unit / production build / browser tests | Gates | — | ✅ lint 0; typecheck 0; **133 passed + 2 expected failures**; production 1.287 MB with guard passing; **19/19 browser tests in two consecutive runs** |
+
+Evidence: `docs/remediation-evidence/def-024/` (`before-fix-e2e.txt`, `e2e-run1.txt`, `e2e-run2.txt`, `unit-tests.txt`, `build-*.txt`, `bundle-inspection.txt`, `lint.txt`, `typecheck.txt`).
+
+### Findings during this change
+
+| Item | Outcome |
+|---|---|
+| **DEF-025** (High): worker cached arbitrary same-origin GETs, including API responses | **Fixed** in this change (inside its service-worker scope) |
+| **DEF-026** (Low, FE-13): after confirming a count, the "Count saved" screen can vanish straight away, because the active-count view unmounts when the session becomes "submitted". The toast and the "Earlier counts" list still confirm it | **Open, not fixed** (outside scope). The count test checks the toast and the list instead |
+| A test-harness mistake (not a product defect): `page.waitForFunction` with an async check returned before the worker had installed, so early runs went offline mid-install | Fixed in the test helper (`expect.poll`). A real-outage probe (server killed) confirmed the timeline: on a very first visit, offline use starts once the install completes (about 1.7 s locally). That's expected, and on that first visit there was nothing cached to serve yet |
+
+### Not run, and why
+
+| Test | Why |
+|---|---|
+| Playwright's bundled Chromium; CI | Chromium download blocked here (`ENOTFOUND cdn.playwright.dev`); the local runs used Microsoft Edge 158. CI hasn't run (nothing pushed) |
+| Real devices and real mobile networks | No devices (external check) |
+| Real API on the same origin | No backend. The routing rules are unit-tested with API paths, and the cache-contents test probes same-origin requests |
+| Unit tests against the old worker | The old `sw.js` had no routing function to test, so the before-fix evidence is the browser run against the old build |
 
