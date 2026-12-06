@@ -1,0 +1,27 @@
+﻿
+> afro-inventory-pwa@0.1.0 test
+> vitest run
+
+node.exe : (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to 
+become the default in a future major version of Vite:
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((!) Your Vite c...ersion of Vite::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  - `__dirname` (vitest.config.mts:4:41). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 C:/project/personal/Neo-lab-frontend
+
+
+ Test Files  11 passed (11)
+      Tests  80 passed (80)
+   Start at  04:48:47
+   Duration  3.91s (tests 74%, import 17%, transform 7%, worker 2%)
+
+    Isolate  11 workers spawned · ~597ms startup each (spawn + environment, per file)
+             at least ~341ms faster with isolate: false — reuses workers across files instead of one per file
+
+test exit=0

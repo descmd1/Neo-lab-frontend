@@ -1,0 +1,12 @@
+BEFORE-FIX AUD-AUTH-01 refresh calls = 5
+BEFORE-FIX AUD-AUTH-02 refresh calls = 26 alert calls = 26 ended with: NetworkError: Network unavailable
+   × BEFORE FIX / AUD-AUTH-01: 5 parallel 401s → how many refreshes? 214ms
+   × BEFORE FIX / AUD-AUTH-02: server always 401 → bounded? 370ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+     22|   console.log('BEFORE-FIX AUD-AUTH-01 refresh calls =', refreshCalls);
+     31|   console.log('BEFORE-FIX AUD-AUTH-02 refresh calls =', refreshCalls, …
+      Tests  2 failed (2)
+BEFORE-FIX mock import: src/app/more/page.tsx:5:import { demoSession, mockServer } from '@/lib/api/mock/server';
+BEFORE-FIX mock import: src/app/more/page.tsx:6:import { setNetworkSim } from '@/lib/api/mock/network';
+BEFORE-FIX mock import: src/components/AppShell.tsx:6:import { demoSession } from '@/lib/api/mock/server';
+BEFORE-FIX mock import: src/lib/hooks/index.ts:9:import { getNetworkSim, onNetworkSimChange, type NetworkSim } from '../api/mock/network';

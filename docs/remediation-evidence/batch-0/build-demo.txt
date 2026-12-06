@@ -1,0 +1,63 @@
+﻿
+> afro-inventory-pwa@0.1.0 build:demo
+> node scripts/build.mjs mock
+
+
+▶ DEMO (mock) build
+   ▲ Next.js 15.5.29
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 22.8s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/17) ...
+   Generating static pages (4/17) 
+   Generating static pages (8/17) 
+   Generating static pages (12/17) 
+ ✓ Generating static pages (17/17)
+   Finalizing page optimization ...
+   Collecting build traces ...
+   Exporting (0/2) ...
+ ✓ Exporting (2/2)
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    2.61 kB         151 kB
+├ ○ /_not-found                            993 B         104 kB
+├ ○ /attention                           3.04 kB         151 kB
+├ ○ /count                               5.92 kB         154 kB
+├ ○ /delivery                            6.41 kB         154 kB
+├ ○ /more                                  991 B         149 kB
+├ ○ /products                            2.91 kB         151 kB
+├ ○ /products/catalogue                  4.92 kB         153 kB
+├ ○ /products/edit                       4.55 kB         156 kB
+├ ○ /reports                             3.54 kB         152 kB
+├ ○ /sale                                4.89 kB         153 kB
+├ ○ /spoilage                            6.33 kB         154 kB
+├ ○ /sync                                4.58 kB         153 kB
+├ ○ /todo                                3.51 kB         110 kB
+└ ○ /units                               1.54 kB         153 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/255-0e5ac6cd71b0e266.js       46.7 kB
+  ├ chunks/4bd1b696-c023c6e3521b1417.js  54.2 kB
+  └ other shared chunks (total)          2.02 kB
+
+
+○  (Static)  prerendered as static content
+
+
+PWA build 3b8a61bdf293
+  precached files: 53
+  total size:      1.24 MB (gzip 0.40 MB)  budget 5.00 MB
+    .js           1130.8 KB
+    .html         114.9 KB
+    .css          19.8 KB
+    .png          6.5 KB
+    .webmanifest  0.8 KB
+✔ within budget
+
+
+Bundle guard: out-demo (mode=mock)
+  size: 1.31 MB (limit 5 MB) ✔
+  dev/test tooling markers: ✔ none
+  control: mock markers present in demo build: ✔ all 4 found
+build:demo exit=0

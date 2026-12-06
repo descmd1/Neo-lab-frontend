@@ -1,0 +1,24 @@
+﻿node.exe : [WebServer] (node:16888) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WebServer] (no... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2008) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 4 tests using 2 workers
+
+(node:3208) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21604) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 [production] › e2e\smoke.prod.spec.ts:4:1 › production build loads without the mock: no demo shop, no demo tools, not signed in (3.3s)
+  ok 2 [demo] › e2e\smoke.demo.spec.ts:4:1 › app loads, a sale made offline waits on the phone, then syncs when back online (6.8s)
+  ok 3 [demo] › e2e\smoke.demo.spec.ts:22:1 › More shows the account state and the demo tools (demo build only) (1.5s)
+  ok 4 [demo] › e2e\smoke.demo.spec.ts:28:1 › expired sign-in: data stays usable, banner explains, the same person signs back in (5.6s)
+
+  4 passed (20.4s)
+e2e exit=0 (browser: installed Microsoft Edge 158 via PW_CHANNEL=msedge; Playwright Chromium download blocked: ENOTFOUND cdn.playwright.dev)

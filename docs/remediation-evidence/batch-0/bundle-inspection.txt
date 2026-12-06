@@ -1,0 +1,32 @@
+== Production build (out/): searches for mock-only strings (expect 0) ==
+0 files: Mama Ngozi Foods
+0 files: afroinv-mock-server
+0 files: Mile 12 Market
+0 files: Demo tools (mock backend only)
+0 files: afroinv.networkSim
+0 files: Simulated network failure
+0 files: mock-refresh
+0 files: Aba Stockfish
+0 files: Garri (white)
+0 files: Reset demo data
+
+== Demo build (out-demo/): same strings (control, expect >0) ==
+1 files: Mama Ngozi Foods
+1 files: afroinv-mock-server
+1 files: Mile 12 Market
+1 files: Demo tools (mock backend only)
+
+== Files only in the demo build (hash-normalised) ==
+./_next/static/8RoWQV8GoOE9Zh6LMksfw/_buildManifest.js
+./_next/static/8RoWQV8GoOE9Zh6LMksfw/_ssgManifest.js
+./_next/static/chunks/972.js
+./_next/static/chunks/999.js
+mock chunk: out-demo/_next/static/chunks/972.e1ef0ac0ba5cef3f.js (28092 bytes)
+
+== Sizes (excluding .map) ==
+out: 1.285 MB in 69 files
+out-demo: 1.309 MB in 70 files
+
+== package.json dependencies (runtime) vs devDependencies ==
+dependencies: {"dexie":"^4.4.7","next":"^15.5.29","react":"^19.3.1","react-dom":"^19.3.1"}
+devDependencies: {"@eslint/eslintrc":"^3.3.7","@playwright/test":"^1.65.2","@types/node":"^26.6.11","@types/react":"^19.3.3","@types/react-dom":"^19.3.0","autoprefixer":"^10.7.1","eslint":"^9.39.5","eslint-config-next":"^15.5.29","fake-indexeddb":"^6.2.9","postcss":"^8.5.34","tailwindcss":"^3.4.19","typescript":"^5.9.3","vitest":"^5.1.2"}

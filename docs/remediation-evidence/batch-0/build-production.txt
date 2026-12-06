@@ -1,0 +1,70 @@
+﻿
+> afro-inventory-pwa@0.1.0 build
+> node scripts/build.mjs http
+
+node.exe : ⚠ NEXT_PUBLIC_API_URL is not set: the production build will call the API on its own origin.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (⚠ NEXT_PUBLIC_A...its own origin.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+▶ PRODUCTION (http) build
+   ▲ Next.js 15.5.29
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 15.6s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/17) ...
+   Generating static pages (4/17) 
+   Generating static pages (8/17) 
+   Generating static pages (12/17) 
+ ✓ Generating static pages (17/17)
+   Finalizing page optimization ...
+   Collecting build traces ...
+   Exporting (0/2) ...
+ ✓ Exporting (2/2)
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    2.61 kB         152 kB
+├ ○ /_not-found                            993 B         104 kB
+├ ○ /attention                           3.04 kB         152 kB
+├ ○ /count                               5.92 kB         155 kB
+├ ○ /delivery                            6.41 kB         155 kB
+├ ○ /more                                  989 B         150 kB
+├ ○ /products                            2.91 kB         152 kB
+├ ○ /products/catalogue                  4.92 kB         154 kB
+├ ○ /products/edit                       4.55 kB         157 kB
+├ ○ /reports                             3.54 kB         153 kB
+├ ○ /sale                                4.89 kB         154 kB
+├ ○ /spoilage                            6.33 kB         155 kB
+├ ○ /sync                                4.58 kB         154 kB
+├ ○ /todo                                3.51 kB         110 kB
+└ ○ /units                               1.54 kB         154 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/255-0e5ac6cd71b0e266.js       46.7 kB
+  ├ chunks/4bd1b696-c023c6e3521b1417.js  54.2 kB
+  └ other shared chunks (total)             2 kB
+
+
+○  (Static)  prerendered as static content
+
+
+PWA build 00c0870f77ba
+  precached files: 52
+  total size:      1.22 MB (gzip 0.39 MB)  budget 5.00 MB
+    .js           1106.4 KB
+    .html         114.9 KB
+    .css          19.8 KB
+    .png          6.5 KB
+    .webmanifest  0.8 KB
+✔ within budget
+
+
+Bundle guard: out (mode=http)
+  size: 1.29 MB (limit 5 MB) ✔
+  dev/test tooling markers: ✔ none
+  mock code / demo data markers: ✔ none (checked 4 markers in 66 files)
+build exit=0

@@ -14,6 +14,7 @@ import type {
   Session,
   Role,
 } from './contract';
+import type { SessionProfile } from '../auth/session';
 
 /**
  * Everything the PWA needs from the backend. Two implementations:
@@ -25,7 +26,8 @@ import type {
 export interface ApiClient {
   // auth (FE-05 consumes these; included so the session layer is complete)
   login(phoneOrEmail: string, password: string): Promise<Session>;
-  refresh(refreshToken: string): Promise<Session>;
+  /** Renew the server session (single flight, bounded). Throws SessionExpiredError if refused. */
+  refresh(): Promise<void>;
 
   // sync (FE-04)
   pushEvents(req: PushEventsRequest): Promise<PushEventsResponse>;
@@ -48,7 +50,7 @@ export interface ApiClient {
 }
 
 export interface ClientContext {
-  getSession(): Session | null;
+  getSession(): SessionProfile | null;
   /** Dev-only: role override used by the mock server to emulate BE-05 field stripping. */
   getRole(): Role;
 }

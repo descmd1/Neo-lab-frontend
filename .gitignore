@@ -6,3 +6,7 @@ out
 .env.local
 next-env.d.ts
 test-results
+out-demo
+playwright-report
+blob-report
+out.production-kept

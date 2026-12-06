@@ -27,12 +27,12 @@ beforeEach(async () => {
   setNetworkSim({ offline: false, latencyMs: 0, failRate: 0 });
 });
 
-async function useDevice(d: LocalDb) { setDb(d); }
+async function switchToDevice(d: LocalDb) { setDb(d); }
 
 describe('sync engine (FE-04 done-when: offline events reach server once, no duplicates)', () => {
   it('queues offline, syncs once online, and never duplicates on retry', async () => {
     const A = device('A');
-    await useDevice(A);
+    await switchToDevice(A);
     await pullChanges();
     const view = await loadLocalView();
     const garri = view.products.find((p) => p.name.startsWith('Garri'))!;
@@ -59,7 +59,7 @@ describe('sync engine (FE-04 done-when: offline events reach server once, no dup
   });
 
   it('same batch sent twice creates no duplicates (BE-10)', async () => {
-    await useDevice(device('A'));
+    await switchToDevice(device('A'));
     await pullChanges();
     const p = (await loadLocalView()).products[0];
     await recordSale(p, p.units.find((u) => u.sellPriceMinor != null)!, 1);
@@ -73,31 +73,31 @@ describe('sync engine (FE-04 done-when: offline events reach server once, no dup
 
   it('week-3 gate: two offline devices sell the same item, then merge cleanly with a flag', async () => {
     const A = device('A'), B = device('B');
-    await useDevice(A); await pullChanges();
-    await useDevice(B); await pullChanges();
+    await switchToDevice(A); await pullChanges();
+    await switchToDevice(B); await pullChanges();
 
     // Give the ugu leaves a known level: count to 5 bunches on device A, sync.
-    await useDevice(A);
+    await switchToDevice(A);
     const ugu = (await loadLocalView()).products.find((p) => p.name === 'Ugu leaves')!;
     const bunch = ugu.units[0];
     await submitCount({ id: 'cs1', scope: 'partial', status: 'counting', startedAt: new Date().toISOString(), userId: 'u', productIds: [ugu.id], label: '', lines: { [ugu.id]: { productId: ugu.id, unitId: bunch.id, qty: 5, countedBase: 5, countedAt: new Date(Date.now() - 60_000).toISOString(), expectedBase: 0 } } });
     await syncNow();
-    await useDevice(B); await syncNow();
+    await switchToDevice(B); await syncNow();
     expect((await loadLocalView()).levels.get(ugu.id)!.qtyOnHandBase).toBe(5);
 
     // Both go offline and each sells 4 of the 5.
     setNetworkSim({ offline: true });
-    await useDevice(A); await recordSale(ugu, bunch, 4);
-    await useDevice(B); await recordSale(ugu, bunch, 4);
+    await switchToDevice(A); await recordSale(ugu, bunch, 4);
+    await switchToDevice(B); await recordSale(ugu, bunch, 4);
     expect((await loadLocalView()).levels.get(ugu.id)!.qtyOnHandBase).toBe(1); // B's own view
 
     setNetworkSim({ offline: false });
-    await useDevice(A); await pushOutbox(); await pullChanges();
-    await useDevice(B); await pushOutbox(); await pullChanges();
-    await useDevice(A); await pullChanges();
+    await switchToDevice(A); await pushOutbox(); await pullChanges();
+    await switchToDevice(B); await pushOutbox(); await pullChanges();
+    await switchToDevice(A); await pullChanges();
 
     for (const d of [A, B]) {
-      await useDevice(d);
+      await switchToDevice(d);
       const v = await loadLocalView();
       expect(v.levels.get(ugu.id)!.qtyOnHandBase).toBe(-3); // both sales kept, nothing overwritten
       const conflicts = await db().conflicts.where('status').equals('open').toArray();
@@ -106,7 +106,7 @@ describe('sync engine (FE-04 done-when: offline events reach server once, no dup
   });
 
   it('undo removes an unsynced sale, voids a synced one', async () => {
-    await useDevice(device('A'));
+    await switchToDevice(device('A'));
     await pullChanges();
     const p = (await loadLocalView()).products.find((x) => x.name === 'Yam (tuber)')!;
     const before = (await loadLocalView()).levels.get(p.id)!.qtyOnHandBase;
@@ -121,7 +121,7 @@ describe('sync engine (FE-04 done-when: offline events reach server once, no dup
 
   it('attendants never receive cost fields (BE-05 mirror)', async () => {
     role = 'attendant';
-    await useDevice(device('att'));
+    await switchToDevice(device('att'));
     await pullChanges();
     const batches = await db().batches.toArray();
     const stock = await db().stock.toArray();
@@ -131,7 +131,7 @@ describe('sync engine (FE-04 done-when: offline events reach server once, no dup
   });
 
   it('stock-in creates a batch with cost and expiry', async () => {
-    await useDevice(device('A'));
+    await switchToDevice(device('A'));
     await pullChanges();
     const p = (await loadLocalView()).products.find((x) => x.name === 'Plantain')!;
     const bunch = p.units.find((u) => u.name === 'bunch')!;

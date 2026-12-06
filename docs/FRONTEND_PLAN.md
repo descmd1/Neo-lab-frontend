@@ -14,8 +14,8 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 
 - `src/lib/api/contract.ts` — every request/response type. This is the frontend's proposal for **BE-03**. When Timi publishes the OpenAPI spec + generated client, replace these types with re-exports from it and fix compile errors in `http-client.ts` only.
 - `src/lib/api/http-client.ts` — the **only** file that knows endpoint paths (listed at the top of the file).
-- `src/lib/api/mock/` — an in-browser fake backend implementing BE-05, 10–13, 16, 18–20 and 25: idempotent ingestion, replay projection, cursor pulls, conflict flags, FEFO, alerts, reports, CSV export and attendant field-stripping. It comes with a seeded demo shop ("Mama Ngozi Foods", NGN, 18 products, 4 weeks of history).
-- Switch backends with **one env var**: `NEXT_PUBLIC_API_MODE=mock|http` and `NEXT_PUBLIC_API_URL=…`.
+- `src/lib/api/mock/`: **demo and test only**, never in a production build (loaded by `initApi()` behind a build-time check; enforced by ESLint, `tests/architecture.test.ts` and the bundle guard). An in-browser fake backend implementing BE-05, 10–13, 16, 18–20 and 25: idempotent ingestion, replay projection, cursor pulls, conflict flags, FEFO, alerts, reports, CSV export and attendant field-stripping. It comes with a seeded demo shop ("Mama Ngozi Foods", NGN, 18 products, 4 weeks of history).
+- Builds: `npm run build` = **production** (`http`, real API, `NEXT_PUBLIC_API_URL=…`); `npm run build:demo` / `npm run dev` = mock. Session and token storage: [SESSION_SECURITY.md](SESSION_SECURITY.md).
 - `src/lib/domain/projection.ts` — the FEFO and event-replay rules. The same code runs on the phone and in the mock server. The backend can port it 1:1 and use `tests/projection.test.ts` and `tests/reports.test.ts` as acceptance tests.
 
 ### Contract rules the backend must honour
@@ -29,29 +29,52 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 
 ## Task status
 
-| ID | Task | Status |
-|---|---|---|
-| FE-03 | PWA scaffold, manifest, SW, installable, <5 MB budget in CI | ✅ done (1.23 MB) |
-| FE-04 | Offline data layer: Dexie, outbox, sync engine (push/pull, retry, backoff) | ✅ done + tests |
-| FE-09 | Quick Sale: favourites grid, unit picker, fractions, undo, offline | ✅ done |
-| FE-13 | Stock count: full/partial, blind count, mixed units, variance review | ✅ done |
-| FE-16 | Reports dashboard + CSV (summary / sales / stock), offline cache | ✅ done |
-| FE-17 | Sync status pill + conflict/rejection review | ✅ done |
-| FE-08 | Units editor | ✅ done (`/units/`, reusable `UnitsEditor`; base unit locked once saved) + tests |
-| FE-06 | Product list, search, add/edit, photo (client-side compression) | ✅ done (`/products/`, `/products/edit/`) + tests — uses **proposed** `product.create` / `product.delete` mutations (see below) |
-| FE-07 | Catalogue picker (bulk add from preloaded afro catalogue) | ✅ done (`/products/catalogue/`: tick → price → add; templates cached for offline) + tests |
-| FE-05 | Sign-up, business setup, currency, invite staff | ⬜ `setSession()` hook ready |
-| FE-10 | Role-aware UI audit | 🟡 `can()` / `useCan()` in place, used by built screens |
-| FE-11 | Stock-in (delivery) | ✅ done (`/delivery/`: multi-line, supplier, cost per unit or total, expiry; cost hidden for attendants) + tests |
-| FE-12 | Spoilage / adjustment with reasons | ✅ done (`/spoilage/`: anyone records spoilage; "Found / fix a mistake" adjustments for owner/manager only) + tests |
-| FE-14 | Near-expiry & low-stock lists | ✅ done (`/attention/`: expiring by window + running low, with sell / throw away / delivery actions; Home preview shares the same logic) + tests |
-| FE-15 | Push subscription + alerts centre | ⬜ SW `push` handler done |
-| FE-18 | Activity log | ⬜ |
-| FE-19 | Empty states, plain-word copy, first-run tips | 🟡 built screens follow it |
-| FE-20 | Performance pass (Lighthouse 3G <3 s) | 🟡 budget gate + system fonts + no chart lib |
-| FE-21 | Playwright E2E + device testing | ⬜ `data-testid`s in place |
-| FE-01/02 | Wireframes, UI kit tokens | 🟡 tokens are placeholders in `tailwind.config.ts` |
-| FE-22/23/24 | Recipes, suppliers & POs, locations (P1) | ⬜ supplier/PO types + mock data exist |
+Statuses follow [FRONTEND_REMEDIATION_PLAN.md](FRONTEND_REMEDIATION_PLAN.md) §3. **VERIFIED (LOCAL)** means the local acceptance checks passed (unit or integration tests and a browser E2E test against the mock), with no open Critical or High defect. Mock results are never counted as server results. Device, real-backend and timed checks are listed separately in the [frontend completion report](FRONTEND_COMPLETION_REPORT.md).
+
+Last updated: **after Batch 0** (6 Dec 2026).
+
+| ID | Task (MVP Task Plan) | Status | Open defects | Notes |
+|---|---|---|---|---|
+| FE-01 | Wireframes | BLOCKED (design) | — | Design deliverable |
+| FE-02 | UI kit tokens + hi-fi screens | IN PROGRESS | DEF-013 | Tokens are placeholders |
+| FE-03 | PWA scaffold, manifest, SW, installable, < 5 MB budget in CI | **VERIFIED (LOCAL)** | — | Batch 0: production build 1.29 MB, no mock or dev code (guard, plus negative tests); production E2E smoke passes. External: Android 9 install; first CI run |
+| FE-04 | Offline data layer and sync engine | IMPLEMENTED | DEF-003 (High), 010, 012, 019 | Batch 0 fixed DEF-022/023 (bounded, single-flight renewal; expiry keeps data) |
+| FE-05 | Auth and onboarding | IN PROGRESS | DEF-001 (Critical) | Batch 0: FE-05.1 session/token abstraction done. Screens in Batch 2 |
+| FE-06 | Products | IMPLEMENTED | DEF-017, 020 | — |
+| FE-07 | Catalogue picker | IMPLEMENTED (criterion not met) | DEF-011 | 18 templates < 30 |
+| FE-08 | Units editor | IMPLEMENTED | — | — |
+| FE-09 | Quick Sale | IMPLEMENTED | DEF-003 (via FE-04) | Offline sale covered by E2E smoke |
+| FE-10 | Role-aware UI | IN PROGRESS | DEF-005 (High), 004 | — |
+| FE-11 | Stock-in (delivery) | IMPLEMENTED | — | — |
+| FE-12 | Spoilage / adjustment | IMPLEMENTED | DEF-018 | — |
+| FE-13 | Stock count | IMPLEMENTED | DEF-016, 020 | — |
+| FE-14 | Near-expiry and low-stock lists | IMPLEMENTED | — | — |
+| FE-15 | Push subscription + alerts centre | NOT STARTED | DEF-006 (High) | Batch 3 |
+| FE-16 | Reports + CSV | IMPLEMENTED | DEF-018 | — |
+| FE-17 | Sync status + conflict review | IMPLEMENTED | DEF-004, 012 | Batch 0: "Sign in again" state on the sync pill |
+| FE-18 | Activity log | NOT STARTED | DEF-007 (High) | Batch 4 |
+| FE-19 | Empty states, plain-word copy, first-run tips | IN PROGRESS | DEF-014, 018 | — |
+| FE-20 | Performance pass | IN PROGRESS | — | Batch 0 removed mock code from production builds |
+| FE-21 | Playwright E2E + device testing | IN PROGRESS | DEF-008 (High, partly addressed) | Batch 0: ESLint (DEF-009 fixed), Playwright harness, 4 smoke tests. Full suite in Batch 6 |
+| FE-22/23/24 | Recipes, suppliers & POs, locations (P1) | Not in MVP | — | — |
+
+**Counts:** VERIFIED (LOCAL) 1 · IMPLEMENTED 11 · IN PROGRESS 6 · NOT STARTED 2 · BLOCKED 1.
+
+### Remediation subtasks
+
+| Subtask | Parent | Batch | Defect | Status | Evidence |
+|---|---|---|---|---|---|
+| FE-21.1 ESLint flat config, import restrictions, CI lint step | FE-21 | 0 | DEF-009 | **Done**: lint passes; restriction negative control fails as intended | `remediation-evidence/batch-0/lint.txt` |
+| FE-03.1 Mock isolation (dynamic import, dev-tools module, connectivity abstraction, bundle guard) | FE-03 | 0 | DEF-021 | **Done** | `bundle-inspection.txt`, `bundle-guard-negative.txt`, `tests/architecture.test.ts` |
+| FE-05.1 Session and token abstraction (memory access token; refresh store: temporary storage / HttpOnly cookie) | FE-05 | 0 | DEF-015 (frontend part) | **Done** (cookie mode unverified until backend support) | `tests/auth.test.ts` AUD-AUTH-05/06; [SESSION_SECURITY.md](SESSION_SECURITY.md) |
+| FE-04.1 Single-flight, bounded renewal; session-expired state and re-sign-in | FE-04 | 0 | DEF-022, DEF-023 | **Done** | AUD-AUTH-01…04, 07, 08, 09; `before-fix.txt`; E2E expiry smoke |
+| FE-21.2 Playwright harness + smoke tests | FE-21 | 0 | DEF-008 (start) | **Done** | `e2e-smoke.txt` (4/4) |
+| FE-04.2–04.4, FE-06.1, FE-17.1, FE-10.1, FE-13.1 | various | 1 | DEF-003, 004, 010, 012, 016, 017, 019 | Not started | — |
+| FE-05.2–05.4, FE-04.5, FE-10.2 | FE-05, FE-04, FE-10 | 2 | DEF-001, 005 | Not started | — |
+| FE-15.1–15.3 | FE-15 | 3 | DEF-006 | Not started | — |
+| FE-18.1–18.3 | FE-18 | 4 | DEF-007 | Not started | — |
+| FE-07.1–07.3, FE-02.1, FE-19.1–19.2, FE-06.2/FE-13.2 | various | 5 | DEF-011, 013, 014, 018, 020 | Not started | — |
+| FE-21.3–21.5, FE-10.3, FE-20.1 | FE-21, FE-10, FE-20 | 6 | DEF-008 | Not started | — |
 
 ## Contract additions needed for the remaining tasks
 Agree these with Timi before building:

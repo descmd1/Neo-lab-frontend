@@ -1,5 +1,6 @@
 import { api } from '../api';
-import { ApiError, NetworkError, type PullResponse, type StockEvent } from '../api/contract';
+import { ApiError, NetworkError, SessionExpiredError, type PullResponse, type StockEvent } from '../api/contract';
+import { getAuthState } from '../auth/session';
 import { db, deviceId, kvGet, kvSet, type OutboxEntry } from '../db/local-db';
 
 /**
@@ -20,7 +21,8 @@ const MIN_BACKOFF = 2_000;
 const MAX_BACKOFF = 5 * 60_000;
 const POLL_MS = 30_000;
 
-export type SyncPhase = 'idle' | 'syncing' | 'offline' | 'error';
+/** 'expired': the server session ended. Nothing is sent until the same person signs in again; data on the phone is kept. */
+export type SyncPhase = 'idle' | 'syncing' | 'offline' | 'error' | 'expired';
 
 export interface SyncStatus {
   phase: SyncPhase;
@@ -78,6 +80,11 @@ async function runExclusive(fn: () => Promise<void>): Promise<void> {
 
 async function cycle(): Promise<void> {
   if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  if (getAuthState() === 'expired') {
+    // Don't call the server (or hammer the refresh endpoint). Signing in again restarts the loop.
+    setStatus({ phase: 'expired', nextRetryAt: undefined });
+    return;
+  }
   setStatus({ phase: 'syncing' });
   try {
     await pushOutbox();
@@ -86,6 +93,10 @@ async function cycle(): Promise<void> {
     await kvSet('lastSyncAt', now);
     setStatus({ phase: 'idle', lastSyncAt: now, lastError: undefined, failures: 0, nextRetryAt: undefined });
   } catch (err) {
+    if (err instanceof SessionExpiredError) {
+      setStatus({ phase: 'expired', lastError: err.message, nextRetryAt: undefined });
+      return; // no retry timer: waits for sign-in
+    }
     const failures = status.failures + 1;
     const delay = backoffDelay(failures);
     const isNet = err instanceof NetworkError;
@@ -106,6 +117,8 @@ export async function pushOutbox(): Promise<void> {
         await api().applyMutation(entry.id, entry.mutation!);
         await d.outbox.update(entry.seq!, { status: 'acked' });
       } catch (e) {
+        // An expired sign-in is not the server refusing this change: keep it pending.
+        if (e instanceof SessionExpiredError) throw e;
         if (e instanceof ApiError) await d.outbox.update(entry.seq!, { status: 'rejected', lastError: e.message });
         else throw e;
       }
@@ -136,7 +149,6 @@ export async function pushOutbox(): Promise<void> {
 }
 
 export async function pullChanges(): Promise<PullResponse> {
-  const d = db();
   const cursor = (await kvGet<string>('cursor')) ?? null;
   const res = await api().pull(cursor);
   await applyPull(res);

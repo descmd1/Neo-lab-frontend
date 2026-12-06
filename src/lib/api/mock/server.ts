@@ -429,7 +429,8 @@ export class MockApiClient implements ApiClient {
       return demoSession(user.role);
     });
   }
-  async refresh(): Promise<Session> { return this.net(async () => demoSession(this.role())); }
+  /** The mock server never expires sessions; renewal just needs the (simulated) network. */
+  async refresh(): Promise<void> { await this.net(async () => undefined); }
   pushEvents(req: PushEventsRequest) { return this.net(() => this.server.pushEvents(req, this.role(), this.userId())); }
   applyMutation(id: string, m: Mutation) { return this.net(() => this.server.applyMutation(id, m, this.role())); }
   pull(cursor: string | null) { return this.net(() => this.server.pull(cursor, this.role())); }

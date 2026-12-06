@@ -1,12 +1,12 @@
 'use client';
 import { liveQuery } from 'dexie';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { Role, Session } from '../api/contract';
-import { can, getSession, onSessionChange, type Permission } from '../auth/session';
+import type { Role } from '../api/contract';
+import { can, getAuthState, getSession, onSessionChange, type AuthState, type Permission, type SessionProfile } from '../auth/session';
 import { db } from '../db/local-db';
 import { getSyncStatus, onSyncStatus, type SyncStatus } from '../sync/engine';
 import { loadLocalView, type LocalView } from '../sync/local-stock';
-import { getNetworkSim, onNetworkSimChange, type NetworkSim } from '../api/mock/network';
+import { isForcedOffline, onConnectivityChange } from '../api/connectivity';
 
 /** Re-runs `query` whenever the IndexedDB tables it reads change (Dexie liveQuery). */
 export function useLive<T>(query: () => Promise<T> | T, deps: unknown[] = []): T | undefined {
@@ -24,8 +24,15 @@ export function useLocalView(): LocalView | undefined {
 }
 
 const serverSession = () => null;
-export function useSession(): Session | null {
+/** The signed-in person and business (no tokens). */
+export function useSession(): SessionProfile | null {
   return useSyncExternalStore(onSessionChange, getSession, serverSession);
+}
+
+/** signed-out / active (server session confirmed) / unconfirmed (working on data on this phone) / expired. */
+export function useAuthState(): AuthState {
+  useTick(15_000); // access tokens age out without an event
+  return useSyncExternalStore(onSessionChange, () => getAuthState(), () => 'signed-out' as AuthState);
 }
 
 export function useRole(): Role | undefined {
@@ -55,19 +62,14 @@ export function useOutboxCounts(): OutboxCounts {
   }) ?? { pending: 0, acked: 0, rejected: 0, conflicts: 0 };
 }
 
-const defaultSim: NetworkSim = { offline: false, latencyMs: 0, failRate: 0 };
-export function useNetworkSim(): NetworkSim {
-  return useSyncExternalStore(onNetworkSimChange, getNetworkSim, () => defaultSim);
-}
-
 export function useOnline(): boolean {
-  const sim = useNetworkSim();
+  const forcedOffline = useSyncExternalStore(onConnectivityChange, isForcedOffline, () => false);
   const nav = useSyncExternalStore(
     (cb) => { window.addEventListener('online', cb); window.addEventListener('offline', cb); return () => { window.removeEventListener('online', cb); window.removeEventListener('offline', cb); }; },
     () => navigator.onLine,
     () => true,
   );
-  return nav && !sim.offline;
+  return nav && !forcedOffline;
 }
 
 /** Re-render every `ms` (for "2 min ago" labels). */

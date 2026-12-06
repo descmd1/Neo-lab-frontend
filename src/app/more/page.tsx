@@ -1,26 +1,45 @@
 'use client';
 import Link from 'next/link';
-import type { Role } from '@/lib/api/contract';
-import { API_MODE } from '@/lib/api';
-import { demoSession, mockServer } from '@/lib/api/mock/server';
-import { setNetworkSim } from '@/lib/api/mock/network';
-import { setSession } from '@/lib/auth/session';
-import { db, kvSet } from '@/lib/db/local-db';
-import { Button, Card, Chip, PageHeader } from '@/components/ui';
-import { useNetworkSim, useRole } from '@/lib/hooks';
-import { syncNow } from '@/lib/sync/engine';
+import { useEffect, useState, type ComponentType } from 'react';
+import { loadDevTools } from '@/lib/api';
+import { Badge, Card, PageHeader } from '@/components/ui';
+import { useAuthState, useSession } from '@/lib/hooks';
+import type { AuthState } from '@/lib/auth/session';
+
+const AUTH_TEXT: Record<AuthState, { badge: string; tone: 'ok' | 'warn' | 'danger' | 'neutral'; body: string }> = {
+  active: { badge: 'Connected', tone: 'ok', body: 'Signed in with the server. Changes are sent when there is internet.' },
+  unconfirmed: { badge: 'Working on this phone', tone: 'neutral', body: 'You are using data saved on this phone. The sign-in is checked with the server the next time there is internet.' },
+  expired: { badge: 'Sign-in expired', tone: 'warn', body: 'Data on this phone is safe and you can keep working. Sign in again to send your changes.' },
+  'signed-out': { badge: 'Signed out', tone: 'neutral', body: '' },
+};
 
 export default function MorePage() {
-  const role = useRole();
-  const sim = useNetworkSim();
-  const switchRole = async (r: Role) => {
-    setSession(demoSession(r));
-    await kvSet('cursor', null); // full re-pull: server strips cost fields per role
-    void syncNow();
-  };
+  const session = useSession();
+  const auth = useAuthState();
+  // Demo tools exist only in demo builds; loadDevTools() is always null in production.
+  const [DemoTools, setDemoTools] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadDevTools()?.then((m) => { if (alive) setDemoTools(() => m.DemoToolsPanel); });
+    return () => { alive = false; };
+  }, []);
+  const a = AUTH_TEXT[auth];
+
   return (
     <div className="space-y-4">
       <PageHeader title="More" />
+      {session && (
+        <div data-testid="account-card"><Card>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{session.user.name}</p>
+              <p className="truncate text-sm text-ink-soft">{session.business.name} · {session.user.role}</p>
+            </div>
+            <Badge tone={a.tone}>{a.badge}</Badge>
+          </div>
+          {a.body && <p className="mt-2 text-sm text-ink-soft">{a.body}</p>}
+        </Card></div>
+      )}
       <Card className="p-0">
         <ul className="divide-y divide-line">
           <li><Link className="block px-4 py-3 font-medium" href="/sync/">Sync status</Link></li>
@@ -28,23 +47,7 @@ export default function MorePage() {
           <li><Link className="block px-4 py-3 font-medium" href="/units/">Units &amp; prices</Link></li>
         </ul>
       </Card>
-      {API_MODE === 'mock' && (
-        <Card>
-          <h2 className="font-bold">Demo tools (mock backend only)</h2>
-          <p className="mt-3 text-sm font-semibold">Sign in as</p>
-          <div className="mt-2 flex gap-2">
-            {(['owner', 'manager', 'attendant'] as Role[]).map((r) => <Chip key={r} active={role === r} onClick={() => switchRole(r)}>{r}</Chip>)}
-          </div>
-          <p className="mt-4 text-sm font-semibold">Network on this tab</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Chip active={!sim.offline} onClick={() => setNetworkSim({ offline: false })}>Online</Chip>
-            <Chip active={sim.offline} onClick={() => setNetworkSim({ offline: true })}>Offline</Chip>
-            <Chip active={sim.failRate > 0} onClick={() => setNetworkSim({ failRate: sim.failRate ? 0 : 0.5 })}>Flaky (50% fail)</Chip>
-          </div>
-          <p className="mt-3 text-xs text-ink-soft">Two-device demo: open a second tab with <code>?device=B</code>. Each tab has its own phone database and network switch; they share the mock server.</p>
-          <Button className="mt-4" variant="secondary" onClick={async () => { await mockServer().reset(); await db().delete(); location.reload(); }}>Reset demo data</Button>
-        </Card>
-      )}
+      {DemoTools && <DemoTools />}
     </div>
   );
 }

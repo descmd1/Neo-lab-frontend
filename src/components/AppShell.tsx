@@ -2,24 +2,28 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { API_MODE } from '@/lib/api';
-import { demoSession } from '@/lib/api/mock/server';
-import { setSession } from '@/lib/auth/session';
-import { useCan, useOnline, useOutboxCounts, useSession, useSyncStatus, useTick } from '@/lib/hooks';
+import { initApi, loadDevTools } from '@/lib/api';
+import { useAuthState, useCan, useOnline, useOutboxCounts, useSession, useSyncStatus, useTick } from '@/lib/hooks';
 import { registerBackgroundSync, startSyncLoop } from '@/lib/sync/engine';
 import { relativeTime } from '@/lib/domain/dates';
 import { IconChart, IconCloudOff, IconCount, IconHome, IconMore, IconSell, IconSync, IconAlert, IconCheck } from './icons';
 import { cx, ToastProvider } from './ui';
+import { SessionExpiredBanner } from './SessionExpired';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSession();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    // Mock mode: sign in as the demo owner so the app is usable without FE-05.
-    if (API_MODE === 'mock' && !session) setSession(demoSession('owner'));
-    setReady(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    (async () => {
+      await initApi();
+      // Demo mode only (always null in a production build): sign in as the demo owner until FE-05 lands.
+      const devTools = await loadDevTools();
+      devTools?.ensureDemoSession();
+      if (!cancelled) setReady(true);
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -49,6 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <ToastProvider>
       <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
         <TopBar />
+        <SessionExpiredBanner />
         <main className="flex-1 px-4 pb-28 pt-4">{children}</main>
         <BottomNav />
       </div>
@@ -74,6 +79,7 @@ export function SyncPill() {
   const online = useOnline();
   const status = useSyncStatus();
   const counts = useOutboxCounts();
+  const auth = useAuthState();
   useTick(15_000);
   const waiting = counts.pending + counts.acked;
   const problems = counts.rejected + counts.conflicts;
@@ -81,7 +87,8 @@ export function SyncPill() {
   let tone = 'bg-white/15 text-white';
   let icon = <IconCheck width={16} height={16} />;
   let text = status.lastSyncAt ? `Synced ${relativeTime(status.lastSyncAt)}` : 'Synced';
-  if (problems) { tone = 'bg-danger-600 text-white'; icon = <IconAlert width={16} height={16} />; text = `${problems} to check`; }
+  if (auth === 'expired' || status.phase === 'expired') { tone = 'bg-accent-400 text-ink'; icon = <IconAlert width={16} height={16} />; text = waiting ? `Sign in to send ${waiting}` : 'Sign in again'; }
+  else if (problems) { tone = 'bg-danger-600 text-white'; icon = <IconAlert width={16} height={16} />; text = `${problems} to check`; }
   else if (!online || status.phase === 'offline') { tone = 'bg-ink/40 text-white'; icon = <IconCloudOff width={16} height={16} />; text = waiting ? `Offline · ${waiting} saved on phone` : 'Offline'; }
   else if (status.phase === 'syncing') { icon = <IconSync width={16} height={16} className="animate-spin" />; text = waiting ? `Sending ${waiting}…` : 'Syncing…'; }
   else if (waiting) { tone = 'bg-accent-400 text-ink'; icon = <IconSync width={16} height={16} />; text = `${waiting} waiting`; }

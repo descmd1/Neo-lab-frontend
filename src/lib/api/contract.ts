@@ -371,3 +371,14 @@ export class ApiError extends Error {
     this.name = 'ApiError';
   }
 }
+
+/**
+ * The server refused to renew the session (FE-04.1 / DEF-022). Data on the phone is kept;
+ * the outbox waits until the same person signs in again. Not a permanent rejection of any change.
+ */
+export class SessionExpiredError extends ApiError {
+  constructor(message = 'Your sign-in has expired. Sign in again to send your changes.') {
+    super(401, 'session_expired', message);
+    this.name = 'SessionExpiredError';
+  }
+}

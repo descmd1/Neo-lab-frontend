@@ -1,0 +1,399 @@
+# Frontend completion: remediation plan (revision 2)
+
+| | |
+|---|---|
+| Date | 6 Dec 2026 |
+| Code baseline | `main` at `6f0b901` |
+| Milestone | **Frontend completion.** All 21 P0 frontend tasks (FE-01 to FE-21) implemented and tested with local tools and mock services. Backend integration is tracked separately in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). |
+| Approval | Approved with conditions on 6 Dec 2026. This revision adds those conditions (section 2). |
+| Unchanged | The original audit documents ([`POST_BUILD_ACCEPTANCE_REPORT.md`](POST_BUILD_ACCEPTANCE_REPORT.md), [`REQUIREMENTS_TRACEABILITY_MATRIX.md`](REQUIREMENTS_TRACEABILITY_MATRIX.md), [`DEFECT_REGISTER.md`](DEFECT_REGISTER.md), [`RELEASE_READINESS_REPORT.md`](RELEASE_READINESS_REPORT.md)) stay as the audit record. Defect IDs DEF-001 to DEF-020 refer to the register. DEF-021 to DEF-023 are defined in section 4. |
+
+**Revision history**
+
+| Rev | Date | Change |
+|---|---|---|
+| 1 | 6 Dec 2026 | Frontend-first re-assessment, seven batches, decisions requested |
+| 2 | 6 Dec 2026 | Approval conditions added: marking of pending contracts, shared-phone protection with an audit record, a replaceable session/token store, dev-only dependencies, a catalogue proposal for product-owner review, completion criteria and regression tests per batch, subtask IDs traced to FE tasks, a regression test required for every defect |
+
+## 1. Ground rules for all batches
+
+1. **The FE task IDs and acceptance criteria from the MVP Task Plan don't change.** All new work is a subtask with a traceable ID: `FE-nn.m`, parent `FE-nn`.
+2. **A defect counts as fixed only when a regression test reproduces it** (it fails before the fix and passes after) and that test is in the repo's test suite or CI.
+3. **Pending contracts are never presented as existing backend features.** That applies to code, UI copy and reports.
+4. **Mock success is never reported as server success.** Server-dependent checks stay in the backend readiness report.
+5. **No P1 features** (FE-22/23/24, WhatsApp digest).
+6. **Each batch ends with:**
+   - a list of changed files;
+   - `typecheck`, `lint` (from Batch 0), unit tests, the batch's E2E specs, `build` and the bundle checks, all run with real results reported;
+   - the tracker in `FRONTEND_PLAN.md` updated;
+   - the backend readiness report updated where contracts changed;
+   - a small commit with no co-author lines;
+   - the remaining work listed.
+7. **A task is marked VERIFIED (LOCAL) only when its local acceptance criteria have passed:** unit or integration tests **and** a browser E2E test against the mock, with no open Critical or High defect against the task.
+
+## 2. Approval conditions and how each is met
+
+### 2.1 Pending API contracts
+- **Where:** new types in `src/lib/api/contract.ts`, under a section headed `PENDING BACKEND CONFIRMATION`. Each type and `ApiClient` method gets a JSDoc tag: `@pending Backend has not confirmed this endpoint (see BACKEND_INTEGRATION_READINESS_REPORT.md §2 row n)`.
+- **One list of paths:** `http-client.ts` keeps an exported `PENDING_ENDPOINTS` list. A unit test fails if a pending method's path isn't in that list, or if the readiness report's endpoint table no longer lists it as pending.
+- **Contracts added:**
+
+  | Area | Contract | Batch |
+  |---|---|---|
+  | Auth | `SignupRequest`, `LoginRequest`, `logout` | 2 |
+  | Staff | `StaffMember`, `CreateInviteRequest`, `Invite`, `AcceptInviteRequest` | 2 |
+  | Audit | `DeviceAuditRecord`: `POST /audit/device-records`, needed for discarded changes (2.2) | 2 |
+  | Push | `PushSubscriptionRequest`, VAPID config | 3 |
+  | Activity | `ActivityEntry`, `ActivityPage` | 4 |
+  | Products | `products.createMany` mutation | 5 |
+
+- **UI copy:** never says something "was saved on the server" for a pending feature unless the call actually succeeded. In mock mode the More page shows "Demo mode: not connected to a real server".
+
+### 2.2 Shared phones: unsent changes are never credited to another user
+**Subtask FE-04.5** (parent FE-04) with **FE-05.4** (sign-out and switching), Batch 2.
+
+**Rules:**
+1. Every outbox entry records the `userId` of the person signed in when it was made. Events already carry `userId`; mutations will too (Dexie schema v2; existing entries are assigned to the signed-in user during migration).
+2. **The sync engine only sends entries whose `userId` matches the current signed-in user.** Entries for anyone else are *held*. This rule holds even if every UI check fails.
+3. **Sign-out with unsent changes** opens a sheet showing:
+   - the count and a breakdown, for example "3 sales, 1 delivery, 1 product change not sent yet";
+   - **Send now (recommended):** stay signed in and sync;
+   - **Sign out and keep them on this phone:** they're sent only when *the same person* signs in again;
+   - **Throw them away:** a second step explains the consequences ("Other phones and reports will never include these. Stock on this phone will change back. This can't be undone.") and requires an explicit confirmation (a checkbox plus a button labelled "Throw away 5 changes").
+4. **Switching account while someone else's changes are held:**
+   - Sign-in is allowed.
+   - The new user sees a notice: "5 changes from Amaka are waiting on this phone. They'll be sent when Amaka signs in."
+   - They can't send those changes. Only the owner, or a manager, can throw them away, with the same two-step confirmation.
+   - The notice shows counts and types only; quantities are hidden from attendants.
+5. **Audit record for every discard**, kept in two places:
+   - **On the phone:** a new device-owned Dexie table `deviceAudit`, never wiped on sign-out. It records id, time, device, who discarded (id, name, role), whose changes they were, counts by type, and a summary of each discarded item (type, product name, quantity, unit, original time, event or mutation id). **No cost values are kept.**
+   - **For the server:** a `DeviceAuditRecord` queued in the outbox under the discarding user's identity (**PENDING**: `POST /audit/device-records`), so the record reaches the server when online.
+   - Both appear in the activity log (Batch 4).
+6. Rejected items follow the same per-user rule.
+
+**Regression tests (Batch 2):**
+
+| Test | Checks |
+|---|---|
+| AUD-SHARE-01 | User A's queued events are never pushed with user B's session (the mock server records the session user for each received event; the test asserts that no event arrives with `userId ≠ session user`) |
+| AUD-SHARE-02 | Sign-out with pending items is blocked until a choice is made |
+| AUD-SHARE-03 | "Keep" → A signs in again → the items are sent under A |
+| AUD-SHARE-04 | Discard writes a `deviceAudit` record and a queued audit record with the right counts and no cost fields |
+| AUD-SHARE-05 | An attendant can't discard another user's items |
+| E2E | Two-user shared-phone flow |
+
+### 2.3 Token storage: a replaceable session abstraction
+**Subtask FE-05.1** (parent FE-05), Batch 0. It fixes the frontend part of DEF-015 and enables DEF-022/023.
+
+**Design:**
+
+| Piece | Held where | Survives restart? | Why |
+|---|---|---|---|
+| **Access token** | **Memory only** | No | Short-lived; never written to storage |
+| **Session profile** (user id, name, role, business, currency; no secrets) | `localStorage` | Yes | Needed to use the app offline after a restart |
+| **Refresh credential** | Behind a `RefreshCredentialStore` interface | Depends on the adapter | See below |
+
+The two `RefreshCredentialStore` adapters, selected with `NEXT_PUBLIC_AUTH_REFRESH=cookie|storage`:
+
+- `HttpOnlyCookieStore` (**preferred for production**): JavaScript never sees the refresh token. `POST /auth/refresh` is called with `credentials: 'include'`, and the server sets and rotates an HttpOnly, Secure, SameSite cookie. Implemented and unit-tested with a fake transport. **It can't be verified until the backend supports cookies** (readiness report §4).
+- `LocalStorageRefreshStore` (**temporary**): used in mock mode and until the backend offers cookies. Marked `TEMPORARY` in the code.
+
+After a restart there's no access token, so the app works offline from the profile, and the first network call triggers a renewal.
+
+**Documented limitations:** a new `docs/SESSION_SECURITY.md` (Batch 0) records that:
+- a refresh token in `localStorage` can be read by any script injected through XSS;
+- mitigations are a strict CSP, short refresh lifetime with rotation, revoking on logout, and wiping on sign-out;
+- this is **not** the final production security decision.
+
+**Renewal rules (DEF-023):**
+1. **Single flight:** at most one renewal at a time. Concurrent 401s wait for the same renewal.
+2. **Bounded retry per request:** at most 1 renewal plus 1 retry. A 401 after a successful renewal is treated as session expiry, never as another loop.
+3. **Network failure during renewal:** up to 2 more attempts (1 s, then 3 s), then report "offline". The session is kept, and the sync engine's own backoff takes over.
+4. **Renewal refused (401/403):** session expired (DEF-022).
+
+**Session expiry (DEF-022):**
+- Clear the tokens; keep the profile, outbox and local data.
+- The app shows a "Your sign-in has expired" screen. It doesn't log the user out silently.
+- Signing in as the **same** user resumes everything, including sending the outbox.
+- Signing in as a **different** user follows the shared-phone rules (2.2) and the data wipe (DEF-005).
+
+**Regression tests (Batch 0):**
+
+| Test | Checks |
+|---|---|
+| AUD-AUTH-01 | 5 parallel requests get 401 → exactly 1 renewal call |
+| AUD-AUTH-02 | Server always answers 401 → exactly 1 renewal plus 1 retry, then a session-expired event (no loop) |
+| AUD-AUTH-03 | Renewal network error → 3 attempts in total, then `NetworkError`; session kept |
+| AUD-AUTH-04 | Renewal returns 401 → session expired; outbox untouched |
+| AUD-AUTH-05 | Access token never appears in `localStorage` or IndexedDB |
+| AUD-AUTH-06 | Cookie adapter sends `credentials: 'include'` and stores nothing |
+
+### 2.4 Development dependencies stay out of production
+- `@playwright/test`, `eslint` (plus `eslint-config-next`) and `lighthouse` are installed as **devDependencies** only.
+- **Bundle guard** (`scripts/check-bundle.mjs`, extended): it fails CI if `out/` contains:
+  - any marker of mock code or demo data (`Mama Ngozi`, `MockServer`, `buildSeed`), checked on the **http-mode** build;
+  - any dev-tool marker (`@playwright`, `lighthouse`, `eslint`), checked on every build.
+- **Lint rule:** `no-restricted-imports` forbids importing `@/lib/api/mock/*` outside `src/lib/api/`, and forbids importing Playwright or Lighthouse from `src/`.
+
+### 2.5 Catalogue: a proposal awaiting product-owner review
+- **Batch 5 deliverable:** `docs/PROPOSED_CATALOGUE.md`, with at least 30 items. Each row gives name, category, base unit, selling units, conversion factors, and a **"Needs product-owner confirmation" flag** on every factor that varies by market or region (for example derica, mudu, paint bucket, "cup", bunch sizes, carton counts).
+- The mock templates are generated from the same list, with a code comment `PROPOSED — not approved by product owner`.
+- The catalogue is **not** marked approved anywhere until the product owner signs off. FE-07's "30 products" criterion is tested against the proposal and reported as "met on the proposed catalogue".
+
+### 2.6 Order and per-batch criteria
+Batches run 0 → 6. Each one has its own completion criteria and regression tests (section 6).
+
+### 2.7 Separate reports
+- `docs/FRONTEND_COMPLETION_REPORT.md`: created at the end of Batch 6 and updated in outline after each batch.
+- `docs/BACKEND_INTEGRATION_READINESS_REPORT.md`: updated whenever a batch adds or changes a contract.
+
+## 3. Status definitions
+
+| Status | Meaning |
+|---|---|
+| **VERIFIED (LOCAL)** | Local acceptance criteria passed: unit or integration tests and a browser E2E test against the mock, with no open Critical or High defect |
+| **IMPLEMENTED** | Built and logic-tested; browser E2E missing, or a High defect open |
+| **IN PROGRESS** | Partly built |
+| **NOT STARTED** | No meaningful implementation |
+| **BLOCKED** | Needs a design deliverable or an external decision |
+
+External verification (real backend, Android devices, timed user tests) is tracked separately and never counted from mock runs.
+
+## 4. Defects found in re-inspection (added to scope)
+
+| ID | Severity | Finding | Evidence |
+|---|---|---|---|
+| DEF-021 | Medium | The mock server and demo seed ship in every build, including http mode (a 57 KB chunk containing "Mama Ngozi"). `AppShell.tsx`, `more/page.tsx` and `hooks/index.ts` import mock modules directly. | Import search; search of `out/_next/static/chunks` |
+| DEF-022 | Medium | No session-expired / re-authentication state; a failed renewal just surfaces as `ApiError(401)` | `http-client.ts` lines 50–54 |
+| DEF-023 | Medium | Unbounded retry after renewal (it can loop); no coordination between concurrent renewals | Same |
+
+## 5. Current task status (baseline, before Batch 0)
+
+| ID | Status | Open defects |
+|---|---|---|
+| FE-01 | BLOCKED (design) | — |
+| FE-02 | IN PROGRESS | DEF-013 |
+| FE-03 | VERIFIED (LOCAL)* | DEF-021 |
+| FE-04 | IMPLEMENTED | DEF-003 (High), 010, 012, 019, 022, 023 |
+| FE-05 | NOT STARTED | DEF-001 (Critical), 015 |
+| FE-06 | IMPLEMENTED | DEF-017, 020 |
+| FE-07 | IMPLEMENTED (criterion not met) | DEF-011 |
+| FE-08, FE-11, FE-12, FE-14, FE-16 | IMPLEMENTED | DEF-018 (FE-12, FE-16) |
+| FE-09 | IMPLEMENTED | DEF-003 (via FE-04) |
+| FE-10 | IN PROGRESS | DEF-005 (High), 004 |
+| FE-13 | IMPLEMENTED | DEF-016, 020 |
+| FE-15 | NOT STARTED | DEF-006 (High) |
+| FE-17 | IMPLEMENTED | DEF-004, 012 |
+| FE-18 | NOT STARTED | DEF-007 (High) |
+| FE-19 | IN PROGRESS | DEF-014, 018 |
+| FE-20 | IN PROGRESS | DEF-021 |
+| FE-21 | NOT STARTED | DEF-008 (High), 009 |
+
+\*FE-03 is re-checked in Batch 0, because DEF-021 touches its build.
+
+## 6. Batches
+
+Each batch lists its subtasks (traced to FE tasks), defects, changes, regression tests, completion criteria and risks.
+
+### Batch 0: Foundations
+
+| Subtask | Parent | Defect | Change |
+|---|---|---|---|
+| FE-21.1 | FE-21 | DEF-009 | ESLint flat config (`eslint.config.mjs`, `eslint-config-next`); `lint` script uses the ESLint CLI; lint step in CI; `no-restricted-imports` rules (2.4) |
+| FE-03.1 | FE-03 | DEF-021 | `src/lib/api/index.ts` loads `MockApiClient` with a dynamic `import()` only when `API_MODE === 'mock'` (exposed as async `apiReady()`). Demo helpers move into `src/lib/api/mock/dev-tools.ts`, loaded only in mock mode. A new `src/lib/api/connectivity.ts` replaces the mock-network import in hooks. The bundle guard is extended (2.4). |
+| FE-05.1 | FE-05 | DEF-015 (frontend part) | Session/token abstraction (2.3); `docs/SESSION_SECURITY.md` |
+| FE-04.1 | FE-04 | DEF-022, DEF-023 | Single-flight renewal, bounded retries, session-expired event; a minimal "sign-in expired" screen in the app shell (replaced by the full login UI in Batch 2) |
+| FE-21.2 | FE-21 | DEF-008 (start) | `@playwright/test`, `playwright.config.ts` (mobile Chromium, serves the static mock build), smoke spec |
+
+**Regression tests:**
+- DEF-009: CI lint step; `npm run lint` exits 0.
+- DEF-021: bundle guard on the http-mode build (no mock markers); the lint rule fails on a mock import from `src/app`.
+- DEF-022/023: AUD-AUTH-01 to AUD-AUTH-04.
+- DEF-015 (frontend part): AUD-AUTH-05 and AUD-AUTH-06.
+- Smoke E2E: app loads, sells one item offline, the pill shows "1 waiting".
+
+**Completion criteria:**
+1. Lint, typecheck, all existing 67 tests and the new tests pass.
+2. The mock build works as before.
+3. The http-mode build passes the bundle guard.
+4. Both builds are under 5 MB.
+5. The Playwright smoke test is green locally.
+6. No file under `src/app` or `src/components` imports `@/lib/api/mock`.
+
+**Risks:**
+- Fixing first-time lint errors may touch many files; warnings left in place will be listed.
+- `apiReady()` makes `api()` asynchronous, so call sites need a mechanical update.
+- Playwright needs a Chromium download for developers and CI.
+
+### Batch 1: Sync correctness and mock fidelity
+
+| Subtask | Parent | Defect | Change |
+|---|---|---|---|
+| FE-04.2 | FE-04 | DEF-003 | Outbox status `sending`. Undo of a `sending` or `acked` sale sends a `sale_void`; only a `pending` sale is deleted. |
+| FE-04.3 | FE-04 | DEF-010 | 401 on a mutation is retried, not rejected |
+| FE-04.4 | FE-04 | DEF-019 | The `offline` listener is removed on cleanup |
+| FE-06.1 | FE-06 | DEF-017 | A rejected `product.create` removes the optimistic product and is shown on the Sync screen |
+| FE-17.1 | FE-17 | DEF-012 (frontend part) | Per-item states (waiting, sending, sent, failed); clock-skew warning when the phone differs from `serverTime` by more than 5 minutes |
+| FE-10.1 | FE-10 | DEF-004 (mock fidelity) | Mock `resolveConflict` returns 403 for attendants |
+| FE-13.1 | FE-13 | DEF-016 | Seed events capped at "now" |
+
+**Regression tests:** these audit tests move into `tests/` and must pass:
+- AUD-OFF-05 (DEF-003)
+- AUD-ENG-01 (DEF-010)
+- AUD-ENG-02 (DEF-017)
+- AUD-RBAC-05 (DEF-004)
+- AUD-SEED-01 (DEF-016)
+
+New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC-02 (clock-skew detection; DEF-012 frontend part). The passing audit tests (AUD-OFF-01…04, 06, AUD-SYNC-01, AUD-RBAC-01…04, AUD-ACC-FE11/14) also move in as permanent regression tests. E2E: sell → undo during a slow sync → stock correct after sync.
+
+**Completion criteria:** all of the above pass; the 67 existing tests stay green; the Sync screen shows the four item states in E2E.
+
+**Risks:** the outbox state change touches the engine, the counts hook and the Sync screen. The Dexie v2 change is value-only, with no index migration.
+
+### Batch 2: Authentication, onboarding, staff, sign-out, shared phones, data isolation
+
+| Subtask | Parent | Defect | Change |
+|---|---|---|---|
+| FE-05.2 | FE-05 | DEF-001 | `/welcome`, `/signup` (name, phone, password → shop name → currency: NGN/GHS/GBP/USD/EUR), `/login`, with loading, validation, wrong-password, phone-in-use and offline states. **Pending contracts** added (2.1). |
+| FE-05.3 | FE-05 | DEF-001 | `/staff`: list staff, invite (name, phone, role → 6-digit code to share), revoke; `/join` with a code. **Pending contracts.** |
+| FE-05.4 | FE-05 | DEF-001 | Route guard (signed out → `/welcome`); sign-out on More; mock auto-sign-in removed (demo shortcuts only on `/welcome` in mock mode) |
+| FE-04.5 | FE-04 | — (approval condition) | Shared-phone protection and audit record (2.2) |
+| FE-10.2 | FE-10 | DEF-005 | Wipe server-owned tables, the report and catalogue caches, the cursor and the sale journal on sign-out, user change, business change and role change; then a full pull. The outbox and `deviceAudit` are kept, under the per-user rules. |
+
+**Regression tests:**
+- AUD-RBAC-06 (DEF-005)
+- AUD-SHARE-01 to AUD-SHARE-05
+- Form validation unit tests
+- E2E: sign up → choose currency → add a first product; owner invites an attendant → attendant joins with the code → attendant sees no cost; sign-out with unsent changes (blocked, keep, discard); expired session → same-user re-login sends the outbox.
+
+**Completion criteria:**
+1. All of the above pass.
+2. No route renders app data while signed out.
+3. In http mode, the app never signs anyone in automatically.
+4. FE-05's local criterion is shown: a new owner can complete set-up in the E2E flow.
+5. The "< 2 minutes" timing stays external.
+
+**Risks:**
+- Largest batch. Existing E2E specs need a signed-in fixture (Playwright `storageState`).
+- Dexie v2 migration for mutation `userId`.
+- The audit-record endpoint is pending.
+
+### Batch 3: Push permission, subscription and alerts centre
+
+| Subtask | Parent | Defect | Change |
+|---|---|---|---|
+| FE-15.1 | FE-15 | DEF-006 | `/alerts` centre: online from `listAlerts()`, offline from the phone's own alert rules (labelled with which source it's showing); read/unread kept on the phone; a bell with a count in the top bar; loading, empty, error and offline states |
+| FE-15.2 | FE-15 | DEF-006 | Notification settings: explain first, ask permission only on a tap; states unsupported (including iOS when not installed), default, denied (how to re-enable), granted, subscribed; subscribe with `NEXT_PUBLIC_VAPID_PUBLIC_KEY` → `subscribePush()` (**pending**); unsubscribe |
+| FE-15.3 | FE-15 | — | Service worker `notificationclick` opens `/alerts` |
+
+**Regression tests:** unit tests for the permission state machine and source choice. E2E: alerts centre online and offline; permission granted with `pushManager` stubbed → the subscription is sent to the (mock) API.
+
+**Completion criteria:** all pass. Real push delivery is **external** (IT-17).
+
+**Risks:** browser push behaviour differs between browsers; headless Chromium can't receive real pushes.
+
+### Batch 4: Activity log
+
+| Subtask | Parent | Defect | Change |
+|---|---|---|---|
+| FE-18.1 | FE-18 | DEF-007 | `/activity`: newest first, load more, filters (product, person, type); who, what, how much, when; value only for `viewCost`; loading, empty, error and offline states |
+| FE-18.2 | FE-18 | DEF-007 | `getActivity()` (**pending**). The mock builds entries from events, mutations (now with the user) and conflict resolutions |
+| FE-18.3 | FE-18 | — | "On this phone, not sent yet" section from the outbox, plus `deviceAudit` discard records |
+
+**Regression tests:** unit tests (event-to-entry mapping, attendant entries have no value fields, filters). E2E: sell, deliver and edit a product → all three appear with the person's name and time; a discard record appears.
+
+**Completion criteria:** all pass. The local criterion "every change shows user and time" is shown for every event and mutation type.
+
+**Risk:** the activity contract is pending.
+
+### Batch 5: Catalogue, terminology, tokens, dialogs, first-run tips
+
+| Subtask | Parent | Defect | Change |
+|---|---|---|---|
+| FE-07.1 | FE-07 | DEF-011 | `docs/PROPOSED_CATALOGUE.md` (≥ 30 items, factors flagged for product-owner confirmation); mock templates generated from it |
+| FE-07.2 | FE-07 | DEF-011 | Bulk add as one `products.createMany` mutation (**pending**: `POST /products/bulk`) |
+| FE-07.3 | FE-07 | DEF-011 | "Start from an empty shop" option in the demo tools |
+| FE-02.1 | FE-02 | DEF-013 | Token contrast fixes (`ink-faint`, `warn-600`, ≥ 4.5:1) |
+| FE-19.1 | FE-19 | DEF-018 | Terminology fixes ("Deliveries", "oldest stock first", "Cost of what you sold" in the mock CSV) |
+| FE-19.2 | FE-19 | DEF-014 | Dismissible first-run tips, once per user (Sell, Count, Delivery, Products) |
+| FE-06.2 / FE-13.2 | FE-06 / FE-13 | DEF-020 | A shared `ConfirmSheet` replaces `window.confirm` |
+
+**Regression tests:**
+- Template validity: ≥ 30 items; exactly one base unit and one default sale unit each; positive factors (DEF-011).
+- A contrast unit test over the token pairs (DEF-013).
+- A jargon unit test that scans user-facing strings for a banned-terms list (DEF-018).
+- E2E: first-run tip shown once, then dismissed (DEF-014).
+- E2E: no native browser dialog is ever opened (Playwright `page.on('dialog')` fails the test) (DEF-020).
+- E2E: empty shop → pick 30 → set prices → 30 products in one bulk mutation.
+
+**Completion criteria:** all pass. FE-07 is reported as "criterion met on the proposed catalogue, pending product-owner approval".
+
+**Risk:** catalogue content needs review; the real catalogue seed is BE-08.
+
+### Batch 6: Full E2E suite, attendant audit, performance, CI, final reports
+
+| Subtask | Parent | Defect | Change |
+|---|---|---|---|
+| FE-21.3 | FE-21 | DEF-008 | Full E2E suite on mobile Chromium (mock build): onboarding, offline sale with reload, two devices (two pages, `?device=A/B`, shared mock server), delivery → FEFO sale → count variance (week-4 gate), spoilage with required reason, 50-item offline count, alerts, activity, catalogue, units editor bag → kg → cup, reports and CSV download |
+| FE-10.3 | FE-10 | DEF-005 | Attendant audit: visit every route as an attendant; assert no cost or profit wording, no cost amounts, and no delete or adjust controls |
+| FE-20.1 | FE-20 | — | Lighthouse (mobile, simulated slow 3G and CPU slowdown) on the static build; record results; if load is over 3 s, code-split the heavy screens and lazy-load sheets until it passes |
+| FE-21.4 | FE-21 | DEF-008 | CI jobs: lint, unit, build and bundle guard (mock and http), E2E, Lighthouse report as an artifact |
+| FE-21.5 | FE-21 | — | `docs/DEVICE_TEST_SCRIPT.md` for the two low-end Android check (external; not claimed) |
+
+**Regression tests:** the full suite plus everything from earlier batches.
+
+**Completion criteria:**
+1. Everything is green in CI.
+2. Lighthouse shows < 3 s **under simulation**. Real-3G and device results stay external.
+3. `FRONTEND_COMPLETION_REPORT.md` and the updated `BACKEND_INTEGRATION_READINESS_REPORT.md` are published.
+
+**Risk:** CI run time (mitigated with sharding and caching).
+
+## 7. Defect to regression-test map
+
+| Defect | Regression test (must fail before the fix, pass after) | Batch |
+|---|---|---|
+| DEF-001 | E2E onboarding; route-guard unit test | 2 |
+| DEF-002 | Not a frontend defect; IT-01…IT-20 in the backend report | — |
+| DEF-003 | AUD-OFF-05; E2E undo during a slow sync | 1 |
+| DEF-004 | AUD-RBAC-05 (mock); backend: IT-10 | 1 |
+| DEF-005 | AUD-RBAC-06; E2E attendant audit | 2, 6 |
+| DEF-006 | Alerts unit and E2E tests | 3 |
+| DEF-007 | Activity unit and E2E tests | 4 |
+| DEF-008 | The E2E suite existing and green in CI | 0, 6 |
+| DEF-009 | CI lint step | 0 |
+| DEF-010 | AUD-ENG-01 | 1 |
+| DEF-011 | Template validity test; bulk E2E | 5 |
+| DEF-012 | AUD-SYNC-02 (frontend part); backend: IT-20 | 1 |
+| DEF-013 | Contrast unit test | 5 |
+| DEF-014 | First-run tip E2E | 5 |
+| DEF-015 | AUD-AUTH-05/06 (frontend part); production decision documented in `SESSION_SECURITY.md` | 0 |
+| DEF-016 | AUD-SEED-01 | 1 |
+| DEF-017 | AUD-ENG-02 | 1 |
+| DEF-018 | Jargon unit test | 5 |
+| DEF-019 | AUD-ENG-03 | 1 |
+| DEF-020 | E2E with no native dialogs | 5 |
+| DEF-021 | Bundle guard (http build) and lint rule | 0 |
+| DEF-022 | AUD-AUTH-02, AUD-AUTH-04 | 0 |
+| DEF-023 | AUD-AUTH-01, AUD-AUTH-02, AUD-AUTH-03 | 0 |
+
+## 8. Expected outcome
+
+| Result | Tasks |
+|---|---|
+| VERIFIED (LOCAL) | FE-03 to FE-21 (19 tasks), once each batch's criteria pass |
+| Still BLOCKED / IN PROGRESS on design | FE-01 (wireframes and approval); FE-02 hi-fi screens (the token fixes are done by engineering) |
+| Never claimed from local runs | Real backend integration (IT-01…IT-20); push delivery on Android; installation and use on 2 low-end Androids; real-network 3G timing; timed user tests (setup < 2 min, 30 products < 20 min, sale < 5 s, delivery < 30 s, units editor without help); product-owner approval of the catalogue |
+
+## 9. Batch results
+
+| Batch | Status | Date | Report |
+|---|---|---|---|
+| 0: Foundations | **Complete.** All 6 completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 0](FRONTEND_COMPLETION_REPORT.md#batch-0-foundations-complete-6-dec-2026) |
+| 1–6 | Not started (awaiting review of Batch 0) | — | — |
+
+**Batch 0 deviations from this plan (for review):**
+1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.
+2. Local E2E ran on the installed Microsoft Edge 158 (`PW_CHANNEL=msedge`), because Playwright's Chromium download is blocked on this machine. CI is set up for bundled Chromium but hasn't run yet.
+3. `npm run build` is now the **production** (http) build, and the demo build moved to `npm run build:demo` → `out-demo/`.
+

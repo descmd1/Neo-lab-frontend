@@ -1,0 +1,17 @@
+== Negative tests of the bundle guard (each must exit 1) ==
+-- oversized folder (6 MB) --
+
+Bundle guard: <scratch>/guard-neg/big (mode=http)
+  size: 5.72 MB (limit 5 MB) ✖
+  dev/test tooling markers: ✔ none
+  mock code / demo data markers: ✔ none (checked 4 markers in 0 files)
+exit=1
+-- folder containing demo data + Playwright marker --
+
+Bundle guard: <scratch>/guard-neg/leak (mode=http)
+  size: 0.00 MB (limit 5 MB) ✔
+  dev/test tooling markers: ✖ FOUND
+    @playwright/test  →  b.js
+  mock code / demo data markers: ✖ FOUND (checked 4 markers in 2 files)
+    Mama Ngozi Foods  →  a.js
+exit=1

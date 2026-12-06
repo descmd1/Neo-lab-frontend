@@ -1,0 +1,182 @@
+# Backend integration readiness report (initial assessment)
+
+| | |
+|---|---|
+| Date | 6 Dec 2026 · first written at `6f0b901`; **updated after frontend Batch 0** |
+| Purpose | What has to be agreed, built and tested before the PWA can run against the Nest.js API. Kept separate from frontend completion on purpose: **mock results are not evidence of integration.** |
+| Audience | Timi and Hammed (backend), Chris and Pascal (frontend) |
+| Status | **Not ready for integration.** The frontend contract is a proposal that the backend hasn't confirmed (BE-03 not yet published), and no endpoint has been called against a real server. |
+| Updates | This report will be revised after the frontend remediation batches ([plan](FRONTEND_REMEDIATION_PLAN.md)). Items marked *(Batch n)* will be added to `contract.ts` as **PENDING CONFIRMATION** in that batch. |
+
+## 1. Readiness summary
+
+| Area | Frontend side | Backend side | Integration verified? |
+|---|---|---|---|
+| Typed contract | `src/lib/api/contract.ts`: frontend proposal | OpenAPI spec + generated client (BE-03) not published | ❌ |
+| Central API layer | `ApiClient` interface (`client.ts`); endpoint paths only in `http-client.ts`; mock in `api/mock/` | — | — |
+| Mock isolation | ✅ **Fixed in Batch 0.** The production build (`npm run build`, http mode) contains no mock code or demo data (bundle guard plus negative tests); no app module imports the mock (ESLint + `tests/architecture.test.ts`) | — | — |
+| Auth | Batch 0: memory-only access token; refresh-credential adapter (temporary storage / HttpOnly cookie); single-flight, bounded renewal; session-expired state that keeps local data (tests AUD-AUTH-01…09 against a **fake transport**). Screens: Batch 2 | BE-04/05/06 | ❌ |
+| Sync (events + pull) | Engine built; tested against the mock (restart, retry, duplicates, three devices) | BE-10/11/12/13 | ❌ |
+| Catalogue mutations | Queued with `Idempotency-Key` | BE-07/08/09 | ❌ |
+| Alerts / push | Lists built; push UI in Batch 3 | BE-18 | ❌ |
+| Reports / CSV | Screen built; maths matches a hand-calculated shop (mock) | BE-19/20 | ❌ |
+| Activity | Batch 4 | Endpoint not defined | ❌ |
+| Authorization | UI hides; mock enforces most rules | BE-05 must enforce everything in §6 | ❌ |
+
+**Swap mechanism (unchanged):** set `NEXT_PUBLIC_API_MODE=http` and `NEXT_PUBLIC_API_URL`. When BE-03 is published:
+1. Replace the types in `contract.ts` with re-exports from the generated client.
+2. Fix any compile errors in `http-client.ts` only.
+
+No screen should need changes. That's the test of the architecture.
+
+## 2. Endpoint inventory
+
+Status key:
+- **Proposed (FE)**: in `contract.ts` / `http-client.ts`, awaiting backend confirmation.
+- **Proposed (FE, flagged)**: added during FE-06/07 and marked PROPOSED in the code.
+- **Missing**: needed by a P0 frontend task, not yet in the contract.
+
+Nothing is **Confirmed** yet.
+
+| # | Method and path | Purpose | Frontend caller | Request | Response | Status |
+|---|---|---|---|---|---|---|
+| 1 | `POST /auth/login` | Log in | FE-05 | `{ login: string /* phone or email */, password: string }` | `Session` | Proposed (FE) |
+| 2 | `POST /auth/refresh` | New access token | `HttpApiClient` | `{ refreshToken: string }` | `Session` | Proposed (FE) |
+| 3 | `POST /auth/signup` | Owner creates account and business | FE-05 *(Batch 2)* | `{ ownerName, phone, password, businessName, currency: CurrencyCode }` | `Session` | **Missing** (listed in FRONTEND_PLAN only) |
+| 4 | `POST /auth/logout` | Revoke the refresh token | FE-05 *(Batch 2)* | `{ refreshToken }` | `204` | **Missing** |
+| 5 | `GET /staff` | List staff and pending invites | FE-05 *(Batch 2)* | — | `StaffMember[]`: `{ id, name, phone?, role, status: 'active' \| 'invited' \| 'removed' }` | **Missing** |
+| 6 | `POST /staff/invites` | Owner/manager invites staff | FE-05 *(Batch 2)* | `{ name, phone, role: 'manager' \| 'attendant' }` | `Invite`: `{ id, name, phone, role, code: string /* 6 digits */, expiresAt }` | **Missing** (listed in FRONTEND_PLAN only) |
+| 7 | `DELETE /staff/:id` | Revoke an invite or remove staff | FE-05 *(Batch 2)* | — | `204` | **Missing** |
+| 8 | `POST /auth/accept-invite` | Invited person joins | FE-05 *(Batch 2)* | `{ code, phone, name?, password }` | `Session` | **Missing** (listed in FRONTEND_PLAN only) |
+| 9 | `POST /sync/events` | Push stock events | FE-04 | `PushEventsRequest { deviceId, events: StockEvent[] /* ≤ 100 */ }` | `PushEventsResponse { accepted[], duplicates[], rejected[{id, code, message}] }` | Proposed (FE) |
+| 10 | `GET /sync/pull?cursor=` | Changes since the cursor (full if none) | FE-04 | — | `PullResponse { cursor, serverTime, full, products, stock, batches, conflicts, suppliers, purchaseOrders, users }` | Proposed (FE) |
+| 11 | `POST /sync/conflicts/:id/resolve` | Resolve a flagged conflict | FE-17 | `ConflictResolution: { action:'accept' } \| { action:'adjust', qtyBase } \| { action:'void' }` | `Conflict` | Proposed (FE); **role rule missing** (§6) |
+| 12 | `POST /products` | Create a product (client-generated id) | FE-06 | `ProductWithUnits` + `Idempotency-Key` | `204` / `201` | Proposed (FE, flagged) |
+| 13 | `POST /products/bulk` | Create many from the catalogue in one request (BE-08 done-when) | FE-07 *(Batch 5)* | `{ products: ProductWithUnits[] /* ≤ 100 */ }` + `Idempotency-Key` | `{ created: UUID[], rejected: [{ id, code, message }] }` | **Missing** |
+| 14 | `PATCH /products/:id` | Edit product fields | FE-06 | `ProductPatch` (name, category, sku, photoUrl, reorderLevelBase, isFavourite) + `Idempotency-Key` | `204` | Proposed (FE) |
+| 15 | `DELETE /products/:id` | Soft delete | FE-06 | — + `Idempotency-Key` | `204` | Proposed (FE, flagged) |
+| 16 | `PUT /products/:id/units` | Replace units | FE-08 | `Unit[]` + `Idempotency-Key` | `204` | Proposed (FE) |
+| 17 | `POST /uploads/photo` | Upload a compressed product photo | FE-06 | `multipart/form-data` `file` (JPEG ≤ 100 KB) or `{ dataUrl }` | `{ url }` | **Missing**. Until agreed, `photoUrl` carries a data URL (≈ 20–60 KB) |
+| 18 | `GET /catalogue/templates` | Preloaded catalogue | FE-07 | — | `CatalogueTemplate[]` (≥ 30 items) | Proposed (FE) |
+| 19 | `GET /alerts` | Current low-stock / near-expiry alerts | FE-14, FE-15 | — | `Alert[] { id, kind, productId, batchId?, message, createdAt }` | Proposed (FE) |
+| 20 | `POST /push/subscriptions` | Register a web-push subscription | FE-15 *(Batch 3)* | `{ endpoint, keys: { p256dh, auth }, deviceId, userAgent? }` | `204` | **Missing** (listed in FRONTEND_PLAN only) |
+| 21 | `DELETE /push/subscriptions` | Unsubscribe | FE-15 *(Batch 3)* | `{ endpoint }` | `204` | **Missing** |
+| 22 | — (config) | VAPID public key | FE-15 | Build-time env `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, or `GET /push/config` → `{ vapidPublicKey }` | — | **Missing** |
+| 23 | `GET /activity?before&limit&productId&userId&type` | Activity log | FE-18 *(Batch 4)* | Query parameters | `{ entries: ActivityEntry[], next?: string }`, where `ActivityEntry = { id, at, userId, userName, deviceId?, kind: StockEventType \| 'product.create' \| 'product.update' \| 'product.delete' \| 'units.replace' \| 'conflict.resolve', productId?, productName?, summary: string, qty?, unitName?, valueMinor? /* stripped for attendants */ }` | **Missing** (outline in FRONTEND_PLAN only) |
+| 24 | `GET /reports/summary?from&to` | Weekly summary | FE-16 | — | `ReportSummary` | Proposed (FE) |
+| 25 | `GET /reports/export.csv?kind&from&to` | CSV export (summary / sales / stock) | FE-16 | — | `text/csv` (UTF-8 with BOM so Excel reads it correctly) | Proposed (FE); BOM to be confirmed |
+| 26 | `PUT /suppliers/:id`, `PUT /purchase-orders/:id`, `GET /suppliers/cost-history` | Supplier / PO data | P1 (FE-23); supplier *list* used by FE-11 | `Supplier`, `PurchaseOrder` | — | Proposed (FE). P1: only the supplier list in pulls is needed for MVP |
+| 27 | `POST /audit/device-records` | Server copy of on-phone audit events, such as unsent changes thrown away on a shared phone | FE-04.5 *(Batch 2)* | `DeviceAuditRecord { id, at, deviceId, action: 'outbox.discard', byUserId, ofUserId, counts: Record<string, number>, items: [{ kind, id, productName?, qty?, unitName?, occurredAt }] /* no cost fields */ }` + `Idempotency-Key` | `204` | **Missing** (added in plan revision 2) |
+
+Totals: **27 rows. 0 confirmed. 14 proposed** (rows 12 and 15 flagged for FE-06/07). **13 missing** (rows 3, 4, 5, 6, 7, 8, 13, 17, 20, 21, 22, 23, 27; row 22 is configuration).
+
+## 3. Contracts that are missing or need decisions
+
+1. **Auth and staff** (rows 3–8): password rules; phone format (E.164); invite code length, expiry and attempt limit; whether managers can invite managers; one business per user (assumed).
+2. **Bulk product create** (row 13): batch size limit; partial success semantics.
+3. **Photo upload** (row 17): format, size limit, storage, and whether the phone queues the upload offline (proposed: queue the data URL, upload on sync, then patch `photoUrl`).
+4. **Push** (rows 20–22): VAPID key distribution; one subscription per device and user; alert deduplication ("one push per item per day", BE-18).
+5. **Activity** (row 23): which changes appear (proposed: all stock events, product and unit mutations, conflict resolutions); attendants see all entries without value fields (proposed) or only their own (to be decided).
+6. **Conflict resolution authorization** (row 11): see §6.
+7. **Future timestamps (DEF-012):** proposed rule: if `occurredAt` is more than 5 minutes ahead of server time, accept the event, flag an `out_of_order` conflict, and order it by received time. The frontend will show clock skew using `PullResponse.serverTime`.
+8. **Error envelope:** proposed for all 4xx: `{ code: string, message: string /* plain words, user-safe */ }`. The frontend already reads `code` and `message`.
+9. **CSV wording:** "Cost of goods sold" → "Cost of what you sold" (plain-words rule, DEF-018).
+10. **NDPA/GDPR:** owner data export and delete (BE-21) will need a frontend entry point. It's not an FE P0 task, so it's flagged for planning.
+
+## 4. Authentication integration requirements
+
+| # | Requirement | Why the frontend depends on it |
+|---|---|---|
+| A1 | JWT access token (short-lived, e.g. 15 min) plus refresh token; `Session` includes `user` (with `role`) and `business` (with `currency`) | The UI derives permissions from `session.user.role` and formats money from `business.currency` |
+| A2 | `401` only means "token invalid or expired". `403` means "not allowed for this role" | The engine refreshes on 401 and parks the item as rejected on 403 |
+| A3 | Refresh tokens rotate, and a refresh failure returns 401 (400/403 are also treated as "refused") | **Implemented in Batch 0:** one single-flight renewal and one retry per request; network errors during renewal get 3 attempts (1 s, 3 s) and keep the session; a refusal marks the session expired, keeps the outbox and all data on the phone, and makes no further server calls until the same person signs in again. Verified only against a fake transport. |
+| A4 | Login from several devices at once (BE-04 done-when) | Each phone has its own `deviceId` and outbox |
+| A5 | `POST /auth/logout` revokes the refresh token | Sign-out wipes local data (DEF-005) and revokes the token on the server |
+| A6 | A role change takes effect on the next refresh (new token carries the new role) | The frontend wipes cached data and does a full re-pull on role change (Batch 2) |
+| A7 | TLS only; CORS allows the PWA origin; `Authorization` and `Idempotency-Key` headers allowed | Static PWA on a CDN calling the API cross-origin |
+| A8 | **Preferred:** the refresh token is an HttpOnly, Secure, SameSite cookie, set and rotated by `POST /auth/refresh` (called with `credentials: 'include'`), so the PWA never stores it. Requires CORS with credentials for the PWA origin. | Frontend FE-05.1 provides a `HttpOnlyCookieStore` adapter. Until the backend supports cookies, the frontend uses a **temporary** `localStorage` refresh store (limitations in `docs/SESSION_SECURITY.md`). The access token is held in memory only. |
+| A9 | The server should check that each event's `userId` equals the token's user, and reject mismatches | The frontend never sends another user's queued changes (FE-04.5); the server check is defence in depth |
+
+## 5. Sync integration requirements
+
+These are the existing contract rules from `FRONTEND_PLAN.md`, plus the items integration needs.
+
+| # | Requirement |
+|---|---|
+| S1 | Money is an integer in minor units (`*Minor`). Quantities are decimals in base units (`*Base`), `numeric(14,4)`. |
+| S2 | Event IDs are generated on the device. A repeated ID returns in `duplicates`, never as an error, including when the same event arrives from **another device**. |
+| S3 | Projection order is `(occurredAt, id)`. A `count` sets stock as of its time. |
+| S4 | Overselling is kept and flagged (`negative_stock`); a later stock-in covers it. Never overwritten. |
+| S5 | Responses for attendants omit every cost field (see §6). |
+| S6 | Attendants may `sale_void` only their own sale within 10 minutes; no `adjustment`; no mutations. |
+| S7 | Mutations carry an `Idempotency-Key`; a repeated key is a no-op success. |
+| S8 | `POST /sync/events` accepts up to **100** events per request. Partial acceptance is reported per event. A whole-request 4xx parks the batch on the phone. |
+| S9 | 5xx, 408 and 429 are retryable (the phone backs off from 2 s to 5 min). Other 4xx are permanent. |
+| S10 | `GET /sync/pull`: an opaque cursor; `full: true` means replace the local copy; deltas include deleted products (with `deletedAt`) and updated stock and batch rows for every product touched; includes `serverTime`. |
+| S11 | The phone sends queued mutations and events in creation order. A `product.create` always arrives before events for that product. The server must not reject those events as `unknown_product` if they arrive in the same sync cycle. |
+| S12 | Performance targets from the task plan: a fresh device syncs 1,500 SKUs in < 10 s on 3G (BE-12); p95 sync < 2 s under pilot load (BE-22). |
+| S13 | Future-timestamp rule (§3 item 7). |
+
+## 6. Authorization requirements (the backend must enforce these)
+
+The frontend only **hides** controls. Under the clarified scope, these rules are the backend's responsibility and must be proven by API tests with real tokens.
+
+| Endpoint / action | Owner | Manager | Attendant |
+|---|---|---|---|
+| Pull: cost fields (`costPerBaseMinor`, `valueMinor`, `lastCostPerBaseMinor`, `expectedCostPerUnitMinor`) | ✓ | ✓ | **stripped** |
+| `sale`, `stock_in`, `spoilage`, `count` events | ✓ | ✓ | ✓ (cost fields on `stock_in` ignored or stripped) |
+| `adjustment` events | ✓ | ✓ | **403 (rejected)** |
+| `sale_void` | ✓ any | ✓ any | own sale, within 10 min only |
+| Product, unit and catalogue mutations (create, bulk, update, delete, units) | ✓ | ✓ | **403** |
+| `POST /sync/conflicts/:id/resolve` | ✓ | ✓ | **403** (**not in the contract yet**; the mock currently allows it, DEF-004) |
+| Reports summary and every CSV kind | ✓ | ✓ | **403** |
+| Cost history | ✓ | ✓ | **403** or empty |
+| `GET /activity` | ✓ | ✓ | ✓ with **value fields stripped** (proposed) |
+| Staff list / invites / remove | ✓ | ✓ invite attendants (proposed) | **403** |
+| `GET /alerts`, push subscription | ✓ | ✓ | ✓ (alert messages must not contain cost) |
+| `POST /audit/device-records` | ✓ | ✓ | ✓ for their own discards only. Discarding *another* user's held changes is owner/manager only |
+
+## 7. Server-dependent tests still outstanding
+
+None of these can be run until a staging API exists. Each one already exists as a mock-based test, or is planned. They need to be re-run against staging with real tokens, calling the API directly as well as through the UI.
+
+| ID | Test | Mock-based counterpart | Server task |
+|---|---|---|---|
+| IT-01 | Offline events reach the server once; retry after a lost response creates no duplicates | `sync.test.ts`, AUD-OFF-02 | BE-10 |
+| IT-02 | The same batch sent twice, from one or two devices, creates no duplicates | `sync.test.ts` | BE-10 |
+| IT-03 | App restart with pending events, then sync | AUD-OFF-01 | BE-10/12 |
+| IT-04 | Two and three devices oversell; the conflict is flagged and every device converges | week-3 test, AUD-SYNC-01 | BE-11/13 |
+| IT-05 | Undo during an in-flight push ends with the sale voided on the server | AUD-OFF-05 (after Batch 1) | BE-10 |
+| IT-06 | FEFO: a sale draws from the earliest expiry; the delivery → sale → count variance chain | `projection.test.ts` | BE-14/16/17 |
+| IT-07 | Expiring and low-stock lists equal `GET /alerts` | AUD-ACC-FE14 | BE-18 |
+| IT-08 | Report figures equal a hand-calculated test shop; the CSV opens in Excel and Sheets | `reports.test.ts` | BE-19/20 |
+| IT-09 | An attendant token gets no cost fields in **any** response | AUD-RBAC-01 | BE-05 |
+| IT-10 | An attendant token gets 403 on reports, CSV, adjustments, mutations, conflict resolve and staff | AUD-RBAC-02/03/05, `writeoff.test.ts` | BE-05 |
+| IT-11 | Attendant `sale_void` rules (own sale, 10 minutes) | AUD-RBAC-04 | BE-05 |
+| IT-12 | Token expiry: single refresh, then retry; a refresh failure shows "sign in again"; the outbox is kept and sent after re-login | Batch 0 unit tests | BE-04 |
+| IT-13 | Sign-up → business → currency → invite → accept invite → attendant limits | Batch 2 E2E | BE-04/06 |
+| IT-14 | Product created offline, then a delivery for it, synced in order | AUD-ACC-FE11 | BE-07/14 |
+| IT-15 | Bulk add of 30 catalogue products in one request | Batch 5 | BE-08 |
+| IT-16 | Photo upload queued offline, uploaded on sync | Batch 0/5 (to be agreed) | BE-07 |
+| IT-17 | Push subscription registered; a low-stock push arrives on Android Chrome; at most one per item per day | Batch 3 (UI only) | BE-18 |
+| IT-18 | Activity log shows every change with user and time; no values for attendants | Batch 4 | Activity endpoint |
+| IT-19 | 1,500 SKUs: fresh sync < 10 s on 3G; p95 sync < 2 s with 3 devices | — | BE-12/22 |
+| IT-20 | Future-dated event flagged, not silently applied | — | BE-10/13 (rule pending) |
+
+## 8. Frontend changes affecting integration (change log)
+
+| Batch | Change | Backend impact |
+|---|---|---|
+| 0 | `POST /auth/refresh` request body: `{ refreshToken }` in storage mode; **empty body `{}` with `credentials: 'include'`** in cookie mode | Backend must accept the cookie-based form if A8 is adopted |
+| 0 | `POST /auth/login` is sent with `credentials: 'include'` in cookie mode | Login must set the HttpOnly refresh cookie in cookie mode |
+| 0 | Access token is never stored; after a restart the first API call is preceded by `POST /auth/refresh` | Refresh endpoint must be cheap and rate-limited sensibly (one call per app start per device) |
+| 0 | A 401 after a successful renewal is treated as session expiry, never retried in a loop | Return 401 only for token problems (A2); return 403 for role refusals |
+| 0 | Production builds are always http mode and contain no mock | Staging/production URLs come only from `NEXT_PUBLIC_API_URL` |
+
+## 9. Path to integration readiness
+
+1. The backend confirms or amends rows 1–26 and §3, then publishes BE-03 (OpenAPI + generated client).
+2. ✅ Frontend Batch 0 landed: mock excluded from production builds, refresh handling fixed, `initApi()` selects the client once at start-up.
+3. Swap the types for the generated client and fix `http-client.ts`. CI must show **no** changes outside `src/lib/api/`.
+4. Deploy a staging build with `NEXT_PUBLIC_API_MODE=http` and run IT-01…IT-20.
+5. Only after that, mark integration items VERIFIED in this report.

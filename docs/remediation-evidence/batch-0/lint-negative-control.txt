@@ -1,0 +1,10 @@
+﻿== Negative control: a screen file importing the mock backend and Playwright (must fail) ==
+
+C:\project\personal\Neo-lab-frontend\src\app\fake\page.tsx
+  1:1  error  '@/lib/api/mock/server' import is restricted from being used by a pattern. Mock services and demo tools are mock-mode only. Use api() / loadDevTools() from @/lib/api (FE-03.1, DEF-021)  no-restricted-imports
+  2:1  error  '@playwright/test' import is restricted from being used by a pattern. Development and test tooling must never be imported by app code (it would enter the production bundle)              no-restricted-imports
+
+✖ 2 problems (2 errors, 0 warnings)
+
+
+exit=1

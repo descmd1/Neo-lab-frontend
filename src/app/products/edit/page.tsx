@@ -67,7 +67,7 @@ function ProductEditor({ product }: { product: ProductWithUnits | null }) {
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const others = view?.products ?? [];
+  const others = useMemo(() => view?.products ?? [], [view]);
   const categories = useMemo(() => [...new Set(others.map((p) => p.category))].sort(), [others]);
   const baseName = isNew ? drafts.find((d) => d.isBase)?.name.trim() : baseUnit(product.units)?.name;
   const onHand = product ? view?.levels.get(product.id)?.qtyOnHandBase ?? 0 : 0;
