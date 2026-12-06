@@ -5,7 +5,6 @@ import { EmptyState, PageHeader } from '@/components/ui';
 
 /** Placeholder for screens not built yet. Remove each entry as the screen lands. See docs/FRONTEND_PLAN.md. */
 const TASKS: Record<string, { title: string; how: string }> = {
-  'FE-12': { title: 'Spoiled / damaged', how: 'Call recordSpoilage() or recordAdjustment().' },
   'FE-14': { title: 'Expiring & low stock', how: 'Read useLocalView().batches / levels.' },
 };
 

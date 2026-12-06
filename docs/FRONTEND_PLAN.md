@@ -43,7 +43,7 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 | FE-05 | Sign-up, business setup, currency, invite staff | ⬜ `setSession()` hook ready |
 | FE-10 | Role-aware UI audit | 🟡 `can()` / `useCan()` in place, used by built screens |
 | FE-11 | Stock-in (delivery) | ✅ done (`/delivery/`: multi-line, supplier, cost per unit or total, expiry; cost hidden for attendants) + tests |
-| FE-12 | Spoilage / adjustment with reasons | ⬜ call `recordSpoilage()` / `recordAdjustment()` |
+| FE-12 | Spoilage / adjustment with reasons | ✅ done (`/spoilage/`: anyone records spoilage; "Found / fix a mistake" adjustments for owner/manager only) + tests |
 | FE-14 | Near-expiry & low-stock lists | ⬜ data in `useLocalView()` (home shows a preview) |
 | FE-15 | Push subscription + alerts centre | ⬜ SW `push` handler done |
 | FE-18 | Activity log | ⬜ |
