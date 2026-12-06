@@ -1,0 +1,174 @@
+
+ RUN  v5.1.2 C:/project/personal/Neo-lab-frontend
+
+stdout | ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/seed-future.audit.ts > AUD-SEED-01 demo seed contains no events dated in the future
+AUD-SEED-01 now 2026-12-06T02:35:26.203Z future events 6 ["stock_in"] latest 2026-12-06T06:37:49.000Z
+
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/seed-future.audit.ts (1 test | 1 failed) 58ms
+   × AUD-SEED-01 demo seed contains no events dated in the future 55ms
+stdout | ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-06 a count of 50 items (32 products created offline) works fully offline, then syncs
+AUD-OFF-06 mismatches [] count 0
+
+stdout | ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-06 a count of 50 items (32 products created offline) works fully offline, then syncs
+AUD-OFF-06 outbox after sync [] 0
+AUD-OFF-06 after-sync mismatches [{"name":"Dried catfish","want":34,"got":74},{"name":"Egusi (ground)","want":35,"got":45},{"name":"Honey beans (oloyin)","want":38,"got":88},{"name":"Stockfish (medium)","want":47,"got":77},{"name":"Tomato paste 210 g","want":48,"got":98},{"name":"Yam (tuber)","want":50,"got":90}] count 6 products 50
+
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts (18 tests | 7 failed) 7033ms
+   ❯ AUD-OFF: offline + restart recovery (FE-04) (6)
+     × AUD-OFF-05 undo pressed while that sale is being sent: server must not keep the sale 398ms
+     × AUD-OFF-06 a count of 50 items (32 products created offline) works fully offline, then syncs 2834ms
+   ❯ AUD-RBAC: attendant restrictions enforced by the API, not just hidden UI (BE-05 / FE-10) (6)
+     × AUD-RBAC-05 attendant cannot resolve a conflict by voiding a sale or adjusting stock 404ms
+     × AUD-RBAC-06 after an owner used this phone, an attendant session must not keep cost data on the device 125ms
+   ❯ AUD-ENG: sync engine edge cases (2)
+     × AUD-ENG-01 an expired token (401) on a catalogue change must be retried, not thrown away 132ms
+     × AUD-ENG-02 a rejected new product does not linger on the phone after the next sync 207ms
+   ❯ AUD-ACC: acceptance criteria checkable in code (3)
+     × AUD-ACC-FE07 catalogue has enough items to add 30 products from it (FE-07 done-when) 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-05 undo pressed while that sale is being sent: server must not keep the sale
+AssertionError: expected { how: 'removed', serverQty: 94 } to deeply equal { how: 'removed', serverQty: 95 }
+
+- Expected
++ Received
+
+  {
+    "how": "removed",
+-   "serverQty": 95,
++   "serverQty": 94,
+  }
+
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts:131:59
+    129|     await pullChanges();
+    130|     // EXPECTED: undone sale has no effect on stock (either never stor…
+    131|     expect({ how, serverQty: await serverQty(garri.id) }).toEqual({ ho…
+       |                                                           ^
+    132|   });
+    133|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-06 a count of 50 items (32 products created offline) works fully offline, then syncs
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts:165:110
+    163|     const badA = after.products.map((p, i) => ({ name: p.name, want: i…
+    164|     console.log('AUD-OFF-06 after-sync mismatches', JSON.stringify(bad…
+    165|     expect(after.products.every((p, i) => Math.abs(after.levels.get(p.…
+       |                                                                                                              ^
+    166|   });
+    167| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts > AUD-RBAC: attendant restrictions enforced by the API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05 attendant cannot resolve a conflict by voiding a sale or adjusting stock
+AssertionError: expected null to be an instance of ApiError
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts:244:19
+    242|     try { await client().resolveConflict(conflict.id, { action: 'adjus…
+    243|     // EXPECTED: 403. Attendants can't adjust stock or delete (void) r…
+    244|     expect(error).toBeInstanceOf(ApiError);
+       |                   ^
+    245|     expect((error as ApiError | null)?.status).toBe(403);
+    246|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts > AUD-RBAC: attendant restrictions enforced by the API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-06 after an owner used this phone, an attendant session must not keep cost data on the device
+AssertionError: expected 43 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 43
+
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts:256:22
+    254|     const leftover = (await db().batches.toArray()).filter((b) => b.co…
+    255|       + (await db().stock.toArray()).filter((s) => s.valueMinor != nul…
+    256|     expect(leftover).toBe(0);
+       |                      ^
+    257|   });
+    258| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts > AUD-ENG: sync engine edge cases > AUD-ENG-01 an expired token (401) on a catalogue change must be retried, not thrown away
+AssertionError: expected 'rejected' to be 'pending' // Object.is equality
+
+Expected: "pending"
+Received: "rejected"
+
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts:272:26
+    270|     await pushOutbox().catch(() => {});
+    271|     const [entry] = await db().outbox.toArray();
+    272|     expect(entry.status).toBe('pending');
+       |                          ^
+    273|   });
+    274|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts > AUD-ENG: sync engine edge cases > AUD-ENG-02 a rejected new product does not linger on the phone after the next sync
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts:281:86
+    279|     await pushOutbox();
+    280|     await pullChanges();
+    281|     expect((await loadLocalView()).products.some((p) => p.name === 'Gh…
+       |                                                                                      ^
+    282|   });
+    283| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE07 catalogue has enough items to add 30 products from it (FE-07 done-when)
+AssertionError: expected 18 to be greater than or equal to 30
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/failure-scenarios.audit.ts:300:41
+    298|
+    299|   it('AUD-ACC-FE07 catalogue has enough items to add 30 products from …
+    300|     expect(catalogueTemplates().length).toBeGreaterThanOrEqual(30);
+       |                                         ^
+    301|   });
+    302|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/seed-future.audit.ts > AUD-SEED-01 demo seed contains no events dated in the future
+AssertionError: expected 6 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 6
+
+ ❯ ../../../Users/joelo/AppData/Local/Temp/claude/s/029801771217/scratchpad/audit-tests/seed-future.audit.ts:6:25
+      4|   const future = buildSeed().events.filter((e) => e.occurredAt > now);
+      5|   console.log('AUD-SEED-01 now', now, 'future events', future.length, …
+      6|   expect(future.length).toBe(0);
+       |                         ^
+      7| });
+      8|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  8 failed | 11 passed (19)
+   Start at  03:35:25
+   Duration  7.66s (tests 96%, import 3%, transform 1%, worker 1%)
+

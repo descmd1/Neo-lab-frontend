@@ -1,0 +1,16 @@
+
+> afro-inventory-pwa@0.1.0 test
+> vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.mts:4:41). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 C:/project/personal/Neo-lab-frontend
+
+
+ Test Files  9 passed (9)
+      Tests  67 passed (67)
+   Start at  03:28:23
+   Duration  3.35s (tests 70%, import 22%, transform 6%, worker 2%)
+

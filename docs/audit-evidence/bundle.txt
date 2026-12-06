@@ -1,0 +1,5 @@
+﻿
+> afro-inventory-pwa@0.1.0 check:bundle
+> node scripts/check-bundle.mjs
+
+out/ = 1.29 MB (limit 5 MB)
