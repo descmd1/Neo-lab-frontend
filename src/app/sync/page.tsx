@@ -9,7 +9,7 @@ import { IconAlert, IconCheck, IconCloudOff, IconSync } from '@/components/icons
 import { db, type OutboxEntry } from '@/lib/db/local-db';
 import { relativeTime } from '@/lib/domain/dates';
 import { formatQty } from '@/lib/domain/units';
-import { useCan, useLive, useLocalView, useOnline, useOutboxCounts, useSyncStatus, useTick } from '@/lib/hooks';
+import { useCan, useLive, useLocalView, useOnline, useOutboxCounts, useSession, useSyncStatus, useTick } from '@/lib/hooks';
 import { discardRejected, retryRejected } from '@/lib/sync/actions';
 import { ClockSkewWarning } from '@/components/ClockSkewWarning';
 import { pullChanges, syncNow } from '@/lib/sync/engine';
@@ -27,7 +27,9 @@ export default function SyncPage() {
   const view = useLocalView();
   const canFix = useCan('adjustStock');
   useTick(10_000);
-  const outbox = useLive(() => db().outbox.orderBy('seq').reverse().toArray());
+  const me = useSession()?.user.id;
+  // Only the signed-in person's changes (FE-04.5); anyone else's are shown in the held-changes banner.
+  const outbox = useLive(async () => (await db().outbox.orderBy('seq').reverse().toArray()).filter((o) => o.userId === me), [me]);
   const conflicts = useLive(() => db().conflicts.where('status').equals('open').toArray());
   const names = new Map(view?.products.map((p) => [p.id, p]) ?? []);
   const waiting = (outbox ?? []).filter((o) => o.status !== 'rejected');
@@ -156,6 +158,7 @@ function describe(o: OutboxEntry, name: (id: string) => string | undefined): str
     const m = o.mutation!;
     if (m.kind === 'units.replace') return `Units changed · ${name(m.productId) ?? 'product'}`;
     if (m.kind === 'product.update') return `Product changed · ${name(m.productId) ?? ''}`;
+    if (m.kind === 'audit.record') return `Note: ${Object.values(m.record.counts).reduce((a, b) => a + b, 0)} unsent changes thrown away`;
     if (m.kind === 'product.create') return `New product · ${m.product.name}`;
     if (m.kind === 'product.delete') return `Product deleted · ${name(m.productId) ?? 'product'}`;
     if (m.kind === 'supplier.upsert') return `Supplier saved · ${m.supplier.name}`;

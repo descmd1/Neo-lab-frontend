@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { signInDemo } from './helpers';
+
+// Batch 2: sign in first (demo builds no longer sign in automatically).
+test.beforeEach(async ({ page }) => { await signInDemo(page); });
 
 /** FE-21.2 smoke (demo build, mock backend). Mock sync is NOT server sync. */
 test('app loads, a sale made offline waits on the phone, then syncs when back online', async ({ page, context }) => {
@@ -38,7 +42,7 @@ test('expired sign-in: data stays usable, banner explains, the same person signs
   await page.goto('/sale/');
   await expect(page.getByTestId('sale-grid')).toBeVisible();
   await page.getByTestId('reauth-open').click();
-  await page.getByLabel('Password').fill('demo');
+  await page.getByLabel('Password').fill('demo1234'); // Batch 2: the mock checks the password
   await page.getByTestId('reauth-submit').click();
   await expect(page.getByTestId('session-expired')).toHaveCount(0);
 });

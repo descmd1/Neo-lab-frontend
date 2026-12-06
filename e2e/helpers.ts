@@ -20,3 +20,16 @@ export async function waitOfflineReady(page: Page) {
     return missing.length ? `missing ${missing.length}` : 'ready';
   }), { timeout: 30_000, intervals: [250, 500, 1000] }).toBe('ready');
 }
+
+export const DEMO_PHONES = { owner: '+2348000000001', manager: '+2348000000002', attendant: '+2348000000003' } as const;
+export const DEMO_PASSWORD = 'demo1234';
+
+/**
+ * Batch 2: demo builds no longer sign anyone in automatically. Sign in as a demo person from /welcome
+ * (the mock checks the password like a real server), then wait for Home.
+ */
+export async function signInDemo(page: Page, role: 'owner' | 'manager' | 'attendant' = 'owner') {
+  await page.goto('/welcome/');
+  await page.getByTestId(`demo-signin-${role}`).click();
+  await expect(page.getByRole('link', { name: 'Record a sale' })).toBeVisible({ timeout: 20_000 });
+}

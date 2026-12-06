@@ -208,11 +208,12 @@ export type Permission =
   | 'editProducts' // products, units, reorder levels
   | 'manageSuppliers'
   | 'deleteRecords' // void any sale, delete
-  | 'recordDelivery';
+  | 'recordDelivery'
+  | 'manageStaff'; // see staff, invite, remove (FE-05.3)
 
 const MATRIX: Record<Role, Permission[]> = {
-  owner: ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery'],
-  manager: ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery'],
+  owner: ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery', 'manageStaff'],
+  manager: ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery', 'manageStaff'],
   attendant: ['recordDelivery'],
 };
 

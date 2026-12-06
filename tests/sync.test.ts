@@ -49,7 +49,7 @@ describe('sync engine (FE-04 done-when: offline events reach server once, no dup
 
     // Simulate a lost response: server got the events, phone did not hear back.
     const pending = (await db().outbox.toArray()).map((o) => o.event!) as StockEvent[];
-    await server.pushEvents({ deviceId: 'A', events: pending }, 'owner', 'u');
+    await server.pushEvents({ deviceId: 'A', events: pending }, 'owner', demoSession('owner').user.id); // the real sender (Batch 2: server checks it)
 
     setNetworkSim({ offline: false });
     await pushOutbox();
@@ -65,8 +65,8 @@ describe('sync engine (FE-04 done-when: offline events reach server once, no dup
     const p = (await loadLocalView()).products[0];
     await recordSale(p, p.units.find((u) => u.sellPriceMinor != null)!, 1);
     const events = (await db().outbox.toArray()).map((o) => o.event!) as StockEvent[];
-    const r1 = await server.pushEvents({ deviceId: 'A', events }, 'owner', 'u');
-    const r2 = await server.pushEvents({ deviceId: 'A', events }, 'owner', 'u');
+    const r1 = await server.pushEvents({ deviceId: 'A', events }, 'owner', demoSession('owner').user.id); // the real sender (Batch 2: server checks it)
+    const r2 = await server.pushEvents({ deviceId: 'A', events }, 'owner', demoSession('owner').user.id); // the real sender (Batch 2: server checks it)
     expect(r1.accepted).toHaveLength(1);
     expect(r2.duplicates).toHaveLength(1);
     expect(r2.accepted).toHaveLength(0);

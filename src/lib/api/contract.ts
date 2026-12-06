@@ -228,6 +228,8 @@ export type Mutation =
   | { kind: 'product.create'; productId: UUID; product: ProductWithUnits }
   /** PROPOSED (FE-06), pending agreement with backend: DELETE /products/:id (soft delete, sets deletedAt). */
   | { kind: 'product.delete'; productId: UUID }
+  /** @pending Backend has not confirmed this endpoint (readiness report §2 row 27): POST /audit/device-records. FE-04.5 */
+  | { kind: 'audit.record'; record: DeviceAuditRecord }
   | { kind: 'supplier.upsert'; supplier: Supplier }
   | { kind: 'po.upsert'; purchaseOrder: PurchaseOrder };
 
@@ -352,6 +354,87 @@ export interface CostHistoryPoint {
   supplierId?: UUID;
   date: ISODateTime;
   costPerBaseMinor: number;
+}
+
+// ---------- PENDING BACKEND CONFIRMATION (FE-05, FE-04.5) ----------
+// Everything in this section is a FRONTEND PROPOSAL. The backend has not confirmed these endpoints or
+// shapes. Rows refer to BACKEND_INTEGRATION_READINESS_REPORT.md §2. Do not describe them as existing
+// backend features. The mock backend implements them so the screens can be built and tested.
+
+/** @pending Backend has not confirmed this endpoint (readiness report §2 row 3): POST /auth/signup → Session */
+export interface SignupRequest {
+  ownerName: string;
+  /** E.164, e.g. +2348012345678 */
+  phone: string;
+  password: string;
+  businessName: string;
+  currency: CurrencyCode;
+}
+
+/** @pending Body shape not confirmed (readiness report §2 row 1): POST /auth/login → Session */
+export interface LoginRequest {
+  /** phone (E.164) or email */
+  login: string;
+  password: string;
+}
+
+/** @pending Backend has not confirmed this endpoint (readiness report §2 row 5): GET /staff → StaffMember[] */
+export interface StaffMember {
+  /** user id for active/removed people; invite id for pending invites */
+  id: UUID;
+  name: string;
+  phone?: string;
+  role: Role;
+  status: 'active' | 'invited' | 'removed';
+  /** invites only */
+  expiresAt?: ISODateTime;
+}
+
+/** @pending Backend has not confirmed this endpoint (readiness report §2 row 6): POST /staff/invites → Invite */
+export interface CreateInviteRequest {
+  name: string;
+  phone: string;
+  role: Exclude<Role, 'owner'>;
+}
+
+/** @pending (readiness report §2 row 6) */
+export interface Invite {
+  id: UUID;
+  name: string;
+  phone: string;
+  role: Exclude<Role, 'owner'>;
+  /** 6 digits, shared with the person by the owner (SMS / WhatsApp / spoken) */
+  code: string;
+  expiresAt: ISODateTime;
+}
+
+/** @pending Backend has not confirmed this endpoint (readiness report §2 row 8): POST /auth/accept-invite → Session */
+export interface AcceptInviteRequest {
+  code: string;
+  phone: string;
+  name?: string;
+  password: string;
+}
+
+/**
+ * @pending Backend has not confirmed this endpoint (readiness report §2 row 27): POST /audit/device-records.
+ * A record of unsent changes thrown away on a shared phone (FE-04.5). Never contains cost values.
+ */
+export interface DeviceAuditRecord {
+  id: UUID;
+  at: ISODateTime;
+  deviceId: string;
+  businessId: UUID;
+  action: 'outbox.discard';
+  byUserId: UUID;
+  byUserName: string;
+  byRole: Role;
+  /** whose changes were thrown away (may equal byUserId) */
+  ofUserId: UUID;
+  ofUserName?: string;
+  /** e.g. { sale: 3, stock_in: 1, 'product.update': 1 } */
+  counts: Record<string, number>;
+  items: Array<{ kind: string; id: string; productName?: string; qty?: number; unitName?: string; occurredAt?: ISODateTime }>;
 }
 
 // ---------- Errors ----------

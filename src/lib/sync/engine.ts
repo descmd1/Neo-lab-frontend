@@ -1,8 +1,9 @@
 import { api } from '../api';
 import { ApiError, NetworkError, SessionExpiredError, type PullResponse, type StockEvent } from '../api/contract';
-import { getAuthState } from '../auth/session';
+import { getAuthState, getSession } from '../auth/session';
 import { db, deviceId, kvGet, kvSet, type OutboxEntry } from '../db/local-db';
 import { measureClockSkew, recordClockSkew } from './clock';
+import { ensureDataBelongsTo } from './isolation';
 
 /**
  * SYNC ENGINE (FE-04). Push the outbox, then pull deltas. Safe to call any time, from anywhere.
@@ -150,8 +151,12 @@ const inFlightSeqs = new Set<number>();
  * claim the same entry.
  */
 async function claimNext(d: ReturnType<typeof db>): Promise<OutboxEntry[]> {
+  // FE-04.5 sync boundary: only the signed-in person's own changes are ever sent. Anyone else's are
+  // held on the phone until they sign in again, so a change is never credited to the wrong person.
+  const me = getSession()?.user.id;
+  if (!me) return [];
   return d.transaction('rw', d.outbox, async () => {
-    const pending = await d.outbox.where('status').equals('pending').sortBy('seq');
+    const pending = (await d.outbox.where('status').equals('pending').sortBy('seq')).filter((e) => e.userId === me);
     if (!pending.length) return [];
     const batch: OutboxEntry[] = [];
     if (pending[0].kind === 'mutation') batch.push(pending[0]);
@@ -250,6 +255,9 @@ export async function pushOutbox(): Promise<void> {
 }
 
 export async function pullChanges(): Promise<PullResponse> {
+  // Isolation at the sync boundary (FE-10.2): never merge a pull into another person's cached data.
+  const session = getSession();
+  if (session) await ensureDataBelongsTo(session);
   const cursor = (await kvGet<string>('cursor')) ?? null;
   const sentAt = Date.now();
   const res = await api().pull(cursor);

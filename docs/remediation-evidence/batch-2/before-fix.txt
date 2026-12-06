@@ -1,0 +1,13 @@
+== Batch 2 core defects reproduced on the code BEFORE Batch 2 (commit 34d874a), using only APIs that existed then ==
+stdout | tests/before/batch2-before.test.ts > BEFORE-FIX AUD-SHARE-01: an attendant's queued sale is sent while the OWNER is signed in
+BEFORE-FIX AUD-SHARE-01: Amaka's sale sent while signed in as: ["Ngozi"]; outbox status: acked
+stdout | tests/before/batch2-before.test.ts > BEFORE-FIX AUD-ROLE-02: the mock trusts the role the phone claims
+BEFORE-FIX AUD-ROLE-02: attendant account claiming owner → reports allowed
+   × BEFORE-FIX AUD-SHARE-01: an attendant's queued sale is sent while the OWNER is signed in 773ms
+   × BEFORE-FIX AUD-ROLE-02: the mock trusts the role the phone claims 237ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/before/batch2-before.test.ts > BEFORE-FIX AUD-SHARE-01: an attendant's queued sale is sent while the OWNER is signed in
+     31|   console.log(`BEFORE-FIX AUD-SHARE-01: Amaka's sale sent while signed…
+ FAIL  tests/before/batch2-before.test.ts > BEFORE-FIX AUD-ROLE-02: the mock trusts the role the phone claims
+     41|   console.log(`BEFORE-FIX AUD-ROLE-02: attendant account claiming owne…
+      Tests  2 failed (2)

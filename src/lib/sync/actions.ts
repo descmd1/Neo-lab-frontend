@@ -30,13 +30,17 @@ function envelope<T extends StockEvent>(draft: Draft<T>): T {
 
 async function enqueueEvents(events: StockEvent[]): Promise<void> {
   const now = new Date().toISOString();
-  await db().outbox.bulkAdd(events.map((event) => ({ id: event.id, kind: 'event' as const, status: 'pending' as const, createdAt: now, attempts: 0, event })));
+  // FE-04.5: the entry belongs to whoever made the event (event.userId comes from the signed-in person).
+  await db().outbox.bulkAdd(events.map((event) => ({ id: event.id, kind: 'event' as const, status: 'pending' as const, createdAt: now, attempts: 0, event, userId: event.userId, businessId: event.businessId })));
   requestSync();
 }
 
-async function enqueueMutation(mutation: Mutation): Promise<string> {
+/** Queue a non-event change, owned by the person signed in now (FE-04.5). Exported for the shared-phone audit record. */
+export async function enqueueMutation(mutation: Mutation): Promise<string> {
+  const s = getSession();
+  if (!s) throw new Error('Not signed in');
   const id = uuid();
-  await db().outbox.add({ id, kind: 'mutation', status: 'pending', createdAt: new Date().toISOString(), attempts: 0, mutation });
+  await db().outbox.add({ id, kind: 'mutation', status: 'pending', createdAt: new Date().toISOString(), attempts: 0, mutation, userId: s.user.id, businessId: s.business.id });
   requestSync();
   return id;
 }

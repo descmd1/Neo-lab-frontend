@@ -73,6 +73,7 @@ describe('write-offs sync (FE-12)', () => {
 
   it('server accepts spoilage from an attendant but rejects their adjustments', async () => {
     role = 'attendant';
+    setSession(demoSession('attendant')); // the attendant is the one signed in on the phone (Batch 2: server checks event authorship)
     const garri = (await loadLocalView()).products.find((p) => p.name.startsWith('Garri'))!;
     await recordSpoilage(garri, garri.units.find((u) => u.isBase)!, 1, 'spoiled');
     await recordAdjustment(garri.id, 1, 'found');

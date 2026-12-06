@@ -1,7 +1,8 @@
 import Dexie, { type Table } from 'dexie';
 import type { ApiClient, ClientContext } from '../client';
 import {
-  ApiError, NetworkError,
+  ApiError, NetworkError, SessionExpiredError,
+  type AcceptInviteRequest, type Business, type CreateInviteRequest, type DeviceAuditRecord, type SignupRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
   type PushEventsResponse, type ReportQuery, type ReportSummary, type Role, type Session, type StockEvent,
@@ -14,6 +15,8 @@ import { baseUnit, fromBase } from '../../domain/units';
 import { uuid } from '../../domain/ids';
 import { buildSeed, catalogueTemplates, DEMO_BUSINESS, DEMO_USERS } from './seed';
 import { getNetworkSim } from './network';
+import { mockAuth, type MockAuth, type MockUser } from './auth';
+import { markSessionExpired } from '../../auth/session';
 
 /**
  * MOCK BACKEND — behaves like the Nest.js API described in the task plan, entirely in the browser.
@@ -35,6 +38,8 @@ interface ServerMeta {
   purchaseOrders: PurchaseOrder[];
   mutationIds: string[];
   seededFor: string;
+  /** FE-04.5: records of unsent changes thrown away on shared phones (POST /audit/device-records, pending) */
+  auditRecords?: DeviceAuditRecord[];
 }
 
 class MockDb extends Dexie {
@@ -57,8 +62,14 @@ export class MockServer {
   private stale = true;
   private bc: BroadcastChannel | null = null;
 
-  constructor(dbName = 'afroinv-mock-server') {
+  /** The business this server holds data for. One mock server (and IndexedDB) per business: isolated by construction. */
+  readonly business: Business;
+  private readonly seedDemo: boolean;
+
+  constructor(dbName = 'afroinv-mock-server', opts: { seed?: boolean; business?: Business } = {}) {
     this.db = new MockDb(dbName);
+    this.business = opts.business ?? DEMO_BUSINESS;
+    this.seedDemo = opts.seed ?? true;
     if (typeof BroadcastChannel !== 'undefined') {
       this.bc = new BroadcastChannel(CHANNEL);
       this.bc.onmessage = () => { this.stale = true; };
@@ -68,6 +79,11 @@ export class MockServer {
   private async load(): Promise<void> {
     if (!this.stale && this.meta) return;
     let meta = await this.db.meta.get('state');
+    if (!meta && !this.seedDemo) {
+      // A newly signed-up shop: empty catalogue, no history.
+      meta = { key: 'state', seq: 1, entitySeq: {}, products: [], conflicts: [], suppliers: [], purchaseOrders: [], mutationIds: [], seededFor: localDate(), auditRecords: [] };
+      await this.db.meta.put(meta);
+    }
     if (!meta) {
       const seed = buildSeed();
       meta = {
@@ -145,6 +161,9 @@ export class MockServer {
   }
 
   private validate(e: StockEvent, role: Role, userId: string, products: Map<string, ProductWithUnits>): { code: string; message: string } | null {
+    // Batch 2: an event must belong to this business and to the signed-in person (readiness report A9).
+    if (e.businessId !== this.business.id) return { code: 'wrong_business', message: 'This change belongs to a different shop.' };
+    if (e.userId !== userId) return { code: 'user_mismatch', message: 'This change was made by someone else and must be sent when they are signed in.' };
     if (!products.has(e.productId)) return { code: 'unknown_product', message: 'Product does not exist on the server.' };
     if (!e.occurredAt || Number.isNaN(Date.parse(e.occurredAt))) return { code: 'bad_timestamp', message: 'Missing or invalid time.' };
     if (role === 'attendant') {
@@ -192,11 +211,21 @@ export class MockServer {
 
   // ---------------- mutations ----------------
 
-  async applyMutation(mutationId: string, mut: Mutation, role: Role): Promise<void> {
+  async applyMutation(mutationId: string, mut: Mutation, role: Role, userId?: string): Promise<void> {
     return this.exclusive(async () => {
       await this.load();
       const m = this.meta!;
       if (m.mutationIds.includes(mutationId)) return; // idempotent
+      if (mut.kind === 'audit.record') {
+        const r = mut.record;
+        if (userId && r.byUserId !== userId) throw new ApiError(403, 'forbidden', 'An audit record must come from the person who made it.');
+        if (r.businessId !== this.business.id) throw new ApiError(403, 'forbidden', 'This record belongs to a different shop.');
+        if (role === 'attendant' && r.ofUserId !== r.byUserId) throw new ApiError(403, 'forbidden', "Attendants can't throw away someone else's changes.");
+        m.auditRecords = [...(m.auditRecords ?? []), r];
+        m.mutationIds.push(mutationId);
+        await this.save();
+        return;
+      }
       if (role === 'attendant') throw new ApiError(403, 'forbidden', 'Attendants cannot change products or suppliers.');
       const now = new Date().toISOString();
       switch (mut.kind) {
@@ -293,7 +322,7 @@ export class MockServer {
       await this.load();
       const c = this.meta!.conflicts.find((x) => x.id === id);
       if (!c) throw new ApiError(404, 'not_found', 'Conflict not found');
-      const base = { id: uuid(), businessId: DEMO_BUSINESS.id, productId: c.productId, deviceId: 'server', userId, occurredAt: new Date().toISOString() };
+      const base = { id: uuid(), businessId: this.business.id, productId: c.productId, deviceId: 'server', userId, occurredAt: new Date().toISOString() };
       let extra: StockEvent | null = null;
       if (r.action === 'adjust') {
         const p = this.meta!.products.find((x) => x.id === c.productId)!;
@@ -345,7 +374,7 @@ export class MockServer {
   async report(q: ReportQuery, role: Role): Promise<ReportSummary> {
     if (role === 'attendant') throw new ApiError(403, 'forbidden', 'Reports are for owners and managers.');
     await this.load();
-    return buildReport({ from: q.from, to: q.to, currency: DEMO_BUSINESS.currency, events: this.events, products: this.meta!.products, state: this.state! });
+    return buildReport({ from: q.from, to: q.to, currency: this.business.currency, events: this.events, products: this.meta!.products, state: this.state! });
   }
 
   async csv(kind: CsvExportKind, q: ReportQuery, role: Role): Promise<string> {
@@ -386,6 +415,12 @@ export class MockServer {
     return toCsv(rows);
   }
 
+  /** Tests / activity (Batch 4): device audit records received. */
+  async auditRecords(): Promise<DeviceAuditRecord[]> {
+    await this.load();
+    return this.meta!.auditRecords ?? [];
+  }
+
   async costHistory(productId?: string, supplierId?: string): Promise<CostHistoryPoint[]> {
     await this.load();
     return this.events
@@ -413,8 +448,22 @@ export function mockServer(): MockServer {
   return shared;
 }
 
+const servers = new Map<string, MockServer>();
+/** One mock server per business: the demo shop uses the seeded server; a new shop gets an empty one. */
+export function mockServerFor(business: Business): MockServer {
+  if (business.id === DEMO_BUSINESS.id) return mockServer();
+  let srv = servers.get(business.id);
+  if (!srv) { srv = new MockServer(`afroinv-mock-server-${business.id}`, { seed: false, business }); servers.set(business.id, srv); }
+  return srv;
+}
+
 export class MockApiClient implements ApiClient {
-  constructor(private ctx: ClientContext, private server: MockServer = mockServer()) {}
+  /**
+   * @param fixedServer tests pass one server for the demo business; otherwise each business has its own.
+   * Who is calling, and with what ROLE, is decided from the mock auth registry (like a server reading the
+   * token), never from the role the phone claims. ctx.getRole is ignored.
+   */
+  constructor(private ctx: ClientContext, private fixedServer?: MockServer, private auth: MockAuth = mockAuth()) {}
 
   /** Simulated network: honours navigator.onLine + the dev panel's offline/latency/flaky switches. */
   private async net<T>(fn: () => Promise<T>): Promise<T> {
@@ -426,41 +475,55 @@ export class MockApiClient implements ApiClient {
     return fn();
   }
 
-  private role(): Role { return this.ctx.getRole(); }
-  private userId(): string { return this.ctx.getSession()?.user.id ?? DEMO_USERS[0].id; }
+  /** The caller as the server sees them. Unknown or removed people: the session ends (like a refused renewal). */
+  private async who(): Promise<{ u: MockUser; server: MockServer }> {
+    const id = this.ctx.getSession()?.user.id;
+    const u = id ? await this.auth.user(id) : undefined;
+    if (!u || u.status !== 'active') {
+      if (id) markSessionExpired();
+      throw new SessionExpiredError(u ? 'You were removed from this shop. Ask the owner.' : undefined);
+    }
+    const business = (await this.auth.business(u.businessId)) ?? DEMO_BUSINESS;
+    return { u, server: this.fixedServer && business.id === this.fixedServer.business.id ? this.fixedServer : mockServerFor(business) };
+  }
 
-  async login(phoneOrEmail: string): Promise<Session> {
+  login(phoneOrEmail: string, password: string) { return this.net(() => this.auth.login(phoneOrEmail, password)); }
+  signup(req: SignupRequest) { return this.net(() => this.auth.signup(req)); }
+  acceptInvite(req: AcceptInviteRequest) { return this.net(() => this.auth.acceptInvite(req)); }
+  /** The mock keeps no server-side refresh state; logging out only needs the (simulated) network. */
+  logout() { return this.net(async () => undefined); }
+  listStaff() { return this.net(async () => { const { u } = await this.who(); return this.auth.listStaff(u); }); }
+  createInvite(req: CreateInviteRequest) { return this.net(async () => { const { u } = await this.who(); return this.auth.createInvite(u, req); }); }
+  revokeStaff(id: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.revoke(u, id); }); }
+
+  /** The mock server never expires sessions on its own; renewal checks the person still exists. */
+  async refresh(): Promise<void> { await this.net(async () => { await this.who(); }); }
+  pushEvents(req: PushEventsRequest) { return this.net(async () => { const { u, server } = await this.who(); return server.pushEvents(req, u.role, u.id); }); }
+  applyMutation(id: string, m: Mutation) {
     return this.net(async () => {
-      const user = DEMO_USERS.find((u) => u.phone === phoneOrEmail || u.name.toLowerCase() === phoneOrEmail.toLowerCase()) ?? DEMO_USERS[0];
-      return demoSession(user.role);
+      const { u, server } = await this.who();
+      if (getNetworkSim().refuseWrites && m.kind !== 'audit.record') throw new ApiError(422, 'demo_refused', 'Refused by the demo server (test switch).');
+      return server.applyMutation(id, m, u.role, u.id);
     });
   }
-  /** The mock server never expires sessions; renewal just needs the (simulated) network. */
-  async refresh(): Promise<void> { await this.net(async () => undefined); }
-  pushEvents(req: PushEventsRequest) { return this.net(() => this.server.pushEvents(req, this.role(), this.userId())); }
-  applyMutation(id: string, m: Mutation) { return this.net(() => this.server.applyMutation(id, m, this.role())); }
   pull(cursor: string | null) {
     return this.net(async () => {
-      const res = await this.server.pull(cursor, this.role());
-      // Demo only: pretend the server's clock differs from the phone's (to show the clock warning).
+      const { u, server } = await this.who();
+      const res = await server.pull(cursor, u.role);
+      // Names of this shop's people come from the registry. Demo only: optional server clock offset.
       const off = getNetworkSim().serverClockOffsetMs;
-      return off ? { ...res, serverTime: new Date(Date.parse(res.serverTime) + off).toISOString() } : res;
+      return { ...res, users: await this.auth.members(u.businessId), serverTime: off ? new Date(Date.parse(res.serverTime) + off).toISOString() : res.serverTime };
     });
   }
-  resolveConflict(id: string, r: ConflictResolution) { return this.net(() => this.server.resolveConflict(id, r, this.userId(), this.role())); }
+  resolveConflict(id: string, r: ConflictResolution) { return this.net(async () => { const { u, server } = await this.who(); return server.resolveConflict(id, r, u.id, u.role); }); }
   listCatalogueTemplates() { return this.net(async () => catalogueTemplates()); }
-  listAlerts() { return this.net(() => this.server.alerts()); }
-  getReportSummary(q: ReportQuery) {
-    return this.net(async () => {
-      const r = await this.server.report(q, this.role());
-      return r;
-    });
-  }
+  listAlerts() { return this.net(async () => { const { server } = await this.who(); return server.alerts(); }); }
+  getReportSummary(q: ReportQuery) { return this.net(async () => { const { u, server } = await this.who(); return server.report(q, u.role); }); }
   exportCsv(kind: CsvExportKind, q: ReportQuery) {
-    return this.net(async () => new Blob([await this.server.csv(kind, q, this.role())], { type: 'text/csv;charset=utf-8' }));
+    return this.net(async () => { const { u, server } = await this.who(); return new Blob([await server.csv(kind, q, u.role)], { type: 'text/csv;charset=utf-8' }); });
   }
   getCostHistory(productId?: string, supplierId?: string) {
-    return this.net(async () => (this.role() === 'attendant' ? [] : this.server.costHistory(productId, supplierId)));
+    return this.net(async () => { const { u, server } = await this.who(); return u.role === 'attendant' ? [] : server.costHistory(productId, supplierId); });
   }
 }
 

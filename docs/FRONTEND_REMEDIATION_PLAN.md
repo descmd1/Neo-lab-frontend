@@ -395,7 +395,8 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 | 0: Foundations | **Complete.** All 6 completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 0](FRONTEND_COMPLETION_REPORT.md#batch-0-foundations-complete-6-dec-2026) |
 | 1: Sync correctness and mock fidelity | **Complete.** All completion criteria passed (details in the report) | 6 Dec 2026 | [Frontend completion report → Batch 1](FRONTEND_COMPLETION_REPORT.md#batch-1-sync-correctness-and-mock-fidelity-complete-6-dec-2026) |
 | DEF-024 change (separate, approved after Batch 1) | **Complete.** DEF-024 and DEF-025 fixed; DEF-026 recorded | 6 Dec 2026 | [Frontend completion report → DEF-024 change](FRONTEND_COMPLETION_REPORT.md#def-024-change-offline-navigation-and-service-worker-caching-complete-6-dec-2026) |
-| 2–6 | Not started (awaiting review of the DEF-024 change) | — | — |
+| 2: Authentication, onboarding, staff, shared phones, data isolation | **Complete.** All completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 2](FRONTEND_COMPLETION_REPORT.md#batch-2-authentication-onboarding-staff-shared-phones-data-isolation-complete-6-dec-2026) |
+| 3–6 | Not started (awaiting review of Batch 2) | — | — |
 
 **Batch 0 deviations from this plan (for review):**
 1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.
@@ -410,4 +411,10 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
    - Sending stops as soon as the sign-in expires mid-cycle.
    - A "sending" entry left by a page that closed mid-send is resent at once while this page holds the device sync lock. This replaced a 2-minute wait that the first Batch 1 version introduced and the E2E caught (AUD-DUP-04b).
 3. A demo-only "server clock offset" and a "slow network" switch were added to the mock dev tools, so the clock warning and undo-during-sync can be shown and tested in the browser. Both are absent from production builds (bundle inspection).
+
+**Batch 2 deviations and findings (for review):**
+1. **The mock decides roles from its own registry,** with one mock server per business. That's beyond the plan's "mock enforces conflict resolution" scope, and was needed to meet "enforce role restrictions at the mock-service layer": a phone can't claim a role it doesn't have.
+2. **The ownership check also runs before every pull,** not only at sign-in, so isolation holds however the session changes (renewal with a new role, demo switch, direct calls).
+3. **Found and fixed:** the sync pill counted held changes as your own; the DEF-024 top-up ran only once per worker lifetime; an interrupted sign-out could leave a session behind.
+4. **A demo-only "refuse writes" mock switch** replaces the role-switch stand-in in the E2E "failed" test. It's absent from production builds.
 

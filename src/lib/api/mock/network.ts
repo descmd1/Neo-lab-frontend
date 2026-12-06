@@ -6,6 +6,8 @@ export interface NetworkSim {
   failRate: number;
   /** Demo: the mock server's clock = phone clock + this (ms). Negative = phone is ahead. */
   serverClockOffsetMs?: number;
+  /** Demo/test only: the mock server refuses product and catalogue changes (to show the "failed" state). */
+  refuseWrites?: boolean;
 }
 
 const KEY = 'afroinv.networkSim';

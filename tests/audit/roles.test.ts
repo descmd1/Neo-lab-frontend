@@ -58,12 +58,14 @@ describe('AUD-RBAC: attendant restrictions enforced by the (mock) API, not just 
     const owner = demoSession('owner').user;
     const att = demoSession('attendant').user;
     const p = (await ctx.server.pull(null, 'owner')).products[0];
-    const base = { businessId: 'b', deviceId: 'x', productId: p.id };
+    const base = { businessId: demoSession('owner').business.id, deviceId: 'x', productId: p.id };
     const unit = p.units[0];
     const t0 = new Date(Date.now() - 20 * 60_000).toISOString();
     const sale = (id: string, userId: string, at: string) => ({ ...base, id, type: 'sale' as const, userId, occurredAt: at, payload: { unitId: unit.id, qty: 1, qtyBase: unit.factor, unitPriceMinor: 100, totalMinor: 100 } });
     const vd = (id: string, saleEventId: string, at: string) => ({ ...base, id, type: 'sale_void' as const, userId: att.id, occurredAt: at, payload: { saleEventId } });
-    await ctx.server.pushEvents({ deviceId: 'x', events: [sale('s-owner', owner.id, t0), sale('s-old', att.id, t0), sale('s-new', att.id, new Date().toISOString())] }, 'owner', owner.id);
+    // Each person's sales are sent by that person (Batch 2: the server checks who made each event).
+    await ctx.server.pushEvents({ deviceId: 'x', events: [sale('s-owner', owner.id, t0)] }, 'owner', owner.id);
+    await ctx.server.pushEvents({ deviceId: 'x', events: [sale('s-old', att.id, t0), sale('s-new', att.id, new Date().toISOString())] }, 'attendant', att.id);
     const r = await ctx.server.pushEvents({ deviceId: 'x', events: [vd('v1', 's-owner', new Date().toISOString()), vd('v2', 's-old', new Date().toISOString()), vd('v3', 's-new', new Date().toISOString())] }, 'attendant', att.id);
     expect({ accepted: r.accepted, rejected: r.rejected.map((x) => x.id) }).toEqual({ accepted: ['v3'], rejected: ['v1', 'v2'] });
   });
@@ -98,9 +100,8 @@ describe('AUD-RBAC: attendant restrictions enforced by the (mock) API, not just 
     expect(res.status).toBe('resolved');
   });
 
-  // DEF-005 is fixed in Batch 2 (FE-10.2). Kept in the suite as a known failure so it can't be forgotten:
-  // when Batch 2 fixes it, `it.fails` starts failing and must be switched back to `it`.
-  it.fails('AUD-RBAC-06 [OPEN: DEF-005, Batch 2] after an owner used this phone, an attendant session must not keep cost data on the device', async () => {
+  // DEF-005: fixed in Batch 2 (FE-10.2: data ownership is checked before every pull). Body unchanged since the audit.
+  it('AUD-RBAC-06 after an owner used this phone, an attendant session must not keep cost data on the device', async () => {
     await freshDevice(); // owner pull stores costs locally
     expect((await db().batches.toArray()).some((b) => b.costPerBaseMinor != null)).toBe(true);
     ctx.role = 'attendant';

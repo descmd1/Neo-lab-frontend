@@ -53,7 +53,12 @@ async function topUpPrecache() {
   await Promise.all(missing.map((url) => cache.add(new Request(url, { cache: 'reload' })).catch(() => {})));
   return missing.length;
 }
-let toppedUp = false;
+let toppingUp = null;
+/** Single-flight top-up. Cheap when nothing is missing (one cache listing). */
+function topUpOnce() {
+  if (!toppingUp) toppingUp = topUpPrecache().catch(() => 0).finally(() => { toppingUp = null; });
+  return toppingUp;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -115,8 +120,9 @@ self.addEventListener('fetch', (event) => {
     try {
       const res = await Promise.race([fetch(req), timeout(3000)]);
       if (res.ok && PRECACHED.has(page) && page === url.pathname) cache.put(page, res.clone());
-      // Online again: fill any gaps left by an interrupted install (once per worker start).
-      if (!toppedUp) { toppedUp = true; event.waitUntil(topUpPrecache().catch(() => { toppedUp = false; })); }
+      // Online: fill any gaps (an interrupted install, evicted entries). Runs on every online page load,
+      // single-flight; does nothing when the precache is complete.
+      event.waitUntil(topUpOnce());
       return res;
     } catch {
       return (await cache.match(page, { ignoreSearch: true })) || (await cache.match(OFFLINE_PAGE)) || Response.error();

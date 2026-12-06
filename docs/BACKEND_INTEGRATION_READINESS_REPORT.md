@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Date | 6 Dec 2026 · first written at `6f0b901`; **updated after frontend Batch 0** |
+| Date | 6 Dec 2026 · first written at `6f0b901`; updated after frontend Batches 0, 1, the DEF-024 change and **Batch 2** |
 | Purpose | What has to be agreed, built and tested before the PWA can run against the Nest.js API. Kept separate from frontend completion on purpose: **mock results are not evidence of integration.** |
 | Audience | Timi and Hammed (backend), Chris and Pascal (frontend) |
 | Status | **Not ready for integration.** The frontend contract is a proposal that the backend hasn't confirmed (BE-03 not yet published), and no endpoint has been called against a real server. |
@@ -15,7 +15,7 @@
 | Typed contract | `src/lib/api/contract.ts`: frontend proposal | OpenAPI spec + generated client (BE-03) not published | ❌ |
 | Central API layer | `ApiClient` interface (`client.ts`); endpoint paths only in `http-client.ts`; mock in `api/mock/` | — | — |
 | Mock isolation | ✅ **Fixed in Batch 0.** The production build (`npm run build`, http mode) contains no mock code or demo data (bundle guard plus negative tests); no app module imports the mock (ESLint + `tests/architecture.test.ts`) | — | — |
-| Auth | Batch 0: memory-only access token; refresh-credential adapter (temporary storage / HttpOnly cookie); single-flight, bounded renewal; session-expired state that keeps local data (tests AUD-AUTH-01…09 against a **fake transport**). Screens: Batch 2 | BE-04/05/06 | ❌ |
+| Auth | Batch 0: memory-only access token, refresh adapter, bounded renewal, expiry keeps data. **Batch 2: sign-up, sign-in, join, staff and invites, sign-out screens; shared-phone rules; data wipe on change of person, shop or role.** All tested against the **mock only** | BE-04/05/06 | ❌ |
 | Sync (events + pull) | Engine built; tested against the mock (restart, retry, duplicates, three devices) | BE-10/11/12/13 | ❌ |
 | Catalogue mutations | Queued with `Idempotency-Key` | BE-07/08/09 | ❌ |
 | Alerts / push | Lists built; push UI in Batch 3 | BE-18 | ❌ |
@@ -95,7 +95,20 @@ Totals: **27 rows. 0 confirmed. 14 proposed** (rows 12 and 15 flagged for FE-06/
 | A6 | A role change takes effect on the next refresh (new token carries the new role) | The frontend wipes cached data and does a full re-pull on role change (Batch 2) |
 | A7 | TLS only; CORS allows the PWA origin; `Authorization` and `Idempotency-Key` headers allowed | Static PWA on a CDN calling the API cross-origin |
 | A8 | **Preferred:** the refresh token is an HttpOnly, Secure, SameSite cookie, set and rotated by `POST /auth/refresh` (called with `credentials: 'include'`), so the PWA never stores it. Requires CORS with credentials for the PWA origin. | Frontend FE-05.1 provides a `HttpOnlyCookieStore` adapter. Until the backend supports cookies, the frontend uses a **temporary** `localStorage` refresh store (limitations in `docs/SESSION_SECURITY.md`). The access token is held in memory only. |
-| A9 | The server should check that each event's `userId` equals the token's user, and reject mismatches | The frontend never sends another user's queued changes (FE-04.5); the server check is defence in depth |
+| A9 | The server **must** check that each event's `userId` equals the token's user and its `businessId` equals the token's shop, and reject mismatches (per-event `rejected` codes `user_mismatch`, `wrong_business`) | **Since Batch 2** the frontend never sends another person's queued changes (FE-04.5), and the mock enforces both checks (AUD-ISO-01/02). The server check is still required |
+
+### 4.1 Auth and staff behaviour the frontend now relies on (Batch 2; to be confirmed)
+
+| # | Behaviour | Frontend use |
+|---|---|---|
+| B1 | `POST /auth/signup` errors: 409 `phone_in_use`; 400 `invalid_phone`, `weak_password`, `missing_fields`, `invalid_currency`. Phone numbers in E.164 | Messages on the sign-up steps (409 jumps back to step 1) |
+| B2 | `POST /auth/login`: 401 `invalid_credentials` for a wrong phone or password; 403 `removed` for a removed person | "Wrong phone number or password" / "removed from the shop" |
+| B3 | `POST /auth/accept-invite`: 400 `invalid_code` (wrong code, wrong phone, or already used), 410 `code_expired`. The code is single-use and tied to the invited phone; 7-day expiry assumed | Join screen messages |
+| B4 | `POST /staff/invites`: owner may invite `manager` or `attendant`; manager may invite `attendant` only; attendant 403. 409 `phone_in_use` if the number is already an active member | Invite form only offers allowed roles |
+| B5 | `DELETE /staff/:id`: revokes an invite or removes a person. Nobody removes the owner or themselves; managers remove attendants only | Remove / Cancel invite buttons |
+| B6 | After removal, that person's **next API call fails with 401**, and their refresh is refused, so the phone shows "sign-in expired" and holds their unsent changes. Login then gives 403 `removed` | AUD-ROLE-03 (mock) |
+| B7 | `GET /staff` returns active and removed people plus pending invites (with `expiresAt`) for the caller's shop only | Staff screen |
+| B8 | Every request is scoped to the token's shop; the role comes from the token, never from the request | Mock behaviour since Batch 2 (AUD-ROLE-02, AUD-ISO-01) |
 
 ## 5. Sync integration requirements
 
@@ -153,8 +166,8 @@ None of these can be run until a staging API exists. Each one already exists as 
 | IT-09 | An attendant token gets no cost fields in **any** response | AUD-RBAC-01 | BE-05 |
 | IT-10 | An attendant token gets 403 on reports, CSV, adjustments, mutations, conflict resolve and staff | AUD-RBAC-02/03/05, `writeoff.test.ts` | BE-05 |
 | IT-11 | Attendant `sale_void` rules (own sale, 10 minutes) | AUD-RBAC-04 | BE-05 |
-| IT-12 | Token expiry: single refresh, then retry; a refresh failure shows "sign in again"; the outbox is kept and sent after re-login | Batch 0 unit tests | BE-04 |
-| IT-13 | Sign-up → business → currency → invite → accept invite → attendant limits | Batch 2 E2E | BE-04/06 |
+| IT-12 | Token expiry: single refresh, then retry; a refresh failure shows "sign in again"; the outbox is kept and sent after re-login | Batch 0 unit tests; AUD-SHARE-09 (someone else signs in: changes held) | BE-04 |
+| IT-13 | Sign-up → business → currency → invite → accept invite → attendant limits; removed person loses access | AUD-ACCT-01…05, AUD-ROLE-01…03; E2E account suite | BE-04/05/06 |
 | IT-14 | Product created offline, then a delivery for it, synced in order | AUD-ACC-FE11 | BE-07/14 |
 | IT-15 | Bulk add of 30 catalogue products in one request | Batch 5 | BE-08 |
 | IT-16 | Photo upload queued offline, uploaded on sync | Batch 0/5 (to be agreed) | BE-07 |
@@ -162,6 +175,8 @@ None of these can be run until a staging API exists. Each one already exists as 
 | IT-18 | Activity log shows every change with user and time; no values for attendants | Batch 4 | Activity endpoint |
 | IT-19 | 1,500 SKUs: fresh sync < 10 s on 3G; p95 sync < 2 s with 3 devices | — | BE-12/22 |
 | IT-20 | Future-dated event flagged, not silently applied | — | BE-10/13 (rule pending) |
+| IT-21 | A person's held changes are never accepted under another person's token; `user_mismatch` / `wrong_business` rejections | AUD-SHARE-01/10, AUD-ISO-01/02 | BE-05/10 |
+| IT-22 | Attendant tokens cannot list, invite or remove staff; managers can't invite or remove managers; a role claimed by the client is ignored | AUD-ROLE-01/02 | BE-05/06 |
 
 ## 8. Frontend changes affecting integration (change log)
 
@@ -177,6 +192,10 @@ None of these can be run until a staging API exists. Each one already exists as 
 | 1 | A queued catalogue change that gets 401 is retried (after renewal), never parked | 401 must only mean token problems (A2); use 403/4xx for real refusals |
 | 1 | Undo of a sale that may already be on the server sends `sale_void`, never a silent delete | Owner/manager voids must be accepted for any sale; attendant voids only for their own sale within 10 minutes (S6) |
 | DEF-024 change | The service worker never caches or answers API calls: any same-origin request outside the app shell, any request with `Authorization`, and all writes go straight to the network | If the API is served from the same origin as the PWA (for example under `/api/`), its responses are never stored by the worker. Use normal HTTP caching headers (`Cache-Control: no-store` on authenticated responses is recommended) |
+| 2 | The phone sends a person's queued changes only while that person is signed in. Changes made by someone else stay on the phone, sometimes for days, then arrive with their original `occurredAt` and `userId` | Accept late events from a person whose session is valid again; order by `occurredAt` (S3) |
+| 2 | Thrown-away unsent changes produce `audit.record` → `POST /audit/device-records` (pending), sent by the person who threw them away; `ofUserId` may be someone else (owner/manager only) | Store as an audit entry; refuse an attendant's record about someone else (403) |
+| 2 | Sign-out calls `POST /auth/logout` (best effort, 3 s cap), then the phone wipes cached shop data | Revoke the refresh credential (and clear the HttpOnly cookie in cookie mode) |
+| 2 | The phone wipes cached shop data and re-pulls (`cursor` = none → full pull) whenever person, shop or **role** changes | A role change must be reflected in the next token and in pull filtering (cost fields) |
 
 ## 9. Path to integration readiness
 

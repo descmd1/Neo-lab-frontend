@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { ApiError, NetworkError } from '@/lib/api/contract';
-import { setSession } from '@/lib/auth/session';
+import { signIn } from '@/lib/auth/account';
 import { useAuthState, useOutboxCounts, useSession } from '@/lib/hooks';
 import { Button, Field, inputCls, Sheet } from './ui';
 
@@ -45,12 +45,9 @@ function ReauthForm({ onDone }: { onDone: () => void }) {
     setError(undefined);
     try {
       const session = await api().login(login.trim(), password);
-      if (profile && session.user.id !== profile.user.id) {
-        // Never let someone else's sign-in send this person's changes.
-        setError(`This phone is signed in as ${profile.user.name}. Sign in as ${profile.user.name} to continue.`);
-        return;
-      }
-      setSession(session);
+      // Same person: everything resumes. Someone else (FE-04.5): the previous person's unsent changes stay
+      // held on this phone and are only ever sent when THEY sign in; cached shop data is replaced.
+      await signIn(session);
       onDone();
     } catch (err) {
       setError(err instanceof NetworkError ? 'No internet. Connect and try again.' : err instanceof ApiError ? err.message : 'Could not sign in. Try again.');
@@ -61,7 +58,7 @@ function ReauthForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm text-ink-soft">Signed in on this phone as <span className="font-semibold text-ink">{profile?.user.name}</span>.</p>
+      <p className="text-sm text-ink-soft">Signed in on this phone as <span className="font-semibold text-ink">{profile?.user.name}</span>. If someone else signs in, {profile?.user.name}&apos;s unsent changes stay on this phone until {profile?.user.name} signs in again.</p>
       <Field label="Phone number or email">
         <input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" className={inputCls} required />
       </Field>

@@ -2,8 +2,9 @@
 import Link from 'next/link';
 import { useEffect, useState, type ComponentType } from 'react';
 import { loadDevTools } from '@/lib/api';
-import { Badge, Card, PageHeader } from '@/components/ui';
-import { useAuthState, useSession } from '@/lib/hooks';
+import { Badge, Button, Card, PageHeader } from '@/components/ui';
+import { SignOutSheet } from '@/components/SharedPhone';
+import { useAuthState, useCan, useSession } from '@/lib/hooks';
 import type { AuthState } from '@/lib/auth/session';
 
 const AUTH_TEXT: Record<AuthState, { badge: string; tone: 'ok' | 'warn' | 'danger' | 'neutral'; body: string }> = {
@@ -24,6 +25,8 @@ export default function MorePage() {
     return () => { alive = false; };
   }, []);
   const a = AUTH_TEXT[auth];
+  const canStaff = useCan('manageStaff');
+  const [signingOut, setSigningOut] = useState(false);
 
   return (
     <div className="space-y-4">
@@ -45,8 +48,11 @@ export default function MorePage() {
           <li><Link className="block px-4 py-3 font-medium" href="/sync/">Sync status</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/products/">Products</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/units/">Units &amp; prices</Link></li>
+          {canStaff && <li><Link className="block px-4 py-3 font-medium" href="/staff/">Staff</Link></li>}
         </ul>
       </Card>
+      <Button block variant="secondary" onClick={() => setSigningOut(true)} data-testid="signout-open">Sign out</Button>
+      <SignOutSheet open={signingOut} onClose={() => setSigningOut(false)} />
       {DemoTools && <DemoTools />}
     </div>
   );

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { waitOfflineReady } from './helpers';
+import { signInDemo, waitOfflineReady } from './helpers';
+
+// Batch 2: sign in first (demo builds no longer sign in automatically).
+test.beforeEach(async ({ page }) => { await signInDemo(page); });
 
 /**
  * Batch 1 E2E (demo build, mock backend). Mock sync is NOT server sync.
@@ -7,7 +10,7 @@ import { waitOfflineReady } from './helpers';
  */
 
 /** Set the demo network for this tab (stored per tab, read on load). */
-async function setDemoNetwork(page: Page, sim: { offline?: boolean; latencyMs?: number; failRate?: number; serverClockOffsetMs?: number }) {
+async function setDemoNetwork(page: Page, sim: { offline?: boolean; latencyMs?: number; failRate?: number; serverClockOffsetMs?: number; refuseWrites?: boolean }) {
   await page.evaluate((s) => sessionStorage.setItem('afroinv.networkSim', JSON.stringify({ offline: false, latencyMs: 0, failRate: 0, ...s })), sim);
 }
 
@@ -83,19 +86,18 @@ test('Sync screen shows each change moving from "sending" to "sent" before it cl
   await expect(list).toHaveCount(0, { timeout: 20_000 }); // pull done: nothing left on the phone
 });
 
-test('a change the server refuses is shown as "failed" under "Needs checking"', async ({ page, context }) => {
-  // Stand-in until Batch 2 (FE-04.5) blocks switching people while changes are unsent:
-  // an owner's product change queued offline, then the demo role switched to attendant, is refused (403).
+test('a change the server refuses is shown as "failed" under "Needs checking"', async ({ page }) => {
+  // Batch 2 holds a person's changes when someone else signs in, so the old stand-in (switching role)
+  // no longer produces a refusal. The demo server's "refuse writes" test switch does instead.
   await page.goto('/products/');
   await expect(page.getByTestId('product-list')).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('product-list').getByRole('link').first().click(); // open it online (see DEF-024 below)
+  await setDemoNetwork(page, { refuseWrites: true });
+  await page.reload();
+  await expect(page.getByTestId('product-list')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('product-list').getByRole('link').first().click();
   await expect(page.getByTestId('save-product')).toBeVisible();
-  await context.setOffline(true);
   await page.getByRole('button', { name: /Show on the Sell screen favourites/ }).click();
   await page.getByTestId('save-product').click();
-  await page.goto('/more/');
-  await page.getByRole('button', { name: 'attendant', exact: true }).click();
-  await context.setOffline(false);
   await page.goto('/sync/');
   await expect(page.getByText('Not accepted').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('failed').first()).toBeVisible();

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { waitOfflineReady } from './helpers';
+import { signInDemo, waitOfflineReady } from './helpers';
+
+// Batch 2: sign in first (demo builds no longer sign in automatically).
+test.beforeEach(async ({ page }) => { await signInDemo(page); });
 
 /**
  * DEF-024 / DEF-025 remediation (separate change after Batch 1): offline navigation and service-worker caching.
@@ -125,7 +128,7 @@ test.describe('interrupted first install heals itself', () => {
       for (const p of gone) await cache.delete(p);
       return gone;
     });
-    await page.goto('/sale/'); // the first page load this worker handles online triggers the top-up
+    await page.goto('/sale/'); // an online page load triggers the top-up
     await waitOfflineReady(page); // every precache file present again
     await context.setOffline(true);
     await page.goto('/');
@@ -167,9 +170,10 @@ test.describe('service-worker cache holds only the app shell (DEF-025)', () => {
 
 test.describe('offline sales, counts and sync still work (regression)', () => {
   test('a stock count started by in-app link while offline is saved on the phone and syncs later', async ({ page, context }) => {
+    await page.goto('/sale/');
+    await expect(page.getByTestId('sale-grid')).toBeVisible({ timeout: 20_000 }); // shop data pulled after sign-in
     await page.goto('/');
     await waitOfflineReady(page);
-    await expect(page.getByTestId('sync-pill')).toContainText('Synced', { timeout: 20_000 });
     await context.setOffline(true);
     await nav(page, 'Count').click();
     await page.getByTestId('start-count').click();

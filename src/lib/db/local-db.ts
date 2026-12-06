@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
-  Batch, Conflict, Mutation, ProductWithUnits, PurchaseOrder, StockEvent, StockLevel, Supplier, User,
+  Batch, Conflict, DeviceAuditRecord, Mutation, ProductWithUnits, PurchaseOrder, StockEvent, StockLevel, Supplier, User,
 } from '../api/contract';
 import { uuid } from '../domain/ids';
 
@@ -32,6 +32,13 @@ export interface OutboxEntry {
   lastError?: string;
   /** epoch ms when the entry was claimed for sending; lets a crashed send be recovered safely */
   sendingSince?: number;
+  /**
+   * FE-04.5: who made this change. The sync engine only sends entries whose userId is the person signed
+   * in now; anyone else's are HELD until they sign in again. Never rewritten.
+   */
+  userId: string;
+  /** the shop it belongs to (events also carry it); held entries of another shop are never shown */
+  businessId?: string;
   event?: StockEvent;
   mutation?: Mutation;
 }
@@ -73,6 +80,12 @@ export interface JournalEntry {
   voided?: boolean;
 }
 
+/**
+ * FE-04.5: device-owned audit trail of unsent changes thrown away on this phone. Never cleared on sign-out
+ * or account switch. A copy is also queued for the server (POST /audit/device-records, pending).
+ */
+export type DeviceAuditEntry = DeviceAuditRecord & { synced?: boolean };
+
 export interface KV<T = unknown> {
   key: string;
   value: T;
@@ -90,6 +103,7 @@ export class LocalDb extends Dexie {
   counts!: Table<CountSession, string>;
   kv!: Table<KV, string>;
   journal!: Table<JournalEntry, string>;
+  deviceAudit!: Table<DeviceAuditEntry, string>;
 
   constructor(name: string) {
     super(name);
@@ -105,6 +119,25 @@ export class LocalDb extends Dexie {
       counts: 'id, status',
       kv: 'key',
       journal: 'id, occurredAt',
+    });
+    // v2 (Batch 2, FE-04.5): who made each queued change; device audit trail.
+    this.version(2).stores({
+      outbox: '++seq, &id, status, kind, userId',
+      deviceAudit: 'id, at',
+    }).upgrade(async (tx) => {
+      // Existing entries: events say who made them; mutations belong to whoever was signed in.
+      let profileUser: string | undefined;
+      let profileBusiness: string | undefined;
+      try {
+        const raw = globalThis.localStorage?.getItem('afroinv.profile') ?? globalThis.localStorage?.getItem('afroinv.session');
+        const p = raw ? JSON.parse(raw) : null;
+        profileUser = p?.user?.id;
+        profileBusiness = p?.business?.id;
+      } catch { /* ignore */ }
+      await tx.table('outbox').toCollection().modify((e: OutboxEntry) => {
+        e.userId = e.userId ?? e.event?.userId ?? profileUser ?? 'unknown';
+        e.businessId = e.businessId ?? e.event?.businessId ?? profileBusiness;
+      });
     });
   }
 }

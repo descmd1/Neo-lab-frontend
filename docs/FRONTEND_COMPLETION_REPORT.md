@@ -5,12 +5,25 @@
 | Scope | Frontend completion only: implemented and tested with local tools and mock services. Server-dependent behaviour is in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). **Mock results are not server results.** |
 | Plan | [`FRONTEND_REMEDIATION_PLAN.md`](FRONTEND_REMEDIATION_PLAN.md) revision 2 |
 | Tracker | [`FRONTEND_PLAN.md`](FRONTEND_PLAN.md) → Task status |
-| State | **Interim: after Batch 1 and the separate DEF-024 offline-navigation change.** Batch 2 not started. The final assessment comes after Batch 6. |
+| State | **Interim: after Batch 2 of 6** (plus the separate DEF-024 change). Batch 3 not started. The final assessment comes after Batch 6. |
 
-## Current status (after the DEF-024 change)
+## Current status (after Batch 2)
 
 | Status | Count | Tasks |
 |---|---|---|
+| VERIFIED (LOCAL) | 4 | FE-03, FE-04, FE-05, FE-09 |
+| IMPLEMENTED | 10 | FE-06, 07, 08, 10, 11, 12, 13, 14, 16, 17 |
+| IN PROGRESS | 4 | FE-02, 19, 20, 21 |
+| NOT STARTED | 2 | FE-15, FE-18 |
+| BLOCKED | 1 | FE-01 (design) |
+
+History:
+- **After Batch 0:** FE-03 VERIFIED (LOCAL).
+- **After Batch 1:** FE-04 → VERIFIED (LOCAL); FE-03 → back to IMPLEMENTED (DEF-024).
+- **After the DEF-024 change:** FE-03 and FE-09 → VERIFIED (LOCAL).
+- **After Batch 2:** FE-05 → VERIFIED (LOCAL); FE-10 → IMPLEMENTED.
+
+---|---|---|
 | VERIFIED (LOCAL) | 3 | FE-03, FE-04, FE-09 |
 | IMPLEMENTED | 9 | FE-06, 07, 08, 11, 12, 13, 14, 16, 17 |
 | IN PROGRESS | 6 | FE-02, 05, 10, 19, 20, 21 |
@@ -327,4 +340,116 @@ Evidence: `docs/remediation-evidence/def-024/` (`before-fix-e2e.txt`, `e2e-run1.
 | Real devices and real mobile networks | No devices (external check) |
 | Real API on the same origin | No backend. The routing rules are unit-tested with API paths, and the cache-contents test probes same-origin requests |
 | Unit tests against the old worker | The old `sw.js` had no routing function to test, so the before-fix evidence is the browser run against the old build |
+
+---
+
+## Batch 2: Authentication, onboarding, staff, shared phones, data isolation (complete, 6 Dec 2026)
+
+Everything below ran against the in-browser **mock** backend. The auth, staff, invite and device-audit endpoints are **pending backend confirmation** (readiness report §2). The mock implements them so the screens can be built and tested; that's not evidence of a working server.
+
+### Completion criteria (plan §6, Batch 2)
+
+| # | Criterion | Result | Evidence |
+|---|---|---|---|
+| 1 | Regression tests for account switching, cross-user data access, pending changes, sign-out, expired sessions and role restrictions pass | ✅ AUD-SHARE-01…10, AUD-ACCT-01…05, AUD-ROLE-01…03, AUD-ISO-01/02, AUD-RBAC-06 (body unchanged since the audit) and the form and pending-endpoint tests: **177 passed + 1 expected failure** (DEF-011, Batch 5) | `remediation-evidence/batch-2/unit-tests.txt` |
+| 2 | No route renders app data while signed out | ✅ route guard; E2E "signed out → welcome" (demo) and the production smoke | `e2e-run1.txt`, `e2e-run2.txt` |
+| 3 | In http mode the app never signs anyone in automatically | ✅ demo auto-sign-in removed. The production build has no demo sign-in or demo password (bundle inspection), and the production smoke lands on Welcome | `bundle-inspection.txt` |
+| 4 | FE-05 local criterion: a new owner can complete set-up | ✅ E2E: welcome → you → shop → currency → own empty shop (no demo data) in about 5 s. **Timing with a real person ("< 2 min") stays external** | `e2e-run*.txt` |
+| 5 | Lint, typecheck, unit, production build, browser tests | ✅ lint 0; typecheck 0; 177 + 1 expected failure; production 1.474 MB with guard passing; **27/27 browser tests in two consecutive runs** | all files in `batch-2/` |
+
+### Your conditions and how each is met
+
+| Condition | Implementation | Tests |
+|---|---|---|
+| **Identity isolation at the sync boundary.** Never send another person's queued changes | Every outbox entry records who made it (Dexie v2, old entries backfilled). `claimNext` only claims the signed-in person's entries; others are **held**. The mock server also refuses events whose author or shop differ from the sender (readiness A9) | AUD-SHARE-01/01b/09/10, AUD-ISO-02; E2E shared phone. **Before Batch 2:** Amaka's queued sale was sent while Ngozi was signed in (`before-fix.txt`) |
+| **No cached data across people** | `ensureDataBelongsTo` wipes products, stock, batches, conflicts, suppliers, orders, users, every cache (cursor, reports, catalogue, clock, last sync) and the sale journal whenever the person, shop or role changes. It runs at sign-in, in the app shell before sync starts, **and before every pull**. The local view drops cost fields for roles that can't see cost, including held deliveries made by an owner | AUD-RBAC-06 (unchanged), AUD-SHARE-07 (costs, journal, report and catalogue caches gone), AUD-SHARE-08 (another shop's held changes invisible) |
+| **Pending changes and audit records preserved** through sign-out and switching | The wipe never touches the outbox, the device audit trail or count sessions (counts are now shown per person). Sign-out with unsent changes is refused until the person chooses *keep* or *discard* | AUD-SHARE-02/03/06; E2E keep → another person → return |
+| **Explicit, audited discard** | Shows counts and kinds, explains the consequences, needs a checkbox before "Throw away N changes". Records what was thrown away (type, product, quantity, unit, time; **no cost**) in the device `deviceAudit` table, and queues `audit.record` for the server under the person who discarded. Only owners and managers can discard someone else's changes | AUD-SHARE-04/04b/05; E2E discard (two-step; audit row present) |
+| **Role restrictions in the mock service** | The mock decides who is calling and their **role from its own registry** (like a server reading the token), not from the phone's claim. Staff rules: attendants none; managers attendants only; nobody removes the owner or themselves. Removed people lose access at once (their next call ends the session) | AUD-ROLE-01/02/03. **Before Batch 2:** an attendant account claiming "owner" could read reports (`before-fix.txt`) |
+| **Offline and service-worker protections not weakened** | All offline E2E (DEF-024 matrix, shell-only cache, offline sale and count) still pass. New public routes are precached. The precache top-up now runs on every online page load (see the findings below) | `e2e-run*.txt` |
+| **Pending endpoints labelled** | New types live in the `PENDING BACKEND CONFIRMATION` section of `contract.ts` with `@pending` tags; `PENDING_ENDPOINTS` in `http-client.ts`. A test fails if any of them is missing from the readiness report or isn't marked Missing/Proposed there | `tests/pending-endpoints.test.ts` (10 checks) |
+| **Expired sessions** | From the expiry banner, the same person resumes; someone else can sign in, and the first person's changes stay held | AUD-SHARE-09; E2E expiry (same person) and expiry → someone else |
+
+### Screens added
+
+| Route | Purpose | States handled |
+|---|---|---|
+| `/welcome/` | Create shop / sign in / join; demo sign-in buttons **in demo builds only** | — |
+| `/signup/` | You (name, phone with country code, password twice) → shop name → currency (NGN, GHS, GBP, USD, EUR) | Per-step validation, phone in use, offline (last step needs internet), busy |
+| `/login/` | Phone + password | Validation, wrong password, removed account, offline |
+| `/join/` | 6-digit code + phone + password (name optional) | Validation, wrong or used code, expired code, offline |
+| `/staff/` | Owner/manager: staff list, pending invites, invite (shows code and share text), remove or cancel | Loading, error, offline (read-only), not permitted |
+| More | Account card, **Staff** link (owner/manager), **Sign out** | Sign-out sheet: nothing unsent / send now / keep / discard (two steps) |
+| App-wide | Held-changes banner ("N changes from Amaka are waiting…"); owner/manager can throw them away (two steps) | — |
+
+### Defects fixed
+
+| Defect | Before → after | Regression test |
+|---|---|---|
+| **DEF-001** (Critical): no sign-in, onboarding or invites | Placeholder page / automatic owner sign-in → full flows | E2E account suite; AUD-ACCT-* |
+| **DEF-005** (High): owner cost data stayed on a shared phone | 43 cost values left (audit) → 0 | AUD-RBAC-06 (body unchanged), AUD-SHARE-07 |
+| DEF-015 (frontend part, rest pending a decision) | Sign-out now revokes the session (best effort, bounded) and wipes cached data | AUD-SHARE-03 |
+
+### Found and fixed during Batch 2
+
+| Finding | Fix | Test |
+|---|---|---|
+| **Sync pill counted other people's held changes as your own** ("1 waiting" for Tunde, for Ngozi's sale) | Counts and the Sync screen list show only the signed-in person's changes; others' are in the held-changes banner | E2E shared phone (pill "Synced" for Tunde) |
+| **The DEF-024 precache top-up ran only once per worker lifetime**, so entries lost later stayed missing | It now runs (single flight) on every online page load and does nothing when nothing is missing | E2E "interrupted first install heals itself" (passes after sign-in navigations) |
+| **Sign-out interrupted half-way** (app closed) could leave the person signed in with cached data wiped | The session ends first, then the wipe; any leftover data is caught by the ownership check at the next sign-in | E2E sign-out flows |
+
+### Test fixtures corrected (no assertion changed)
+
+The stricter mock server, which now checks the author and the shop of each event, refused four test fixtures that had been sending unrealistic events:
+- `sync.test.ts`: sender id `'u'` → the real sender.
+- `writeoff.test.ts`: the attendant is now actually signed in on the phone.
+- `roles.test.ts` (AUD-RBAC-04): business id `'b'` → the real shop, and each person's sales are sent by that person.
+- `e2e/smoke.demo.spec.ts`: password `demo` → `demo1234` (the mock checks passwords now).
+
+The E2E "failed state" test used a role switch as a stand-in. That now correctly *holds* the change, so it uses a demo-only "refuse writes" switch instead.
+
+### Files changed
+
+| Area | Files |
+|---|---|
+| Contracts (pending) | `src/lib/api/contract.ts` (pending section, `audit.record` mutation), `src/lib/api/client.ts` (signup, logout, acceptInvite, listStaff, createInvite, revokeStaff; `getRole` deprecated), `src/lib/api/http-client.ts` (implementations, `PENDING_ENDPOINTS`) |
+| Mock | `src/lib/api/mock/auth.ts` (new registry), `server.ts` (per-business servers, author/shop checks, audit records, registry-decided roles), `dev-tools.tsx` (demo sign-in buttons; role switch via sign-in; reset clears the registry), `network.ts` (`refuseWrites`) |
+| Accounts and isolation | `src/lib/auth/account.ts` (new: signIn, signOut, unsent, held, discard), `src/lib/sync/isolation.ts` (new: ensureDataBelongsTo, wipe), `src/lib/auth/session.ts` (`manageStaff`), `src/lib/domain/auth.ts` (new: form rules) |
+| Sync | `src/lib/db/local-db.ts` (v2: outbox `userId`/`businessId`, `deviceAudit`), `src/lib/sync/actions.ts` (owner on every entry), `engine.ts` (claim only own; ownership check before pull), `local-stock.ts` (shop scope; cost dropped for non-cost roles) |
+| UI | `src/app/welcome`, `signup`, `login`, `join`, `staff` (new); `src/components/SharedPhone.tsx` (new); `AppShell.tsx` (guard, ownership before sync, public layout, held banner); `SessionExpired.tsx` (switching person); `more/page.tsx`; `count/page.tsx` (per-person counts); `sync/page.tsx` (own changes only; audit label) |
+| Service worker | `public/sw.js` (top-up on every online page load) |
+| Tests | `tests/audit/account-helpers.ts`, `accounts.test.ts`, `shared-phone.test.ts`, `tests/auth-forms.test.ts`, `tests/pending-endpoints.test.ts` (new); fixture corrections listed above. E2E: `e2e/account.demo.spec.ts` (new, 8 tests), `helpers.ts` (`signInDemo`), sign-in `beforeEach` in the demo specs, updated production smoke |
+
+No dependencies were added.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Lint / typecheck | 0 / 0 |
+| Unit and integration | **177 passed + 1 expected failure** (was 133 + 2; AUD-RBAC-06 moved from expected failure to passing) |
+| Production build | 1.474 MB (new screens); no mock or demo strings, including the demo password and mock registry; precached files contain no business data or secrets |
+| Demo build | 1.530 MB; control markers present |
+| Browser tests | **27/27 in two consecutive runs** (1 production + 26 demo: 8 new account tests and 18 earlier ones, updated to sign in first) |
+| Before-fix | On `34d874a`, a held sale was sent under another person, and an attendant account claiming "owner" read reports. Both fail as expected (`before-fix.txt`) |
+
+### Tests that could not run, and why
+
+| Test | Why |
+|---|---|
+| Playwright's bundled Chromium; CI | Download blocked here (`ENOTFOUND cdn.playwright.dev`); runs used the installed Microsoft Edge 158. CI hasn't run (nothing pushed) |
+| Any real auth, staff or invite API; HttpOnly-cookie refresh; logout revocation on a server | No backend; the endpoints are pending confirmation (readiness report §2, §4) |
+| Timed onboarding with real people ("< 2 min"); real devices | External checks |
+| Before-fix runs of the new account and shared-phone tests themselves | They exercise features that didn't exist before Batch 2 (sign-in, sign-out, held changes). The two core defects were reproduced on the old code with equivalent tests instead (`before-fix-batch2.audit.ts`) |
+| Full attendant audit of every screen | Planned for Batch 6 (FE-10.3); Batch 2 covers navigation, staff and delivery cost |
+
+### Remaining defects after Batch 2
+
+| Severity | Open |
+|---|---|
+| Critical | — |
+| High | DEF-006, DEF-007, DEF-008 (partly addressed) |
+| Medium | DEF-011, DEF-013, DEF-014; DEF-015 (production storage decision) |
+| Low | DEF-012 (backend rule only), DEF-018, DEF-020, DEF-026 |
+| Fixed in Batch 2 | DEF-001, DEF-005, DEF-015 (frontend part: revoke and wipe on sign-out) |
 

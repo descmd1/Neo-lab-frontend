@@ -13,6 +13,11 @@ import type {
   ReportSummary,
   Session,
   Role,
+  SignupRequest,
+  AcceptInviteRequest,
+  StaffMember,
+  CreateInviteRequest,
+  Invite,
 } from './contract';
 import type { SessionProfile } from '../auth/session';
 
@@ -24,8 +29,22 @@ import type { SessionProfile } from '../auth/session';
  * Both must throw `NetworkError` for connectivity problems and `ApiError` for 4xx.
  */
 export interface ApiClient {
-  // auth (FE-05 consumes these; included so the session layer is complete)
+  // auth (FE-05)
   login(phoneOrEmail: string, password: string): Promise<Session>;
+  /** @pending POST /auth/signup (readiness report §2 row 3) */
+  signup(req: SignupRequest): Promise<Session>;
+  /** @pending POST /auth/logout (row 4). Best effort: revokes the refresh credential on the server. */
+  logout(): Promise<void>;
+  /** @pending POST /auth/accept-invite (row 8) */
+  acceptInvite(req: AcceptInviteRequest): Promise<Session>;
+
+  // staff (FE-05.3)
+  /** @pending GET /staff (row 5) */
+  listStaff(): Promise<StaffMember[]>;
+  /** @pending POST /staff/invites (row 6) */
+  createInvite(req: CreateInviteRequest): Promise<Invite>;
+  /** @pending DELETE /staff/:id (row 7): revoke an invite or remove a person */
+  revokeStaff(id: string): Promise<void>;
   /** Renew the server session (single flight, bounded). Throws SessionExpiredError if refused. */
   refresh(): Promise<void>;
 
@@ -51,6 +70,9 @@ export interface ApiClient {
 
 export interface ClientContext {
   getSession(): SessionProfile | null;
-  /** Dev-only: role override used by the mock server to emulate BE-05 field stripping. */
-  getRole(): Role;
+  /**
+   * Deprecated, ignored since Batch 2: the mock decides the role from its own user registry, as a real
+   * server would from the token, so a phone can't claim a role it doesn't have. Kept optional for callers.
+   */
+  getRole?(): Role;
 }

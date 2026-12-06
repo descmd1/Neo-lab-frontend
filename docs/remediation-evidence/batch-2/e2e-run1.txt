@@ -1,0 +1,53 @@
+﻿node.exe : [WebServer] (node:23988) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WebServer] (no... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:29160) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 27 tests using 4 workers
+
+(node:28540) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:28192) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:26224) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:24632) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  2 [demo] › e2e\account.demo.spec.ts:32:1 › signed out, a protected screen sends you to the welcome screen (6.1s)
+  ok  1 [demo] › e2e\smoke.demo.spec.ts:8:1 › app loads, a sale made offline waits on the phone, then syncs when back online (16.3s)
+  ok  5 [demo] › e2e\account.demo.spec.ts:38:1 › create a shop: you → shop → currency, then an empty shop of your own (no demo data) (10.1s)
+  ok  6 [demo] › e2e\smoke.demo.spec.ts:26:1 › More shows the account state and the demo tools (demo build only) (3.2s)
+  ok  7 [demo] › e2e\account.demo.spec.ts:57:1 › sign-up shows clear errors: mismatched passwords, and a phone number already in use (4.2s)
+  ok  3 [demo] › e2e\offline-navigation.demo.spec.ts:38:3 › offline in-app navigation (DEF-024) › every screen opens by in-app link offline, even if it was NEVER opened online (21.9s)
+  ok  9 [demo] › e2e\account.demo.spec.ts:74:1 › wrong password is refused with a plain message (2.7s)
+  ok 11 [demo] › e2e\account.demo.spec.ts:82:1 › owner invites an attendant, who joins with the code and never sees cost, reports or staff (10.7s)
+  ok  8 [demo] › e2e\smoke.demo.spec.ts:32:1 › expired sign-in: data stays usable, banner explains, the same person signs back in (18.2s)
+  ok  4 [demo] › e2e\sync.demo.spec.ts:22:1 › undo while the sale is being sent: the phone says the cancellation will be sent, and stock ends where it started (38.0s)
+  ok 13 [demo] › e2e\sync.demo.spec.ts:46:1 › a sale made offline shows as "waiting" on the Sync screen, then disappears once sent and confirmed (11.0s)
+  ok 12 [demo] › e2e\account.demo.spec.ts:116:1 › shared phone: unsent changes are kept for their owner, held while someone else is signed in, sent when they return (15.7s)
+  ok 10 [demo] › e2e\offline-navigation.demo.spec.ts:50:3 › offline in-app navigation (DEF-024) › every screen opens by in-app link offline after being opened online first (29.3s)
+  ok 14 [demo] › e2e\sync.demo.spec.ts:59:1 › a wrong phone clock is detected and explained, and the warning clears when the clock agrees again (8.7s)
+  ok 15 [demo] › e2e\account.demo.spec.ts:143:1 › sign out and throw unsent changes away: two-step confirmation, audit record kept on the phone (12.1s)
+  ok 16 [demo] › e2e\offline-navigation.demo.spec.ts:69:3 › offline in-app navigation (DEF-024) › typing an address (direct navigation) works offline for every screen (14.6s)
+  ok 18 [demo] › e2e\account.demo.spec.ts:160:1 › expired sign-in, then someone else signs in from the banner: the phone switches to them (8.0s)
+(node:24392) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 19 [demo] › e2e\offline-navigation.demo.spec.ts:79:3 › offline in-app navigation (DEF-024) › refreshing a screen while offline keeps it, including a product opened by id (10.2s)
+  ok 20 [production] › e2e\smoke.prod.spec.ts:4:1 › production build: signed-out people land on the welcome screen; no demo shop, demo sign-in or demo tools (5.8s)
+  ok 17 [demo] › e2e\sync.demo.spec.ts:73:1 › Sync screen shows each change moving from "sending" to "sent" before it clears (22.8s)
+  ok 21 [demo] › e2e\offline-navigation.demo.spec.ts:99:3 › offline in-app navigation (DEF-024) › a genuinely unknown page offline shows the offline page (not a silent Home), with a way back (5.5s)
+  ok 23 [demo] › e2e\offline-navigation.demo.spec.ts:111:3 › offline in-app navigation (DEF-024) › an unknown page online still gets the normal "not found" page, not the offline page (8.1s)
+  ok 22 [demo] › e2e\sync.demo.spec.ts:89:1 › a change the server refuses is shown as "failed" under "Needs checking" (13.8s)
+  ok 24 [demo] › e2e\offline-navigation.demo.spec.ts:121:3 › interrupted first install heals itself › files missing from the precache (connection dropped during install) are re-added on the next online page load (4.8s)
+  ok 25 [demo] › e2e\sync.demo.spec.ts:108:1 › [DEF-024] offline, tapping into a screen not opened before still opens it (5.5s)
+  ok 26 [demo] › e2e\offline-navigation.demo.spec.ts:142:3 › service-worker cache holds only the app shell (DEF-025) › after real use, every cached entry is a build file; same-origin and authenticated requests are never stored (8.4s)
+  ok 27 [demo] › e2e\offline-navigation.demo.spec.ts:172:3 › offline sales, counts and sync still work (regression) › a stock count started by in-app link while offline is saved on the phone and syncs later (6.3s)
+
+  27 passed (2.0m)
+e2e run1 exit=0

@@ -1,0 +1,38 @@
+== Production build (out/): mock-only strings (expect 0) ==
+0 files: Mama Ngozi Foods
+0 files: afroinv-mock-server
+0 files: afroinv-mock-auth
+0 files: Demo shop (mock backend only)
+0 files: demo1234
+0 files: Demo tools (mock backend only)
+0 files: refuseWrites
+0 files: Phone clock 2 h fast
+
+== Demo build (out-demo/): control (expect >0) ==
+1 files: Mama Ngozi Foods
+1 files: afroinv-mock-auth
+1 files: demo1234
+
+== Precached pages and RSC payloads contain no business data or secrets (expect 0) ==
+0 files: Mama Ngozi
+0 files: Bearer
+0 files: accessToken
+0 files: refreshToken
+0 files: costPerBaseMinor
+0 files: afroinv.profile
+
+== New public routes in the production precache ==
+"/join/"
+"/join/index.txt"
+"/login/"
+"/login/index.txt"
+"/signup/"
+"/signup/index.txt"
+"/staff/"
+"/staff/index.txt"
+"/welcome/"
+"/welcome/index.txt"]
+
+== Sizes (excluding .map) ==
+out: 1.474 MB
+out-demo: 1.530 MB

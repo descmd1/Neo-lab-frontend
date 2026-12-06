@@ -31,34 +31,34 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 
 Statuses follow [FRONTEND_REMEDIATION_PLAN.md](FRONTEND_REMEDIATION_PLAN.md) §3. **VERIFIED (LOCAL)** means the local acceptance checks passed (unit or integration tests and a browser E2E test against the mock), with no open Critical or High defect. Mock results are never counted as server results. Device, real-backend and timed checks are listed separately in the [frontend completion report](FRONTEND_COMPLETION_REPORT.md).
 
-Last updated: **after the DEF-024 offline-navigation change** (6 Dec 2026), which came after Batch 1 and before Batch 2.
+Last updated: **after Batch 2** (6 Dec 2026).
 
 | ID | Task (MVP Task Plan) | Status | Open defects | Notes |
 |---|---|---|---|---|
 | FE-01 | Wireframes | BLOCKED (design) | — | Design deliverable |
 | FE-02 | UI kit tokens + hi-fi screens | IN PROGRESS | DEF-013 | Tokens are placeholders |
 | FE-03 | PWA scaffold, manifest, SW, installable, < 5 MB budget in CI | **VERIFIED (LOCAL)** | — | DEF-024 change: route data (`index.txt`) precached; offline in-app navigation, direct navigation, reload and offline fallback page all covered by E2E; service worker caches only the app shell (DEF-025); an interrupted first install heals itself. Budget and isolation checks pass (1.29 MB). External: Android 9 install; first CI run |
-| FE-04 | Offline data layer and sync engine | **VERIFIED (LOCAL)** | DEF-012 (backend rule only) | Batch 1: atomic claim (`sending`), undo never drops an in-flight sale (DEF-003), 401 keeps changes queued (DEF-010), stale-claim recovery, "Sync now" includes the latest change, listener leak fixed (DEF-019). Unit + E2E (offline sale → sync; undo during slow sync). External: real server |
-| FE-05 | Auth and onboarding | IN PROGRESS | DEF-001 (Critical) | Batch 0: FE-05.1 session/token abstraction done. Screens in Batch 2 |
+| FE-04 | Offline data layer and sync engine | **VERIFIED (LOCAL)** | DEF-012 (backend rule only) | Batch 1: atomic claims, safe undo. **Batch 2 (FE-04.5): the sync engine only sends the signed-in person's own changes; anyone else's are held; ownership is checked before every pull.** External: real server |
+| FE-05 | Auth and onboarding | **VERIFIED (LOCAL)** | — | Batch 2: welcome, sign-up (you → shop → currency), sign-in, join with code, staff and invites, sign-out, route guard; demo auto-sign-in removed. E2E for each. All auth/staff endpoints are **pending backend confirmation**. External: real auth API; timed "< 2 min" with a person |
 | FE-06 | Products | IMPLEMENTED | DEF-020 | Batch 1: a refused new product is removed from the phone; "Try again" restores it (DEF-017). No products E2E yet (Batch 6) |
 | FE-07 | Catalogue picker | IMPLEMENTED (criterion not met) | DEF-011 | 18 templates < 30 |
 | FE-08 | Units editor | IMPLEMENTED | — | — |
 | FE-09 | Quick Sale | **VERIFIED (LOCAL)** | — | Offline sale in 2 taps (E2E); undo during sync correct (DEF-003); Sell reachable by in-app link offline (DEF-024 fixed). External: timing on a 2 GB Android |
-| FE-10 | Role-aware UI | IN PROGRESS | DEF-005 (High) | Batch 1: conflict resolution refused for attendants inside the mock server, including direct calls (DEF-004) |
+| FE-10 | Role-aware UI | IMPLEMENTED | — | Batch 2: cached data wiped and re-pulled on any change of person, shop or role (DEF-005 fixed; AUD-RBAC-06 passes unchanged); local view drops cost for non-cost roles; the mock decides roles from its own registry (a phone can't claim a role); attendant E2E: no Reports, Staff or cost on delivery. Full attendant audit of every screen: Batch 6 (FE-10.3) |
 | FE-11 | Stock-in (delivery) | IMPLEMENTED | — | — |
 | FE-12 | Spoilage / adjustment | IMPLEMENTED | DEF-018 | — |
-| FE-13 | Stock count | IMPLEMENTED | DEF-020, **DEF-026 (Low, new)** | Offline count started by in-app link, saved and synced (E2E, 1 item); 50-item offline count passes at the data layer. The 50-item browser test is planned for Batch 6. DEF-026: the "Count saved" screen can vanish straight after confirming (the toast still confirms) |
+| FE-13 | Stock count | IMPLEMENTED | DEF-020, DEF-026 (Low) | Batch 2: counts are per person on shared phones. Offline count E2E (1 item); 50 items at the data layer; the 50-item browser test is planned for Batch 6 |
 | FE-14 | Near-expiry and low-stock lists | IMPLEMENTED | — | — |
 | FE-15 | Push subscription + alerts centre | NOT STARTED | DEF-006 (High) | Batch 3 |
 | FE-16 | Reports + CSV | IMPLEMENTED | DEF-018 | — |
-| FE-17 | Sync status + conflict review | IMPLEMENTED | — | Batch 1: per-item states (waiting / sending / sent / failed) and phone-clock warning (frontend part of DEF-012), both covered by E2E. Conflict resolution in the browser not yet E2E-tested (Batch 6 two-device spec) |
+| FE-17 | Sync status + conflict review | IMPLEMENTED | — | Per-item states and clock warning (Batch 1). Batch 2: shows only the signed-in person's changes; others' are in the held-changes banner. Conflict resolution in the browser is planned for Batch 6 |
 | FE-18 | Activity log | NOT STARTED | DEF-007 (High) | Batch 4 |
 | FE-19 | Empty states, plain-word copy, first-run tips | IN PROGRESS | DEF-014, 018 | — |
 | FE-20 | Performance pass | IN PROGRESS | — | Batch 0 removed mock code from production builds |
 | FE-21 | Playwright E2E + device testing | IN PROGRESS | DEF-008 (High, partly addressed) | Batch 0: ESLint (DEF-009 fixed), Playwright harness, 4 smoke tests. Full suite in Batch 6 |
 | FE-22/23/24 | Recipes, suppliers & POs, locations (P1) | Not in MVP | — | — |
 
-**Counts:** VERIFIED (LOCAL) 3 · IMPLEMENTED 9 · IN PROGRESS 6 · NOT STARTED 2 · BLOCKED 1. (After the DEF-024 change: FE-03 and FE-09 to VERIFIED (LOCAL), joining FE-04.)
+**Counts:** VERIFIED (LOCAL) 4 · IMPLEMENTED 10 · IN PROGRESS 4 · NOT STARTED 2 · BLOCKED 1. (After Batch 2: FE-05 → VERIFIED (LOCAL); FE-10 → IMPLEMENTED.)
 
 ### Remediation subtasks
 
@@ -80,7 +80,13 @@ Last updated: **after the DEF-024 offline-navigation change** (6 Dec 2026), whic
 | FE-03.2 DEF-024: route data (`index.txt`) precached; RSC requests served from the precache; payload URLs loaded as pages map back to their page; offline fallback page; precache top-up after an interrupted install | FE-03 | DEF-024 change (between Batch 1 and 2) | DEF-024 | **Done** | `e2e/offline-navigation.demo.spec.ts`; `tests/service-worker.test.ts`; `remediation-evidence/def-024/` |
 | FE-03.3 DEF-025 (found in this change): service worker caches only the app shell; API calls, authenticated requests and other same-origin GETs are never stored | FE-03 | DEF-024 change | DEF-025 | **Done** | `tests/service-worker.test.ts` (DEF-025 block); E2E cache-contents test |
 | DEF-026 (found in this change): "Count saved" screen can vanish straight after confirming | FE-13 | Not scheduled (Low) | DEF-026 | Open | Noted in `e2e/offline-navigation.demo.spec.ts` |
-| FE-05.2–05.4, FE-04.5, FE-10.2 | FE-05, FE-04, FE-10 | 2 | DEF-001, 005 | Not started | — |
+| FE-05.2 Welcome, sign-up (you → shop → currency), sign-in; states for loading, validation, wrong password, phone in use, offline | FE-05 | 2 | DEF-001 | **Done** | `e2e/account.demo.spec.ts`; `tests/auth-forms.test.ts`; AUD-ACCT-01…03 |
+| FE-05.3 Staff list, invite (6-digit code), revoke/remove, join with code | FE-05 | 2 | DEF-001 | **Done** | AUD-ACCT-04/05, AUD-ROLE-01/03; E2E invite → join |
+| FE-05.4 Route guard, sign-out, demo auto-sign-in removed (demo sign-in buttons on /welcome, demo builds only) | FE-05 | 2 | DEF-001 | **Done** | E2E guard; production smoke |
+| FE-04.5 Sync boundary: only the signed-in person's changes are sent; held changes; keep/discard choice; device audit trail plus server copy | FE-04 | 2 | — (approval condition) | **Done** | AUD-SHARE-01…10; E2E shared phone + discard; `remediation-evidence/batch-2/before-fix.txt` |
+| FE-10.2 Data isolation: cached shop data wiped on change of person/shop/role (checked before every pull); cost dropped from the local view for non-cost roles | FE-10 | 2 | DEF-005 | **Done** | AUD-RBAC-06 (unchanged), AUD-SHARE-07/08 |
+| FE-10.4 Mock decides roles from its own registry; per-business mock servers; server refuses wrong shop / wrong author | FE-10 | 2 | — (mock fidelity) | **Done** | AUD-ROLE-02, AUD-ISO-01/02 |
+| Pending contracts (auth, staff, invites, device audit) marked `@pending`; `PENDING_ENDPOINTS` checked against the readiness report | FE-05 | 2 | — | **Done** | `tests/pending-endpoints.test.ts` |
 | FE-15.1–15.3 | FE-15 | 3 | DEF-006 | Not started | — |
 | FE-18.1–18.3 | FE-18 | 4 | DEF-007 | Not started | — |
 | FE-07.1–07.3, FE-02.1, FE-19.1–19.2, FE-06.2/FE-13.2 | various | 5 | DEF-011, 013, 014, 018, 020 | Not started | — |

@@ -5,7 +5,8 @@ import {
   ApiError, NetworkError, SessionExpiredError,
   type Alert, type CatalogueTemplate, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type PullResponse, type PushEventsRequest, type PushEventsResponse, type ReportQuery, type ReportSummary,
-  type Session,
+  type Session, type SignupRequest, type LoginRequest, type AcceptInviteRequest, type StaffMember,
+  type CreateInviteRequest, type Invite,
 } from './contract';
 
 /**
@@ -22,6 +23,13 @@ import {
  *  PATCH  /products/:id                    Partial<Product>                          (Idempotency-Key header)
  *  POST   /products                        ProductWithUnits (client id)              (Idempotency-Key header) PROPOSED
  *  DELETE /products/:id                    soft delete                               (Idempotency-Key header) PROPOSED
+ *  POST   /auth/signup                     SignupRequest → Session                                         PENDING
+ *  POST   /auth/logout                     { refreshToken } (or cookie) → 204                              PENDING
+ *  POST   /auth/accept-invite              AcceptInviteRequest → Session                                   PENDING
+ *  GET    /staff                           → StaffMember[]                                                 PENDING
+ *  POST   /staff/invites                   CreateInviteRequest → Invite                                    PENDING
+ *  DELETE /staff/:id                       revoke invite / remove person → 204                             PENDING
+ *  POST   /audit/device-records            DeviceAuditRecord (Idempotency-Key header) → 204                PENDING
  *  PUT    /suppliers/:id                   Supplier                                  (Idempotency-Key header)
  *  PUT    /purchase-orders/:id             PurchaseOrder                             (Idempotency-Key header)
  *  GET    /catalogue/templates             → CatalogueTemplate[]
@@ -33,6 +41,22 @@ import {
  * Auth (FE-04.1): access token from memory; renewal is single-flight and bounded (src/lib/auth/renewal.ts).
  * Refresh credential: request body (TEMPORARY storage store) or HttpOnly cookie (credentials: 'include').
  */
+
+/**
+ * Endpoints the frontend uses that the backend has NOT confirmed (BACKEND_INTEGRATION_READINESS_REPORT.md §2).
+ * tests/pending-endpoints.test.ts checks this list against the report, so neither can drift silently.
+ */
+export const PENDING_ENDPOINTS = [
+  'POST /auth/signup',
+  'POST /auth/logout',
+  'POST /auth/accept-invite',
+  'GET /staff',
+  'POST /staff/invites',
+  'DELETE /staff/:id',
+  'POST /audit/device-records',
+  'POST /products',
+  'DELETE /products/:id',
+] as const;
 
 interface RequestOpts { idempotencyKey?: string; raw?: boolean; auth?: boolean; timeoutMs?: number; withCookies?: boolean }
 export class HttpApiClient implements ApiClient {
@@ -119,10 +143,30 @@ export class HttpApiClient implements ApiClient {
   }
 
   async login(phoneOrEmail: string, password: string) {
+    const body: LoginRequest = { login: phoneOrEmail, password };
+    return this.authCall('/auth/login', body);
+  }
+  /** @pending POST /auth/signup */
+  signup(req: SignupRequest) { return this.authCall('/auth/signup', req); }
+  /** @pending POST /auth/accept-invite */
+  acceptInvite(req: AcceptInviteRequest) { return this.authCall('/auth/accept-invite', req); }
+  /** @pending POST /auth/logout. Best effort: a failure here never blocks signing out on the phone. */
+  async logout() {
     const store = getRefreshStore();
-    const res = await this.send('POST', '/auth/login', { login: phoneOrEmail, password }, { withCookies: store.kind === 'cookie' }, null);
+    const res = await this.send('POST', '/auth/logout', store.kind === 'storage' ? { refreshToken: store.get() } : {}, { withCookies: store.kind === 'cookie' }, getAccessToken());
+    if (!res.ok && res.status !== 401) await this.parse<void>(res, {});
+  }
+  /** Unauthenticated auth endpoints (login, signup, accept-invite). Cookie mode lets the server set the refresh cookie. */
+  private async authCall(path: string, body: unknown): Promise<Session> {
+    const res = await this.send('POST', path, body, { withCookies: getRefreshStore().kind === 'cookie' }, null);
     return this.parse<Session>(res, {});
   }
+  /** @pending GET /staff */
+  listStaff() { return this.request<StaffMember[]>('GET', '/staff'); }
+  /** @pending POST /staff/invites */
+  createInvite(req: CreateInviteRequest) { return this.request<Invite>('POST', '/staff/invites', req); }
+  /** @pending DELETE /staff/:id */
+  revokeStaff(id: string) { return this.request<void>('DELETE', `/staff/${encodeURIComponent(id)}`); }
   /** Renew the server session now (shares any renewal already in progress). */
   refresh(): Promise<void> {
     return this.renewer.renew();
@@ -137,6 +181,7 @@ export class HttpApiClient implements ApiClient {
       case 'product.update': return this.request<void>('PATCH', `/products/${m.productId}`, m.patch, k);
       case 'product.create': return this.request<void>('POST', '/products', m.product, k);
       case 'product.delete': return this.request<void>('DELETE', `/products/${m.productId}`, undefined, k);
+      case 'audit.record': return this.request<void>('POST', '/audit/device-records', m.record, k); // @pending
       case 'supplier.upsert': return this.request<void>('PUT', `/suppliers/${m.supplier.id}`, m.supplier, k);
       case 'po.upsert': return this.request<void>('PUT', `/purchase-orders/${m.purchaseOrder.id}`, m.purchaseOrder, k);
     }

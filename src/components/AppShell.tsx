@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { initApi, loadDevTools } from '@/lib/api';
+import { initApi } from '@/lib/api';
+import { ensureDataBelongsTo } from '@/lib/auth/account';
 import { useAuthState, useCan, useOnline, useOutboxCounts, useSession, useSyncStatus, useTick } from '@/lib/hooks';
 import { registerBackgroundSync, startSyncLoop } from '@/lib/sync/engine';
 import { relativeTime } from '@/lib/domain/dates';
@@ -10,29 +11,49 @@ import { IconChart, IconCloudOff, IconCount, IconHome, IconMore, IconSell, IconS
 import { cx, ToastProvider } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
 import { ClockSkewWarning } from './ClockSkewWarning';
+import { HeldChangesBanner } from './SharedPhone';
+
+/** Screens anyone can open while signed out (FE-05.4). Every other route needs a session. */
+export const PUBLIC_PATHS = ['/welcome/', '/signup/', '/login/', '/join/'];
+const isPublic = (path: string | null) => !!path && PUBLIC_PATHS.some((p) => path === p || path === p.slice(0, -1));
 
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSession();
+  const path = usePathname();
+  const router = useRouter();
   const [ready, setReady] = useState(false);
+  /** "<user>:<business>:<role>" whose cached data is confirmed on this phone (FE-10.2). */
+  const [dataFor, setDataFor] = useState<string | null>(null);
+  const who = session ? `${session.user.id}:${session.business.id}:${session.user.role}` : null;
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      await initApi();
-      // Demo mode only (always null in a production build): sign in as the demo owner until FE-05 lands.
-      const devTools = await loadDevTools();
-      devTools?.ensureDemoSession();
-      if (!cancelled) setReady(true);
-    })();
+    void initApi().then(() => { if (!cancelled) setReady(true); });
     return () => { cancelled = true; };
   }, []);
 
+  // Route guard: signed out → welcome; signed in → never stay on the public screens.
   useEffect(() => {
-    if (!session) return;
+    if (!ready) return;
+    if (!session && !isPublic(path)) router.replace('/welcome/');
+    else if (session && isPublic(path)) router.replace('/');
+  }, [ready, session, path, router]);
+
+  // Before any sync runs, make sure the phone's cached shop data belongs to this person, shop and role.
+  // (A role change after renewal, or a demo switch, wipes and re-pulls.)
+  useEffect(() => {
+    if (!session || !who) { setDataFor(null); return; }
+    let cancelled = false;
+    void ensureDataBelongsTo(session).then(() => { if (!cancelled) setDataFor(who); });
+    return () => { cancelled = true; };
+  }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!session || dataFor !== who) return;
     const stop = startSyncLoop();
     void registerBackgroundSync();
     return stop;
-  }, [session]);
+  }, [dataFor, who]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
@@ -42,13 +63,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!ready) return null;
   if (!session) {
+    if (!isPublic(path)) return null; // redirecting to /welcome/
     return (
-      <main className="mx-auto max-w-md p-6">
-        <h1 className="text-xl font-bold">Sign in</h1>
-        <p className="mt-2 text-ink-soft">Sign-in and onboarding screens are FE-05 (Pascal). Call <code>setSession()</code> from <code>src/lib/auth/session.ts</code> after login.</p>
-      </main>
+      <ToastProvider>
+        <main className="mx-auto min-h-dvh max-w-md px-5 py-8">{children}</main>
+      </ToastProvider>
     );
   }
+  if (isPublic(path) || dataFor !== who) return null; // redirecting home / preparing this person's data
 
   return (
     <ToastProvider>
@@ -56,6 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <TopBar />
         <SessionExpiredBanner />
         <ClockSkewWarning compact />
+        <HeldChangesBanner />
         <main className="flex-1 px-4 pb-28 pt-4">{children}</main>
         <BottomNav />
       </div>

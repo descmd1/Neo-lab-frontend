@@ -25,7 +25,9 @@ export default function CountPage() {
 
 function CountInner() {
   const view = useLocalView();
-  const active = useLive(() => db().counts.where('status').equals('counting').first());
+  const me = useSession()?.user.id;
+  // Counts belong to the person who started them (shared phones, FE-10.2).
+  const active = useLive(async () => (await db().counts.where('status').equals('counting').toArray()).find((c) => c.userId === me) ?? null, [me]);
   const params = useSearchParams();
   const preselect = params.get('product');
 
@@ -39,7 +41,7 @@ function StartCount({ view, preselect }: { view: LocalView; preselect: string | 
   const [scope, setScope] = useState<'full' | 'partial'>(preselect ? 'partial' : 'full');
   const [cats, setCats] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>(preselect ? [preselect] : []);
-  const past = useLive(() => db().counts.where('status').equals('submitted').reverse().sortBy('submittedAt'));
+  const past = useLive(async () => (await db().counts.where('status').equals('submitted').reverse().sortBy('submittedAt')).filter((c) => c.userId === session?.user.id), [session?.user.id]);
   const categories = useMemo(() => [...new Set(view.products.map((p) => p.category))].sort(), [view]);
 
   const chosen = scope === 'full'
