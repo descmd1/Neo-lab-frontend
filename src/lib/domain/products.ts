@@ -1,4 +1,4 @@
-import type { ProductPatch, ProductWithUnits, Unit } from '../api/contract';
+import type { CatalogueTemplate, ProductPatch, ProductWithUnits, Unit } from '../api/contract';
 import { parseQuantity } from './units';
 
 /** FE-06 add/edit product form, as typed. */
@@ -63,4 +63,30 @@ export function matchesProduct(p: Pick<ProductWithUnits, 'name' | 'category' | '
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || p.sku?.toLowerCase() === q;
+}
+
+/**
+ * FE-07: a catalogue template → a real product. `priceMinor` is the price of the template's
+ * usual sale unit (owners fill it in on the picker); other units can be priced later.
+ * Exactly one unit ends up as the default sale unit.
+ */
+export function productFromTemplate(t: CatalogueTemplate, opts: { id: string; newId: () => string; now: string; priceMinor?: number | null }): ProductWithUnits {
+  const def = t.units.some((u) => u.isDefaultSale) ? t.units.findIndex((u) => u.isDefaultSale) : Math.max(0, t.units.findIndex((u) => u.isBase));
+  const units: Unit[] = t.units.map((u, i) => ({
+    id: opts.newId(),
+    productId: opts.id,
+    name: u.name,
+    factor: u.factor,
+    isBase: u.isBase,
+    isDefaultSale: i === def,
+    allowFraction: u.allowFraction,
+    sellPriceMinor: i === def && opts.priceMinor != null ? opts.priceMinor : undefined,
+  }));
+  return { id: opts.id, name: t.name, category: t.category, reorderLevelBase: 0, isFavourite: false, updatedAt: opts.now, units };
+}
+
+/** Template names the shop already has (so the picker can mark them). */
+export function alreadyStocked(templates: CatalogueTemplate[], products: Array<Pick<ProductWithUnits, 'name' | 'deletedAt'>>): Set<string> {
+  const have = new Set(products.filter((p) => !p.deletedAt).map((p) => p.name.trim().toLowerCase()));
+  return new Set(templates.filter((t) => have.has(t.name.trim().toLowerCase())).map((t) => t.key));
 }

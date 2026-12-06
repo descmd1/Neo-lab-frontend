@@ -39,7 +39,7 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 | FE-17 | Sync status pill + conflict/rejection review | ✅ done |
 | FE-08 | Units editor | ✅ done (`/units/`, reusable `UnitsEditor`; base unit locked once saved) + tests |
 | FE-06 | Product list, search, add/edit, photo (client-side compression) | ✅ done (`/products/`, `/products/edit/`) + tests — uses **proposed** `product.create` / `product.delete` mutations (see below) |
-| FE-07 | Catalogue picker (bulk add from preloaded afro catalogue) | ⬜ template data exists in `mock/seed.ts` |
+| FE-07 | Catalogue picker (bulk add from preloaded afro catalogue) | ✅ done (`/products/catalogue/`: tick → price → add; templates cached for offline) + tests |
 | FE-05 | Sign-up, business setup, currency, invite staff | ⬜ `setSession()` hook ready |
 | FE-10 | Role-aware UI audit | 🟡 `can()` / `useCan()` in place, used by built screens |
 | FE-11 | Stock-in (delivery) | ⬜ call `recordStockIn()` |

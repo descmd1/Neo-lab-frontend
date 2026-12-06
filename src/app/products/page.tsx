@@ -51,7 +51,7 @@ export default function ProductsPage() {
             body="Add what you sell. The quickest way is to pick from common afro food items and fix the prices."
             action={canEdit ? (
               <div className="flex flex-col gap-2">
-                <Link href="/todo/?task=FE-07"><Button block>Pick from common items</Button></Link>
+                <Link href="/products/catalogue/"><Button block>Pick from common items</Button></Link>
                 <Link href="/products/edit/"><Button block variant="secondary">Add one myself</Button></Link>
               </div>
             ) : undefined}
@@ -66,7 +66,7 @@ export default function ProductsPage() {
       )}
 
       {canEdit && view && view.products.length > 0 && (
-        <Link href="/todo/?task=FE-07" className="mt-4 block text-center text-sm font-semibold text-brand-700">Add more from common items</Link>
+        <Link href="/products/catalogue/" className="mt-4 block text-center text-sm font-semibold text-brand-700">Add more from common items</Link>
       )}
     </div>
   );
