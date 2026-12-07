@@ -438,6 +438,30 @@ Everything below ran against the in-browser **mock** backend, with the browser's
 | 3 | E2E: permission granted with `pushManager` stubbed sends the subscription to the (mock) API | ✅ one tap asks, subscribes once (even when tapped repeatedly) and registers with the shop; dismissed, denied, unsupported; preferences and turning off | `e2e-run*.txt` |
 | 4 | Lint, typecheck, unit, production build, browser tests | ✅ lint 0; typecheck 0; **209 passed + 1 expected failure** (DEF-011, Batch 5); production 1.500 MB with guard passing; **36/36 in two consecutive runs** on the final code | all files in `batch-3/` |
 
+### Your requirements and how each is met
+
+| # | Requirement | Implementation | Tests |
+|---|---|---|---|
+| 1 | Explain first; never ask for permission on page load | The settings card explains what notifications are for. The browser is asked only when the person taps "Turn on"; reading the state never asks | AUD-PUSH-02; E2E "explains first and never asks the browser on page load" |
+| 2 | Granted, denied, dismissed and unsupported states | States: on / off / blocked (denied, with how to undo it) / dismissed note / unsupported / install-needed (iOS) / not set up (no key) | AUD-PUSH-01, 03, 04, 04b; E2E granted, dismissed + denied, unsupported |
+| 3 | Manage preferences and turn notifications off | Choose alert kinds (sent to the shop); choosing none turns notifications off; "Turn off" cancels the browser subscription at once and tells the shop now, or later when back online | AUD-PUSH-06, 07, 07b; E2E "preferences and turning off" |
+| 4 | Alerts centre offline, clearly marked cached or current | "Current" when the shop answered; "saved on this phone" offline with the last check time; "checking" while asking; "current" again after reconnecting | AUD-ALRT-02, 02b, 03; E2E "online current; offline saved; back online current" |
+| 5 | Duplicate notifications and repeated subscription attempts | Turning on is single-flight: repeated or simultaneous taps make one browser subscription and one shop record. The mock upserts by endpoint. The service worker tags each notification by alert id, so a repeat replaces instead of stacking | AUD-PUSH-05, 10; service-worker "repeated push … same tag"; E2E "subscribes once (even when tapped repeatedly)" |
+| 6 | Identity, shop membership and roles; never another person's or shop's alerts | Read marks and the alerts cache belong to the person and are wiped on switching. Each shop's alerts come from its own (mock) server. Push is released on sign-out and switching; queued cleanup is never sent as someone else. The service worker shows details only for the signed-in person **and** shop. Attendants get stock alerts, never cost | AUD-ALRT-04, 05, 06; AUD-PUSH-08, 09, 09b, 10, 11; service-worker "details only for the person and shop signed in"; E2E isolation (2 tests) |
+| 7 | Push endpoints and contracts marked pending | `PushSubscriptionRequest`, `PushUnsubscribeRequest`, `PushPayload` are `@pending` in `contract.ts`; the endpoints are in `PENDING_ENDPOINTS`; readiness report rows 20–22 say **Missing** and §4.2 lists P1–P8 to confirm | `tests/pending-endpoints.test.ts` |
+| 8 | No simulated delivery reported as real | The E2E tests stub the browser's `PushManager`; nothing sends or receives a push. The demo VAPID key isn't connected to any push server, and the production build has no key | — (see the split below) |
+
+### Verified locally vs. needs a real backend
+
+| Verified locally (unit + E2E against the mock, stubbed push API) | Needs a real backend or device (not claimed) |
+|---|---|
+| Permission flow and every state; subscribe, unsubscribe, preferences, repeated attempts | A push actually arriving on Android Chrome (IT-17, BE-18) |
+| The subscription is sent to `POST /push/subscriptions` **on the mock** and removed with `DELETE` | The real endpoints, their payloads and the real VAPID key (rows 20–22, pending) |
+| Alerts centre online, offline and after reconnecting; bell count | "At most one push per item per day" on the server (P3) |
+| Release on sign-out and switching; shop and person isolation; no cost for attendants | Server deleting dead endpoints (404/410, P5) |
+| Service-worker display rules (identity check, tag by alert id), unit-tested as a pure function | iOS installed-PWA push; behaviour across browsers |
+| Existing sign-in, offline navigation, sales and sync E2E tests: all pass in both runs (36/36) | — |
+
 ### Subtasks
 
 | Subtask | What was built | Tests |
