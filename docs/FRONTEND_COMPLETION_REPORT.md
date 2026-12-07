@@ -803,3 +803,23 @@ Still **documented, not built**:
 - **New acceptance criteria:** A14–A16; new expected-failure test **AUD-COUNT-10**.
 - **A separate compatibility task** for backend `main` vs `staging` (C1–C7) is in [COMPATIBILITY_BACKEND_MAIN_VS_STAGING.md](COMPATIBILITY_BACKEND_MAIN_VS_STAGING.md). It is not part of DEF-028, and the frontend's integration target stays as it is.
 
+### Update: stale-count policy, staging testing and the completion definition (7 Dec 2026)
+
+Still **documented, not built**:
+- **Stale-count policy.** Stale when more than 24 hours have passed since counting OR relevant stock movement happened since counting.
+  - The reasons are reported separately: `age_threshold_exceeded` and `stock_movement_detected`. They replace the earlier draft names.
+  - The 24 hours is one central backend setting, returned as `staleThresholdHours`; the phone has no copy.
+  - Explicit owner/manager acknowledgement and separate times are kept.
+  - Recorded in the contract, the backend plan (decision 13, B4), the readiness report (R10a) and A14. The new expected-failure test **AUD-COUNT-10b** covers the age path.
+- **Real-backend testing.** A new opt-in suite, `tests/staging/def028.staging.test.ts` (7 tests, **skipped unless explicitly configured**), with [DEF028_STAGING_TEST_SUITE.md](DEF028_STAGING_TEST_SUITE.md).
+  - **Safety:** it aborts unless both test shops carry the `DEF028 TEST` marker; writes go only to test shop A; nothing is deleted.
+  - **Coverage:** authorization failures as well as successful flows.
+  - The frontend's default integration target and normal tests are unchanged. Backend batch B5 provisions the test shops (R12).
+- **Correction to the earlier counts.** Before this update the expected failures were **16** count tests (not 17, as previously reported: AUD-ROLE-06 had been counted as a count test), 2 role tests and DEF-011, so 19 in all. With AUD-COUNT-10b there are now **17 count tests + 2 role tests = 19 DEF-028 tests**, plus DEF-011, so **20** in the full run. DEF-011 is unrelated and tracked separately.
+- **Completion definition** (plan §10.3), all of these:
+  - the 19 DEF-028 tests pass as normal tests, with their bodies unchanged;
+  - A10 is written and passes;
+  - 12 consecutive clean browser-suite runs;
+  - the staging suite passes (A17, 7 passed, 0 skipped);
+  - the cross-user, cross-role, cross-business and no-duplicate-posting requirements still hold.
+

@@ -1,4 +1,4 @@
-import type { CountReview, CountReviewLine } from '../api/contract';
+import type { CountReview, CountReviewLine, CountStaleReason } from '../api/contract';
 
 /**
  * STOCK COUNT REVIEW: SERVICE LAYER (DEF-028, FE-13). INTERFACE ONLY: not built yet.
@@ -44,7 +44,9 @@ export interface CountReviewItem {
   canConfirm: boolean;
   /** the server says stock moved since counting (or the count is old): confirming needs explicit acknowledgement */
   stale?: boolean;
-  staleReasons?: Array<'movements_since_count' | 'older_than_24h'>;
+  staleReasons?: CountStaleReason[];
+  /** from the server's central setting; the phone has no threshold of its own */
+  staleThresholdHours?: number;
 }
 
 /** Refused by the service layer (before any network call): wrong role, someone else's count, or not on the server yet. */

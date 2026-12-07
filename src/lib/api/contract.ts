@@ -592,12 +592,22 @@ export interface CountReview {
   returnedAt?: ISODateTime;
   returnReason?: string;
   /**
-   * Server-computed: true when stock of a counted product moved after it was counted, or (proposed) the count is
-   * older than 24 hours. A stale review is confirmed only with `acknowledgeChangesSinceCount: true`.
+   * Server-computed (owner's stale-count policy, 7 Dec 2026). A review is stale when MORE THAN `staleThresholdHours`
+   * have passed since counting, OR when relevant stock movement happened after counting; each cause is reported
+   * separately in `staleReasons`. The phone never computes staleness or keeps its own threshold: it shows what the
+   * server says. A stale review is confirmed only by an owner/manager with `acknowledgeChangesSinceCount: true`.
    */
   stale?: boolean;
-  staleReasons?: Array<'movements_since_count' | 'older_than_24h'>;
+  staleReasons?: CountStaleReason[];
+  /**
+   * The age threshold the server applied, from its single central setting (24 hours today). Returned so the phone
+   * can explain the warning without defining a value of its own.
+   */
+  staleThresholdHours?: number;
 }
+
+/** Why a review is stale (both can apply). */
+export type CountStaleReason = 'age_threshold_exceeded' | 'stock_movement_detected';
 
 /**
  * @pending (row 32) POST /stock/counts/:id/confirm (+ Idempotency-Key). Needs `count.submit` (owner or manager of the same

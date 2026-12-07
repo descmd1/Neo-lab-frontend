@@ -15,7 +15,7 @@ At line:1 char:1
    ▲ Next.js 15.5.29
 
    Creating an optimized production build ...
- ✓ Compiled successfully in 27.4s
+ ✓ Compiled successfully in 28.5s
    Linting and checking validity of types ...
    Collecting page data ...
    Generating static pages (0/23) ...
@@ -59,7 +59,7 @@ Route (app)                                 Size  First Load JS
 ○  (Static)  prerendered as static content
 
 
-PWA build 97da867b0680
+PWA build 6f7faebbcc8e
   precached files: 90
   total size:      1.50 MB (gzip 0.48 MB)  budget 5.00 MB
     .js           1240.8 KB

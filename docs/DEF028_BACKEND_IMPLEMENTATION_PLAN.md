@@ -26,6 +26,8 @@
 | 10 | **Event ids:** **deterministic**, derived from the count review id and the product id; uniqueness **enforced in the database**; repeating a confirmation never creates a second stock adjustment |
 | 11 | **Old reviews can be confirmed**, but: the original counting date is shown; sales and stock movements since the count are shown; a stale-count warning appears where appropriate; posting needs **explicit confirmation**; counting time and confirmation time are kept separately |
 | 12 | **Pending review visibility:** only the original counter and the owners and managers of the same business can view a pending review; other attendants and other businesses cannot |
+| 13 | **Stale-count policy:** a count is stale when **more than 24 hours** have passed since counting **OR** relevant stock movement happened since counting. The two reasons are reported separately (`age_threshold_exceeded`, `stock_movement_detected`). The 24 hours is defined **once, centrally, in the backend** and returned in every review (`staleThresholdHours`); the frontend never defines its own value or computes staleness. An owner/manager must acknowledge explicitly before a stale count is confirmed; counting and confirmation times stay separate |
+| 14 | **Real-backend testing:** the frontend's normal integration target and normal tests are unchanged (demo backend). An **opt-in staging suite** (`tests/staging/def028.staging.test.ts`, [DEF028_STAGING_TEST_SUITE.md](DEF028_STAGING_TEST_SUITE.md)) tests the actual endpoints, success and authorization failures, only in two marked test shops, with explicit configuration and credentials, and nothing destructive. It must pass before DEF-028 is complete |
 
 ## Batches
 
@@ -101,9 +103,18 @@ Tests:
 | `POST /stock/counts/:id/return` | `count.submit` | Reason required; status `returned`; no events |
 | `GET /stock/counts/:sessionId/variance` (existing) | Signed in, **now restricted** | With `count.submit`: as today. Without: only sessions whose count events have `payload.countedByUserId = auth.userId` (an attendant's counts reach stock only through a confirmed review); otherwise 404 |
 
-**Stale review (decision 11), proposed rule:**
-- A review is `stale` when any of its products has a sale or other stock movement after its `counted_at` (`staleReasons: ['movements_since_count']`), or when it was counted more than **24 hours** before the confirmation request (`'older_than_24h'`). The 24 hours is a proposal; see "Remaining decisions".
-- Not stale: confirmed with one explicit step, as before. Stale: the screen shows the counting date, the changes since and the warning, and sends `acknowledgeChangesSinceCount: true` only after the person confirms explicitly.
+**Stale-count policy (decisions 11 and 13):**
+- **One central setting:** `COUNT_REVIEW_STALE_AFTER_HOURS = 24`, a single exported constant in a new domain module, e.g. `src/modules/inventory/domain/count-review.ts`.
+  - Every staleness check reads it.
+  - It is returned in every `CountReview` as `staleThresholdHours` and named in the OpenAPI description.
+  - A unit test pins the value and that the service uses the constant, so no second copy can drift.
+  - The frontend has **no** copy: it shows the server's `stale`, `staleReasons` and `staleThresholdHours`.
+- **Reasons, computed at read and again at confirm time:**
+  - `age_threshold_exceeded`: more than `COUNT_REVIEW_STALE_AFTER_HOURS` have passed between the earliest line `counted_at` and now.
+  - `stock_movement_detected`: any stored stock event of a counted product (sale, void, delivery, spoilage, adjustment, or another count) replays after that line's `counted_at`.
+  - Either one makes the review `stale`; both can apply.
+- **Confirming a stale review:** needs `count.submit` **and** `acknowledgeChangesSinceCount: true`, else 409 `stale_count_unacknowledged`. The acknowledgement is recorded in `audit_log` with the reasons at that moment.
+- **Times stay separate:** counting time (`counted_at`, the events' `occurred_at`) and confirmation time (`confirmed_at`, server clock).
 
 OpenAPI and client: **regenerate in this batch** (decision 9).
 
@@ -131,7 +142,9 @@ Integration tests (new `test/integration/count-review.test.ts`, PostgreSQL), mir
   - a direct insert of a second count event for the same review line is refused by the partial unique index (database level);
   - `POST /sync/events` refuses a client event carrying `countReviewId`.
 - **Stale reviews (decision 11):**
-  - a sale after the count makes the review stale, with `changesSinceCount` showing it;
+  - a sale after the count makes the review stale with `stock_movement_detected`, and `changesSinceCount` shows it;
+  - a count older than the threshold with no movement is stale with `age_threshold_exceeded` only;
+  - `staleThresholdHours` equals the central constant;
   - confirming without the acknowledgement → 409 `stale_count_unacknowledged`; with it → confirmed;
   - `counted_at` and `confirmed_at` are both kept and differ.
 - **Variance:**
@@ -143,8 +156,9 @@ Integration tests (new `test/integration/count-review.test.ts`, PostgreSQL), mir
 
 Also update the full route × role matrix in `test/integration/rbac.test.ts`, which fails on any unlisted route.
 
-### B5: Documentation and final consistency checks
+### B5: Documentation, staging test shops and final consistency checks
 
+- **Staging test shops** for the frontend's opt-in suite: two businesses named `DEF028 TEST …`, each with an owner account, and a `DEF028 TEST …` product with a base unit in shop A. Credentials go to the person running the suite, out of band (never committed). See [DEF028_STAGING_TEST_SUITE.md](DEF028_STAGING_TEST_SUITE.md).
 - Final check that `openapi/openapi.json` and `clients/typescript/schema.d.ts` are current (already regenerated in B1 and B4) and that every new DTO is documented.
 - `docs/engineering/HANDOFF.md`.
 - `docs/engineering/DECISION_LOG.md`: new entries for decisions 2–7.
@@ -168,11 +182,13 @@ Also update the full route × role matrix in `test/integration/rbac.test.ts`, wh
 - **Spec and client:** regenerated in B1 and B4; B5 documents and checks (decision 9).
 - **Event ids:** deterministic, with database uniqueness (decision 10).
 - **Old reviews:** confirmable, with the counting date, changes since, a stale warning and explicit confirmation; times kept separately (decision 11).
+- **Stale policy:** more than 24 h OR stock movement, two separate reasons, one central backend setting (decision 13).
+- **Real-backend testing:** an opt-in staging suite; normal tests stay on the demo backend; the default target is unchanged (decision 14).
 - **Pending visibility:** counter, owners and managers of the business only (decision 12).
 
 ## Remaining decisions
 
-1. **Stale threshold:** a review counts as stale after **24 hours** even with no movement since (proposed), or only when stock has moved.
-2. **Where the frontend gets DEF-028 from:** the new endpoints will exist only on backend `staging`, and the frontend stays on its current target until the compatibility task is approved. Until then the frontend's DEF-028 runs against the demo backend; checking the frontend against the real endpoints needs a staging-like backend in a test (opt-in, as `tests/http-backend.test.ts`). Is that acceptable?
-
-No blocker for backend B1–B3. B4 needs item 1 (a proposal is given).
+None for the plan. Decisions 1–14 cover every point raised. **Prerequisites before DEF-028 can be completed:**
+- backend B1–B4 merged to `staging`;
+- the two staging test shops (B5);
+- someone authorized to run the opt-in suite with credentials.

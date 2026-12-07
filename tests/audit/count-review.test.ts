@@ -293,12 +293,38 @@ describe('DEF-028 old (stale) counts: owner\'s decision of 7 Dec 2026', () => {
     await recordSale(product, product.units.find((u) => u.factor === 1) ?? product.units[0], 1); // after the count
     await syncNow();
     const item = (await listCounts()).find((x) => x.id === c.id)!;
-    expect(item).toMatchObject({ state: 'awaiting_confirmation', stale: true, staleReasons: ['movements_since_count'] });
+    expect(item).toMatchObject({ state: 'awaiting_confirmation', stale: true, staleReasons: ['stock_movement_detected'] });
+    expect(typeof item.staleThresholdHours).toBe('number'); // the server's central value; the phone has none of its own
     expect(item.lines[0].changesSinceCount).toMatchObject({ salesBase: '1', movementCount: 1 });
     await expect(confirmCount(c.id)).rejects.toMatchObject({ status: 409, code: 'stale_count_unacknowledged' });
     const review = await confirmCount(c.id, { acknowledgeChangesSinceCount: true });
     expect(review.status).toBe('confirmed');
     expect(review.lines[0].countedAt).not.toBe(review.confirmedAt); // counting time and confirmation time kept apart
     expect(Date.parse(review.confirmedAt!)).toBeGreaterThan(Date.parse(review.lines[0].countedAt));
+  });
+});
+
+describe('DEF-028 stale counts by age (owner\'s policy, 7 Dec 2026)', () => {
+  it.fails('AUD-COUNT-10b a count older than the server\'s threshold is stale for its age alone, reported as a separate reason', async () => {
+    const amaka = await signInAs('attendant');
+    await pullChanges();
+    const view = await loadLocalView();
+    const product = view.products[0];
+    const unit = product.units.find((u) => u.factor === 1) ?? product.units[0];
+    const longAgo = new Date(Date.now() - 7 * 86_400_000).toISOString(); // well past any threshold; no movement since
+    const id = uid('count');
+    await db().counts.put({
+      id, scope: 'partial', status: 'counting', startedAt: longAgo, userId: amaka.user.id, productIds: [product.id], label: 'Old',
+      lines: { [product.id]: { productId: product.id, unitId: unit.id, qty: 4, countedBase: 4 * unit.factor, countedAt: longAgo, expectedBase: 0 } },
+    });
+    await sendCountForReview(id);
+    await syncNow();
+    await signInAs('owner');
+    const item = (await listCounts()).find((x) => x.id === id)!;
+    expect(item.stale).toBe(true);
+    expect(item.staleReasons).toContain('age_threshold_exceeded');
+    expect(item.staleReasons).not.toContain('stock_movement_detected');
+    await expect(confirmCount(id)).rejects.toMatchObject({ status: 409, code: 'stale_count_unacknowledged' });
+    expect((await confirmCount(id, { acknowledgeChangesSinceCount: true })).status).toBe('confirmed');
   });
 });

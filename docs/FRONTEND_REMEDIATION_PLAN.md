@@ -465,6 +465,8 @@ Status: **documented, not built.** The contract is in `contract.ts` (`@pending`)
   - confirmation event ids are deterministic and unique in the database;
   - old counts can be confirmed, with the counting date, the changes since, a stale warning and an explicit confirmation, and counting and confirmation times kept separately;
   - a pending review is visible only to its counter and to owners and managers of the same shop.
+- **Stale-count policy:** more than 24 hours since counting OR relevant stock movement since counting. The two reasons are separate (`age_threshold_exceeded`, `stock_movement_detected`); the 24 hours is one central backend setting returned to the phone; explicit owner/manager acknowledgement is required; times are kept separately.
+- **Real-backend testing:** the frontend's normal integration target and tests stay on the demo backend; an opt-in staging suite tests the real endpoints in two marked test shops ([DEF028_STAGING_TEST_SUITE.md](DEF028_STAGING_TEST_SUITE.md)).
 - **Separate compatibility task** for backend `main` vs `staging` (not part of DEF-028; the frontend's integration target is not switched): [COMPATIBILITY_BACKEND_MAIN_VS_STAGING.md](COMPATIBILITY_BACKEND_MAIN_VS_STAGING.md).
 
 ### 10.2 Approach
@@ -527,12 +529,30 @@ Authorship is never transferred: the queued entry keeps the counter's `userId` w
 | A10 | Browser: attendant counts and sends for review → manager sees it and confirms → stock and both names shown; attendant sees no Confirm button and nobody else's counts. On a shared phone: the held count appears for the counter and as **Held** for a manager (no Send or Confirm), and not at all for another attendant | E2E, written during implementation |
 | A12 | Count-review quantities travel as **decimal strings** (D-055): the phone sends exact strings (at most 6 places) and converts received strings for calculations and display, with no rounding drift (e.g. `"0.125"`, `"12.5"`, `"1000000"` round-trip unchanged) | AUD-COUNT-09 (new, expected failure) |
 | A13 | The phone's permission check has the new `count.request_review` (all roles) alongside the unchanged `count.submit` (owner, manager), and the demo backend's attendant permissions match the real backend (`sale.record`, `stock.spoilage`, `count.enter`, `count.request_review`) | AUD-ROLE-06 (new, expected failure) |
-| A14 | **Old (stale) counts** (owner's decision, 7 Dec 2026): the review shows the original counting date and the sales and movements since the count per product; a stale-count warning appears when stock moved since counting (or, proposed, after 24 hours); confirming a stale count needs an explicit second step, and the server refuses it without the acknowledgement (409 `stale_count_unacknowledged`); counting time and confirmation time are both kept and shown | AUD-COUNT-10 (new, expected failure) |
+| A14 | **Stale counts** (owner's policy, 7 Dec 2026): a count is stale when **more than 24 hours** have passed since counting **or** relevant stock movement happened since counting; the reasons are shown separately (`age_threshold_exceeded`, `stock_movement_detected`). The 24 hours comes from the **server's single central setting** (`staleThresholdHours` in the response); the phone never defines its own value or computes staleness. The review shows the counting date and the changes since per product. Confirming a stale count needs an explicit second step by an owner/manager, and the server refuses it without the acknowledgement (409 `stale_count_unacknowledged`). Counting and confirmation times are kept and shown separately | AUD-COUNT-10 (movement), AUD-COUNT-10b (age) |
 | A15 | **Confirmation never posts twice:** confirmation events have deterministic ids (from the review id and product id) and the database refuses a second set; repeating or racing a confirmation changes nothing | AUD-COUNT-05 (repeat); backend B3/B4 tests (database level) |
 | A16 | **Pending review visibility:** only the counter and the owners and managers of the same shop can see a pending review; another attendant and other shops cannot (on the phone and from the server) | AUD-COUNT-02, 06b, 06d, 08 |
+| A17 | The **opt-in staging suite** (`tests/staging/def028.staging.test.ts`) passes against backend `staging` with B1–B4 merged: **7 passed, 0 skipped**, run only in the two marked test shops, with authorization failures as well as successful flows. Evidence as in [DEF028_STAGING_TEST_SUITE.md](DEF028_STAGING_TEST_SUITE.md) | Staging suite run (evidence file) |
 | A11 | The usual gates: lint, typecheck, unit, both builds, **12 consecutive clean full browser runs, retries off** | Evidence |
 
-Each `it.fails` above becomes a normal `it`, **unchanged**, when DEF-028 is built. FE-13 stays IMPLEMENTED until A1–A16 pass. The frontend side can only pass A1–A8 end to end against the real API once backend batches B3–B4 are on `staging`; until then they run against the demo backend.
+**When DEF-028 is complete (exact definition, owner's correction of 7 Dec 2026).** Every one of these holds:
+
+1. **19 DEF-028 unit/integration tests pass as normal tests.** Each `it.fails` becomes `it` with its body **unchanged**:
+   - **17 count tests** (`tests/audit/count-review.test.ts`): AUD-COUNT-01, 02, 03, 04 (manager), 04 (owner), 05, 06a, 06b, 06c (manager), 06c (owner), 06d, 06e, 07, 08, 09, 10, 10b.
+   - **2 role tests:** AUD-ROLE-05 (`tests/auth.test.ts`) and AUD-ROLE-06 (`tests/audit/count-review.test.ts`).
+2. **A10:** the browser test is written and passes.
+3. **12 consecutive clean runs** of the complete browser suite, with retries off.
+4. **A17:** the opt-in staging suite passes against backend `staging`, with evidence.
+5. **Security requirements unchanged:**
+   - cross-user (A2, A6.1–A6.5, A16);
+   - cross-role (A3, A4, A13);
+   - cross-business (A8, A6.4);
+   - no duplicate posting (A5, A15).
+6. Lint, typecheck, unit tests and both builds pass (A11).
+
+**DEF-011 is not part of DEF-028.** It's the catalogue-size test (AUD-ACC-FE07, `tests/audit/engine-acceptance.test.ts`), an unrelated expected failure, tracked and verified separately (Batch 5). The full unit run therefore shows **20** expected failures today: the 19 DEF-028 tests plus DEF-011. When DEF-028 is done, only DEF-011 remains.
+
+FE-13 stays IMPLEMENTED until all of the above hold.
 
 ### 10.4 Backend work and remaining points
 
