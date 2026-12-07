@@ -5,18 +5,22 @@ import { setSession } from './session';
 
 const ACCOUNT_KEY = 'afroinv.lastBusinessId';
 
+/** Deletes this browser's local copy of shop data (products, stock, unsent records). */
+export async function clearLocalData(): Promise<void> {
+  await db().delete();
+  setDb(null);
+}
+
 /**
  * Call after a successful sign-in, sign-up or invite acceptance.
- * The phone's local database belongs to one business: if a different business signs in on this
- * browser, the old copy (and anything it had not sent yet) is cleared first.
+ * The device's local database belongs to one business. It is cleared first when a different
+ * business signs in, and on the first real sign-in on this browser (which removes any demo-shop
+ * data left from the demo version).
  */
 export async function startSession(s: Session): Promise<void> {
   let previous: string | null = null;
   try { previous = localStorage.getItem(ACCOUNT_KEY); } catch { /* storage blocked */ }
-  if (previous && previous !== s.business.id) {
-    await db().delete();
-    setDb(null);
-  }
+  if (previous !== s.business.id) await clearLocalData();
   try { localStorage.setItem(ACCOUNT_KEY, s.business.id); } catch { /* ignore */ }
   setSession(s);
 }

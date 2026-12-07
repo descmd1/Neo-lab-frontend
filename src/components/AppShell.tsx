@@ -2,10 +2,10 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
-import { API_MODE } from '@/lib/api';
+import { API_MISCONFIGURED, API_MODE } from '@/lib/api';
 import { demoSession } from '@/lib/api/mock/server';
 import { setSession, type Permission } from '@/lib/auth/session';
-import { signOut, unsentCount } from '@/lib/auth/account';
+import { clearLocalData, signOut, unsentCount } from '@/lib/auth/account';
 import { useCan, useOnline, useOutboxCounts, useSession, useSyncStatus, useTick } from '@/lib/hooks';
 import { registerBackgroundSync, startSyncLoop } from '@/lib/sync/engine';
 import { relativeTime } from '@/lib/domain/dates';
@@ -61,18 +61,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    // Mock mode: sign in as the demo owner so the app is usable without a backend.
-    if (API_MODE === 'mock' && !session) setSession(demoSession('owner'));
-    setReady(true);
+    void (async () => {
+      if (API_MODE === 'mock') {
+        // demo mode: sign in as the demo owner so the app is usable without a backend
+        if (!session) setSession(demoSession('owner'));
+      } else if (session?.accessToken.startsWith('mock.')) {
+        // real backend: a demo-shop session left from the demo version is never shown
+        setSession(null);
+        await clearLocalData();
+      }
+      setReady(true);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    // wait for start-up (which may discard a leftover demo session) before syncing
+    if (!ready || !session) return;
     const stop = startSyncLoop();
     void registerBackgroundSync();
     return stop;
-  }, [session]);
+  }, [session, ready]);
 
   useEffect(() => {
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
@@ -80,6 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  if (API_MISCONFIGURED) return <NotConfigured />;
   if (!ready) return null;
   if (!session) return <AuthScreen />;
 
@@ -95,6 +105,19 @@ export function AppShell({ children }: { children: ReactNode }) {
         <BottomNav />
       </div>
     </ToastProvider>
+  );
+}
+
+/** Shown instead of the app when a production build was made without NEXT_PUBLIC_API_URL. */
+function NotConfigured() {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-3 p-6 text-center">
+      <h1 className="text-xl font-bold">This app is not connected to its server yet</h1>
+      <p className="text-ink-soft">
+        It was built without a server address. Set <code className="rounded bg-surface-sunk px-1">NEXT_PUBLIC_API_URL</code> to the
+        backend address in the hosting settings and deploy again.
+      </p>
+    </main>
   );
 }
 
