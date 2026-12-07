@@ -4,10 +4,14 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { initApi } from '@/lib/api';
 import { ensureDataBelongsTo } from '@/lib/auth/account';
-import { useAuthState, useCan, useOnline, useOutboxCounts, useSession, useSyncStatus, useTick } from '@/lib/hooks';
+import { retryPushCleanup } from '@/lib/push/push';
+import { writeSwIdentity } from '@/lib/push/sw-identity';
+import { useAuthState, useCan, useLive, useOnline, useOutboxCounts, useSession, useSyncStatus, useTick } from '@/lib/hooks';
+import { unreadAlertCount } from '@/lib/alerts/alerts';
 import { registerBackgroundSync, startSyncLoop } from '@/lib/sync/engine';
+import { syncPillState } from '@/lib/sync/pill';
 import { relativeTime } from '@/lib/domain/dates';
-import { IconChart, IconCloudOff, IconCount, IconHome, IconMore, IconSell, IconSync, IconAlert, IconCheck } from './icons';
+import { IconBell, IconChart, IconCloudOff, IconCount, IconHome, IconMore, IconSell, IconSync, IconAlert, IconCheck } from './icons';
 import { cx, ToastProvider } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
 import { ClockSkewWarning } from './ClockSkewWarning';
@@ -48,8 +52,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // FE-15: tell the service worker who is signed in (ids only), so it never shows another person's alerts.
+  useEffect(() => {
+    void writeSwIdentity(session ? { userId: session.user.id, businessId: session.business.id } : null).catch(() => undefined);
+  }, [session?.user.id, session?.business.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!session || dataFor !== who) return;
+    void retryPushCleanup().catch(() => undefined); // server-side notification removals that failed earlier
     const stop = startSyncLoop();
     void registerBackgroundSync();
     return stop;
@@ -94,8 +104,20 @@ function TopBar() {
         <p className="truncate text-base font-bold leading-tight">{session?.business.name}</p>
         <p className="truncate text-xs text-brand-100">{session?.user.name} · {session?.user.role}</p>
       </div>
+      <AlertsBell />
       <SyncPill />
     </header>
+  );
+}
+
+/** FE-15.1: alerts bell with the unread count (worked out on the phone, so it works offline). */
+function AlertsBell() {
+  const unread = useLive(() => unreadAlertCount()) ?? 0;
+  return (
+    <Link href="/alerts/" className="relative grid min-h-[40px] min-w-[40px] place-items-center rounded-full hover:bg-white/10" aria-label={unread ? `Alerts: ${unread} new` : 'Alerts'} data-testid="alerts-bell">
+      <IconBell width={20} height={20} />
+      {unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-accent-400 px-1 text-center text-[11px] font-bold leading-[18px] text-ink" data-testid="alerts-bell-count">{unread > 99 ? '99+' : unread}</span>}
+    </Link>
   );
 }
 
@@ -106,17 +128,18 @@ export function SyncPill() {
   const counts = useOutboxCounts();
   const auth = useAuthState();
   useTick(15_000);
-  const waiting = counts.waiting;
-  const problems = counts.rejected + counts.conflicts;
+  const { kind, text } = syncPillState({
+    online, phase: status.phase, authExpired: auth === 'expired', counts,
+    syncedText: status.lastSyncAt ? `Synced ${relativeTime(status.lastSyncAt)}` : 'Synced',
+  });
 
   let tone = 'bg-white/15 text-white';
   let icon = <IconCheck width={16} height={16} />;
-  let text = status.lastSyncAt ? `Synced ${relativeTime(status.lastSyncAt)}` : 'Synced';
-  if (auth === 'expired' || status.phase === 'expired') { tone = 'bg-accent-400 text-ink'; icon = <IconAlert width={16} height={16} />; text = waiting ? `Sign in to send ${waiting}` : 'Sign in again'; }
-  else if (problems) { tone = 'bg-danger-600 text-white'; icon = <IconAlert width={16} height={16} />; text = `${problems} to check`; }
-  else if (!online || status.phase === 'offline') { tone = 'bg-ink/40 text-white'; icon = <IconCloudOff width={16} height={16} />; text = waiting ? `Offline · ${waiting} saved on phone` : 'Offline'; }
-  else if (status.phase === 'syncing') { icon = <IconSync width={16} height={16} className="animate-spin" />; text = waiting ? `Sending ${waiting}…` : 'Syncing…'; }
-  else if (waiting) { tone = 'bg-accent-400 text-ink'; icon = <IconSync width={16} height={16} />; text = `${waiting} waiting`; }
+  if (kind === 'expired') { tone = 'bg-accent-400 text-ink'; icon = <IconAlert width={16} height={16} />; }
+  else if (kind === 'problems') { tone = 'bg-danger-600 text-white'; icon = <IconAlert width={16} height={16} />; }
+  else if (kind === 'offline') { tone = 'bg-ink/40 text-white'; icon = <IconCloudOff width={16} height={16} />; }
+  else if (kind === 'syncing') { icon = <IconSync width={16} height={16} className="animate-spin" />; }
+  else if (kind === 'waiting') { tone = 'bg-accent-400 text-ink'; icon = <IconSync width={16} height={16} />; }
 
   return (
     <Link href="/sync/" className={cx('flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold', tone)} aria-label={`Sync status: ${text}`} data-testid="sync-pill">

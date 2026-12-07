@@ -5,16 +5,16 @@
 | Scope | Frontend completion only: implemented and tested with local tools and mock services. Server-dependent behaviour is in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). **Mock results are not server results.** |
 | Plan | [`FRONTEND_REMEDIATION_PLAN.md`](FRONTEND_REMEDIATION_PLAN.md) revision 2 |
 | Tracker | [`FRONTEND_PLAN.md`](FRONTEND_PLAN.md) → Task status |
-| State | **Interim: after Batch 2 of 6** (plus the separate DEF-024 change). Batch 3 not started. The final assessment comes after Batch 6. |
+| State | **Interim: after Batch 3 of 6** (plus the separate DEF-024 change). Batch 4 not started. The final assessment comes after Batch 6. |
 
-## Current status (after Batch 2)
+## Current status (after Batch 3)
 
 | Status | Count | Tasks |
 |---|---|---|
-| VERIFIED (LOCAL) | 4 | FE-03, FE-04, FE-05, FE-09 |
+| VERIFIED (LOCAL) | 5 | FE-03, FE-04, FE-05, FE-09, FE-15 (frontend part) |
 | IMPLEMENTED | 10 | FE-06, 07, 08, 10, 11, 12, 13, 14, 16, 17 |
 | IN PROGRESS | 4 | FE-02, 19, 20, 21 |
-| NOT STARTED | 2 | FE-15, FE-18 |
+| NOT STARTED | 1 | FE-18 |
 | BLOCKED | 1 | FE-01 (design) |
 
 History:
@@ -22,39 +22,9 @@ History:
 - **After Batch 1:** FE-04 → VERIFIED (LOCAL); FE-03 → back to IMPLEMENTED (DEF-024).
 - **After the DEF-024 change:** FE-03 and FE-09 → VERIFIED (LOCAL).
 - **After Batch 2:** FE-05 → VERIFIED (LOCAL); FE-10 → IMPLEMENTED.
+- **After Batch 3:** FE-15 → VERIFIED (LOCAL), frontend part only. Real push delivery is external (IT-17).
 
----|---|---|
-| VERIFIED (LOCAL) | 3 | FE-03, FE-04, FE-09 |
-| IMPLEMENTED | 9 | FE-06, 07, 08, 11, 12, 13, 14, 16, 17 |
-| IN PROGRESS | 6 | FE-02, 05, 10, 19, 20, 21 |
-| NOT STARTED | 2 | FE-15, FE-18 |
-| BLOCKED | 1 | FE-01 (design) |
-
-History:
-- **After Batch 0:** FE-03 VERIFIED (LOCAL).
-- **After Batch 1:** FE-04 → VERIFIED (LOCAL); FE-03 → back to IMPLEMENTED (DEF-024 found).
-- **After the DEF-024 change:** FE-03 and FE-09 → VERIFIED (LOCAL).
-
----|---|---|
-| VERIFIED (LOCAL) | 1 | FE-04 |
-| IMPLEMENTED | 11 | FE-03, 06, 07, 08, 09, 11, 12, 13, 14, 16, 17 |
-| IN PROGRESS | 6 | FE-02, 05, 10, 19, 20, 21 |
-| NOT STARTED | 2 | FE-15, FE-18 |
-| BLOCKED | 1 | FE-01 (design) |
-
-Changes in Batch 1:
-- **FE-04 → VERIFIED (LOCAL):** its High defect DEF-003 is fixed, with unit and E2E evidence.
-- **FE-03 → back to IMPLEMENTED:** a new High defect, **DEF-024** (offline in-app navigation), was found during Batch 1 testing. It's open and not yet scheduled.
-- **FE-09 stays IMPLEMENTED:** its offline path can hit DEF-024.
-
----|---|---|
-| VERIFIED (LOCAL) | 1 | FE-03 |
-| IMPLEMENTED | 11 | FE-04, 06, 07, 08, 09, 11, 12, 13, 14, 16, 17 |
-| IN PROGRESS | 6 | FE-02, 05, 10, 19, 20, 21 |
-| NOT STARTED | 2 | FE-15, FE-18 |
-| BLOCKED | 1 | FE-01 (design) |
-
-Changes since the baseline: FE-05 and FE-21 moved from NOT STARTED to IN PROGRESS. FE-03 was re-checked and stays VERIFIED (LOCAL), now with the mock excluded from production and checked by a guard.
+Until Batch 3, this section also kept four older status tables that had lost their header rows. They were removed because the history list above already records the same changes.
 
 ---
 
@@ -453,3 +423,103 @@ No dependencies were added.
 | Low | DEF-012 (backend rule only), DEF-018, DEF-020, DEF-026 |
 | Fixed in Batch 2 | DEF-001, DEF-005, DEF-015 (frontend part: revoke and wipe on sign-out) |
 
+---
+
+## Batch 3: Push permission, subscription and alerts centre (complete, 7 Dec 2026)
+
+Everything below ran against the in-browser **mock** backend, with the browser's push API **stubbed** in the E2E tests. No push was sent or received. `POST` and `DELETE /push/subscriptions` and the VAPID key are **pending backend confirmation** (readiness report §2 rows 20–22, §4.2). Real delivery on Android Chrome is external (IT-17).
+
+### Completion criteria (plan §6, Batch 3)
+
+| # | Criterion | Result | Evidence |
+|---|---|---|---|
+| 1 | Unit tests for the permission state machine and the alerts source choice | ✅ AUD-PUSH-01…11 (with 04b, 07b, 07c, 09b), AUD-ALRT-01…06 (with 02b), service-worker push tests | `remediation-evidence/batch-3/unit-tests.txt` |
+| 2 | E2E: the alerts centre online and offline | ✅ "current" online, "saved on this phone" offline with the last check time, "current" again when back online; bell count until the centre is opened | `e2e-run1.txt`, `e2e-run2.txt` |
+| 3 | E2E: permission granted with `pushManager` stubbed sends the subscription to the (mock) API | ✅ one tap asks, subscribes once (even when tapped repeatedly) and registers with the shop; dismissed, denied, unsupported; preferences and turning off | `e2e-run*.txt` |
+| 4 | Lint, typecheck, unit, production build, browser tests | ✅ lint 0; typecheck 0; **209 passed + 1 expected failure** (DEF-011, Batch 5); production 1.500 MB with guard passing; **36/36 in two consecutive runs** on the final code | all files in `batch-3/` |
+
+### Subtasks
+
+| Subtask | What was built | Tests |
+|---|---|---|
+| FE-15.1 Alerts centre (`/alerts/`) | Online: the shop's current alerts, labelled "current". Offline: the list saved on this phone, updated for this phone's own unsent changes with the same alert rules, labelled "saved on this phone" with the last check time. While the shop is being asked, the saved list shows at once, labelled "checking". Read marks are kept per person. A bell in the top bar shows the unread count, worked out on the phone so it works offline. Loading, empty, error and offline states | AUD-ALRT-01…06, 02b; E2E alerts centre (2 tests) |
+| FE-15.2 Notification settings (alerts centre and More → Alerts & notifications) | Explains first and asks the browser for permission only when the person taps. States: **unsupported**, **install-needed** (iOS when not installed), **not set up** (no VAPID key), **blocked** (with how to undo it), **off**, **on**. Dismissing the prompt shows a plain note. Alert kinds can be chosen, and choosing none turns notifications off. Turning on and off is single-flight; subscribing gives up after 20 s with a plain message. Push is released on sign-out and when someone else signs in; a server removal that fails offline is retried later, only as the same person | AUD-PUSH-01…11, 04b, 07b, 07c, 09b; E2E permission and subscription (5 tests) |
+| FE-15.3 Service worker | `notificationFor` shows details only when the push is for the person **and** shop signed in on this phone (ids kept in IndexedDB `afroinv-sw`, no names or tokens); otherwise a generic "open the app" notice with no product names. The tag is the alert id, so a repeated push replaces the earlier notification instead of stacking. A tap focuses the open app on `/alerts/`, or opens it | `tests/service-worker.test.ts` (push block) |
+| Shared alert rules (FE-14) | `computeAlerts` in `src/lib/domain/alerts.ts` is now the one rule set, used by both the mock server and the phone, so the lists match by construction | AUD-ALRT-01, AUD-ACC-FE14 |
+| Identity and shop isolation | Signing out turns the owner's notifications off. An attendant who signs in next starts with them off and sees only their own unread marks. A new shop sees none of the demo shop's alerts. Attendants get stock alerts but never cost | AUD-ALRT-04/05/06, AUD-PUSH-08/09/09b/10/11; E2E isolation (2 tests) |
+
+### Defects fixed
+
+| Defect | Before → after | Regression test |
+|---|---|---|
+| **DEF-006** (High): no push subscription or alerts centre | No `/alerts/` route, no permission flow, no service-worker push handling → FE-15.1–15.3 above | AUD-ALRT-*, AUD-PUSH-*, service-worker push tests, E2E alerts suite (9 tests). A before-fix run isn't meaningful: the screens, functions and routes didn't exist at `20c81be` |
+
+### Found and fixed during Batch 3
+
+| Finding | Fix | Test |
+|---|---|---|
+| **The sync pill said "Sending N" when nothing was being sent** (code from before Batch 3). While syncing, N counted changes that were only queued or already sent and waiting for confirmation, for example "Sending 2" during a pull | The pill says "Sending N" only for changes actually being sent, and "Syncing" otherwise. The wording rules moved into a pure function, `syncPillState` (`src/lib/sync/pill.ts`), so they can be unit-tested; the component keeps only colours and icons | **AUD-PILL-01** fails on `20c81be` with the old rule (`Sending 2…` instead of `Syncing…`) and passes now; AUD-PILL-02 guards the other states (`before-fix-pill.txt`) |
+| Reading the notification state waited for the service worker to finish installing | The state is read from the current registration without waiting for the worker | No dedicated test; the E2E permission tests pass with it |
+| The settings card could show an older state when two reads overlapped | Only the latest read is applied | No dedicated test; the E2E permission tests pass with it |
+| The alerts list waited for the network before showing anything | The saved list shows at once, labelled "checking", and is replaced when the shop answers | AUD-ALRT-02b |
+
+These last three were in Batch 3's own new code, so there is no earlier commit to run a before-fix test against.
+
+### Test changes (no assertion weakened)
+
+| Test | Change | Why |
+|---|---|---|
+| `e2e/account.demo.spec.ts` (2 shared-phone tests), `e2e/sync.demo.spec.ts` ("waiting" test) | Wait until the app is ready offline (`waitOfflineReady`) before going offline | The next page is loaded offline; without the wait, a test could go offline before the service worker had finished caching |
+| `e2e/sync.demo.spec.ts` ("failed" test) | Waits for the save to finish (back on Products) before opening Sync; `'failed'` now matches the state badge exactly | The test could leave the page before the save was queued. The exact match targets the state badge rather than any text containing "failed": stricter, not weaker |
+
+### Files changed
+
+| Area | Files |
+|---|---|
+| Contracts (pending) | `src/lib/api/contract.ts` (`PushSubscriptionRequest`, `PushUnsubscribeRequest`, `PushPayload`), `client.ts` (`subscribePush`, `unsubscribePush`), `http-client.ts` (implementations, added to `PENDING_ENDPOINTS`) |
+| Mock | `src/lib/api/mock/auth.ts` (push subscriptions in the registry: upsert by endpoint, removed with the person), `server.ts` (alerts via `computeAlerts`; push calls) |
+| Alerts and push | `src/lib/domain/alerts.ts`, `src/lib/alerts/alerts.ts`, `src/lib/push/push.ts`, `src/lib/push/sw-identity.ts` (all new); `src/lib/auth/account.ts` (release push on sign-out and switching) |
+| Sync | `src/lib/sync/pill.ts` (new: pill wording rules) |
+| UI | `src/app/alerts/page.tsx`, `src/components/NotificationSettings.tsx` (new); `AppShell.tsx` (bell, service-worker identity, cleanup retry, pill); `more/page.tsx` (link); `icons.tsx` (bell) |
+| Service worker | `public/sw.js` (push and notification-click handlers) |
+| Build | `scripts/build.mjs`: demo builds get a demo VAPID **public** key, not connected to any push server; production warns when no key is set and shows "not set up for this shop yet" |
+| Tests | `tests/audit/alerts.test.ts`, `tests/audit/push.test.ts`, `tests/sync-pill.test.ts` (new); `tests/service-worker.test.ts` (push block); `e2e/alerts.demo.spec.ts` (new, 9 tests); the E2E changes above |
+| Docs | `FRONTEND_PLAN.md` (tracker), `BACKEND_INTEGRATION_READINESS_REPORT.md` (rows 20–22, §4.2 P1–P8, IT-17, IT-23, change log), this report, plan §9 |
+
+No dependencies were added.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Lint / typecheck | 0 / 0 |
+| Unit and integration | **209 passed + 1 expected failure** (was 177 + 1) |
+| Production build | 1.500 MB. No mock or demo strings, including the demo VAPID key and the mock push store. Push code is present but has no key, so it shows "not set up yet". Precached pages and payloads contain no business data or secrets. `/alerts/` is precached |
+| Demo build | 1.543 MB; control markers present, including the demo VAPID key |
+| Browser tests | **36/36 in two consecutive runs** on the final code (1 production + 35 demo, of which 9 are new alerts tests) |
+| Before-fix | AUD-PILL-01 fails on `20c81be` as expected (`before-fix-pill.txt`) |
+
+Sizes use 1 MB = 1,048,576 bytes, the unit the build guard reports.
+
+### Tests that could not run, and why
+
+| Test | Why |
+|---|---|
+| Real push delivery: a low-stock push arriving on Android Chrome, at most one per item per day | Needs BE-18 and a push service. The E2E tests stub `PushManager` (IT-17, external) |
+| Real `POST`/`DELETE /push/subscriptions`; the real VAPID key | No backend; the endpoints are pending (readiness report §2 rows 20–22) |
+| iOS installed-PWA push; behaviour across browsers | No devices here. Headless and desktop Edge can't receive real pushes |
+| Playwright's bundled Chromium; CI | Download blocked (`ENOTFOUND cdn.playwright.dev`); runs used the installed Microsoft Edge 158. CI hasn't run (nothing pushed) |
+
+### Residual risk: an intermittent E2E failure
+
+During Batch 3 development, about one test per full suite run failed, a different test each time. None of them failed when repeated on their own (6/6, 8/8, 10/10 and 30/30 runs). The root cause is **unknown**. An earlier note blamed CPU load; that was not shown and has been withdrawn. The two recorded runs above passed in full. This is not hidden with retries: local runs use `retries: 0`. CI is configured with `retries: 1`, which could mask it there. It's carried into Batch 6 (FE-21) for investigation.
+
+### Remaining defects after Batch 3
+
+| Severity | Open |
+|---|---|
+| Critical | — |
+| High | DEF-007 (Batch 4), DEF-008 (partly addressed; Batch 6) |
+| Medium | DEF-011, DEF-013, DEF-014 (Batch 5); DEF-015 (production storage decision) |
+| Low | DEF-012 (backend rule only), DEF-018, DEF-020 (Batch 5), DEF-026 |
+| Fixed in Batch 3 | DEF-006 |

@@ -15,7 +15,8 @@ const PRECACHE = [
 ];
 
 type Route = 'static' | 'rsc' | 'page' | 'network';
-interface SwTest { routeFor(req: unknown, origin: string): Route; pageForPayload(p: string): string }
+interface Notif { title: string; options: { body: string; tag: string; renotify: boolean; data: { url: string } } }
+interface SwTest { routeFor(req: unknown, origin: string): Route; pageForPayload(p: string): string; notificationFor(payload: unknown, identity: unknown): Notif }
 
 function loadWorker(): SwTest {
   const self: Record<string, unknown> = { __PRECACHE: PRECACHE, addEventListener: () => undefined, location: { origin: ORIGIN } };
@@ -86,3 +87,34 @@ describe('service worker never caches business data (DEF-025)', () => {
     expect(sw.routeFor(req('/sync/pull', { origin: 'https://api.example' }), ORIGIN)).toBe('network');
   });
 });
+
+describe('push notifications shown by the service worker (FE-15)', () => {
+  const me = { userId: 'u-1', businessId: 'b-1' };
+  const payload = { alertId: 'low:p1:2026-12-06', kind: 'low_stock', userId: 'u-1', businessId: 'b-1', title: 'Garri is low', body: 'Garri (white): 3 kg left', url: '/alerts/' };
+
+  it('shows details only for the person and shop signed in, tagged by alert id', () => {
+    const n = sw.notificationFor(payload, me);
+    expect(n).toMatchObject({ title: 'Garri is low', options: { body: 'Garri (white): 3 kg left', tag: 'alert:low:p1:2026-12-06', renotify: false, data: { url: '/alerts/' } } });
+  });
+
+  it('a repeated push for the same alert gets the same tag, so it replaces instead of duplicating', () => {
+    expect(sw.notificationFor(payload, me).options.tag).toBe(sw.notificationFor({ ...payload, body: 'again' }, me).options.tag);
+  });
+
+  it.each([
+    ['another person', { userId: 'u-2', businessId: 'b-1' }],
+    ['another shop', { userId: 'u-1', businessId: 'b-2' }],
+    ['nobody signed in', null],
+  ])('for %s: a generic notice with no product details', (_label, identity) => {
+    const n = sw.notificationFor(payload, identity);
+    expect(n.title).toBe('Stock');
+    expect(JSON.stringify(n)).not.toContain('Garri');
+    expect(n.options.tag).toBe('afroinv-generic');
+  });
+
+  it('a malformed payload, or one pointing off-site, never opens anything but the app', () => {
+    expect(sw.notificationFor('not json', me).options.data.url).toBe('/alerts/');
+    expect(sw.notificationFor({ ...payload, url: 'https://evil.example/' }, me).options.data.url).toBe('/alerts/');
+  });
+});
+

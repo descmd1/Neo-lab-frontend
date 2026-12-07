@@ -3,6 +3,7 @@ import type { ApiClient, ClientContext } from '../client';
 import {
   ApiError, NetworkError, SessionExpiredError,
   type AcceptInviteRequest, type Business, type CreateInviteRequest, type DeviceAuditRecord, type SignupRequest,
+  type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
   type PushEventsResponse, type ReportQuery, type ReportSummary, type Role, type Session, type StockEvent,
@@ -10,7 +11,8 @@ import {
 } from '../contract';
 import { allBatches, project, type ProjectionState, stockLevels } from '../../domain/projection';
 import { buildReport, toCsv } from '../../domain/reports';
-import { daysBetween, localDate } from '../../domain/dates';
+import { computeAlerts } from '../../domain/alerts';
+import { localDate } from '../../domain/dates';
 import { baseUnit, fromBase } from '../../domain/units';
 import { uuid } from '../../domain/ids';
 import { buildSeed, catalogueTemplates, DEMO_BUSINESS, DEMO_USERS } from './seed';
@@ -348,27 +350,11 @@ export class MockServer {
 
   // ---------------- alerts / reports ----------------
 
+  /** BE-18 alerts for THIS shop only (one server per shop). Same rules as the phone (computeAlerts). */
   async alerts(): Promise<Alert[]> {
     await this.load();
-    const today = localDate();
-    const out: Alert[] = [];
     const levels = new Map(stockLevels(this.state!).map((l) => [l.productId, l]));
-    for (const p of this.meta!.products.filter((x) => !x.deletedAt)) {
-      const l = levels.get(p.id);
-      const bu = baseUnit(p.units);
-      if (p.reorderLevelBase > 0 && (l?.qtyOnHandBase ?? 0) <= p.reorderLevelBase) {
-        out.push({ id: `low:${p.id}:${today}`, kind: 'low_stock', productId: p.id, message: `${p.name} is low: ${l?.qtyOnHandBase ?? 0} ${bu?.name ?? ''} left`, createdAt: new Date().toISOString() });
-      }
-    }
-    for (const b of allBatches(this.state!)) {
-      if (!b.expiryDate || b.qtyRemainingBase <= 0) continue;
-      const d = daysBetween(today, b.expiryDate);
-      if (d <= 3) {
-        const p = this.meta!.products.find((x) => x.id === b.productId);
-        out.push({ id: `exp:${b.id}:${today}`, kind: 'near_expiry', productId: b.productId, batchId: b.id, message: `${p?.name}: ${b.qtyRemainingBase} ${baseUnit(p?.units ?? [])?.name ?? ''} ${d < 0 ? 'expired' : `expire${d === 0 ? 's today' : ` in ${d} d`}`}`, createdAt: new Date().toISOString() });
-      }
-    }
-    return out;
+    return computeAlerts(this.meta!.products, levels, allBatches(this.state!), localDate());
   }
 
   async report(q: ReportQuery, role: Role): Promise<ReportSummary> {
@@ -518,6 +504,8 @@ export class MockApiClient implements ApiClient {
   resolveConflict(id: string, r: ConflictResolution) { return this.net(async () => { const { u, server } = await this.who(); return server.resolveConflict(id, r, u.id, u.role); }); }
   listCatalogueTemplates() { return this.net(async () => catalogueTemplates()); }
   listAlerts() { return this.net(async () => { const { server } = await this.who(); return server.alerts(); }); }
+  subscribePush(req: PushSubscriptionRequest) { return this.net(async () => { const { u } = await this.who(); return this.auth.subscribePush(u, req); }); }
+  unsubscribePush(req: PushUnsubscribeRequest) { return this.net(async () => { const { u } = await this.who(); return this.auth.unsubscribePush(u, req.endpoint); }); }
   getReportSummary(q: ReportQuery) { return this.net(async () => { const { u, server } = await this.who(); return server.report(q, u.role); }); }
   exportCsv(kind: CsvExportKind, q: ReportQuery) {
     return this.net(async () => { const { u, server } = await this.who(); return new Blob([await server.csv(kind, q, u.role)], { type: 'text/csv;charset=utf-8' }); });

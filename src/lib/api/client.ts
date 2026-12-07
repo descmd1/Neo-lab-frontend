@@ -18,6 +18,8 @@ import type {
   StaffMember,
   CreateInviteRequest,
   Invite,
+  PushSubscriptionRequest,
+  PushUnsubscribeRequest,
 } from './contract';
 import type { SessionProfile } from '../auth/session';
 
@@ -59,6 +61,10 @@ export interface ApiClient {
 
   // alerts (FE-14/15 consume)
   listAlerts(): Promise<Alert[]>;
+  /** @pending POST /push/subscriptions (readiness report §2 row 20). Upsert by endpoint. */
+  subscribePush(req: PushSubscriptionRequest): Promise<void>;
+  /** @pending DELETE /push/subscriptions (row 21). Removing an unknown endpoint is not an error. */
+  unsubscribePush(req: PushUnsubscribeRequest): Promise<void>;
 
   // reports (FE-16)
   getReportSummary(q: ReportQuery): Promise<ReportSummary>;

@@ -11,6 +11,11 @@ if (mode !== 'http' && mode !== 'mock') {
   process.exit(2);
 }
 const env = { ...process.env, NEXT_PUBLIC_API_MODE: mode };
+// Demo builds: a demo VAPID public key so the notification screens can be tried. It is NOT connected to
+// any push server, so no push is ever delivered. Production must set the shop server's real key.
+const DEMO_VAPID_PUBLIC_KEY = 'BNQ8yWikY_oL4RLcGKtsKNNmTXtNNs5b6G0SNDOuklWdKOySBlGe-k7aqhfIVZQCorLz7QGS_sAnsG0oKgvGq6s';
+if (mode === 'mock' && !env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = DEMO_VAPID_PUBLIC_KEY;
+if (mode === 'http' && !env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) console.warn('⚠ NEXT_PUBLIC_VAPID_PUBLIC_KEY is not set: notifications will show "not set up for this shop yet".');
 if (mode === 'http' && !env.NEXT_PUBLIC_API_URL) console.warn('⚠ NEXT_PUBLIC_API_URL is not set: the production build will call the API on its own origin.');
 
 // Windows needs a shell to resolve npx. All arguments are fixed strings from this file.

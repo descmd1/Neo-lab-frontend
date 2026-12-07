@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO_PASSWORD, DEMO_PHONES, signInDemo } from './helpers';
+import { DEMO_PASSWORD, DEMO_PHONES, signInDemo, waitOfflineReady } from './helpers';
 
 /**
  * Batch 2 (demo build, mock backend): sign-up, sign-in, invites, sign-out, shared phones, expired sessions.
@@ -117,6 +117,7 @@ test('shared phone: unsent changes are kept for their owner, held while someone 
   await signInDemo(page, 'owner');
   await page.goto('/sale/');
   await expect(page.getByTestId('sale-grid')).toBeVisible({ timeout: 20_000 });
+  await waitOfflineReady(page); // More is opened while offline
   await context.setOffline(true);
   await page.getByTestId('sale-grid').locator('button').first().click();
   await page.getByTestId('sell-button').click();
@@ -144,6 +145,7 @@ test('sign out and throw unsent changes away: two-step confirmation, audit recor
   await signInDemo(page, 'owner');
   await page.goto('/sale/');
   await expect(page.getByTestId('sale-grid')).toBeVisible({ timeout: 20_000 });
+  await waitOfflineReady(page); // More is opened while offline
   await context.setOffline(true);
   await page.getByTestId('sale-grid').locator('button').first().click();
   await page.getByTestId('sell-button').click();

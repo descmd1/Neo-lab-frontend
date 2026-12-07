@@ -34,3 +34,4 @@ export const IconClock = (p: P) => <S {...p} d={['M12 21a9 9 0 1 0 0-18 9 9 0 0 
 export const IconStar = (p: P) => <S {...p} d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z" />;
 export const IconPhone = (p: P) => <S {...p} d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />;
 export const IconUndo = (p: P) => <S {...p} d={['M9 14 4 9l5-5', 'M4 9h11a5 5 0 0 1 0 10h-3']} />;
+export const IconBell = (p: P) => <S {...p} d={['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0']} />;

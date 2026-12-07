@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Date | 6 Dec 2026 · first written at `6f0b901`; updated after frontend Batches 0, 1, the DEF-024 change and **Batch 2** |
+| Date | 6 Dec 2026 · first written at `6f0b901`; updated after frontend Batches 0, 1, the DEF-024 change, 2 and **Batch 3** |
 | Purpose | What has to be agreed, built and tested before the PWA can run against the Nest.js API. Kept separate from frontend completion on purpose: **mock results are not evidence of integration.** |
 | Audience | Timi and Hammed (backend), Chris and Pascal (frontend) |
 | Status | **Not ready for integration.** The frontend contract is a proposal that the backend hasn't confirmed (BE-03 not yet published), and no endpoint has been called against a real server. |
@@ -18,7 +18,7 @@
 | Auth | Batch 0: memory-only access token, refresh adapter, bounded renewal, expiry keeps data. **Batch 2: sign-up, sign-in, join, staff and invites, sign-out screens; shared-phone rules; data wipe on change of person, shop or role.** All tested against the **mock only** | BE-04/05/06 | ❌ |
 | Sync (events + pull) | Engine built; tested against the mock (restart, retry, duplicates, three devices) | BE-10/11/12/13 | ❌ |
 | Catalogue mutations | Queued with `Idempotency-Key` | BE-07/08/09 | ❌ |
-| Alerts / push | Lists built; push UI in Batch 3 | BE-18 | ❌ |
+| Alerts / push | Batch 3: alerts centre (current / saved), notification settings, subscribe/unsubscribe (pending endpoints), identity-checked service-worker push handler. **Push delivery not verified: needs BE-18 + a push service** | BE-18 | ❌ |
 | Reports / CSV | Screen built; maths matches a hand-calculated shop (mock) | BE-19/20 | ❌ |
 | Activity | Batch 4 | Endpoint not defined | ❌ |
 | Authorization | UI hides; mock enforces most rules | BE-05 must enforce everything in §6 | ❌ |
@@ -59,9 +59,9 @@ Nothing is **Confirmed** yet.
 | 17 | `POST /uploads/photo` | Upload a compressed product photo | FE-06 | `multipart/form-data` `file` (JPEG ≤ 100 KB) or `{ dataUrl }` | `{ url }` | **Missing**. Until agreed, `photoUrl` carries a data URL (≈ 20–60 KB) |
 | 18 | `GET /catalogue/templates` | Preloaded catalogue | FE-07 | — | `CatalogueTemplate[]` (≥ 30 items) | Proposed (FE) |
 | 19 | `GET /alerts` | Current low-stock / near-expiry alerts | FE-14, FE-15 | — | `Alert[] { id, kind, productId, batchId?, message, createdAt }` | Proposed (FE) |
-| 20 | `POST /push/subscriptions` | Register a web-push subscription | FE-15 *(Batch 3)* | `{ endpoint, keys: { p256dh, auth }, deviceId, userAgent? }` | `204` | **Missing** (listed in FRONTEND_PLAN only) |
-| 21 | `DELETE /push/subscriptions` | Unsubscribe | FE-15 *(Batch 3)* | `{ endpoint }` | `204` | **Missing** |
-| 22 | — (config) | VAPID public key | FE-15 | Build-time env `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, or `GET /push/config` → `{ vapidPublicKey }` | — | **Missing** |
+| 20 | `POST /push/subscriptions` | Register a web-push subscription | FE-15 *(Batch 3)* | `{ endpoint, keys: { p256dh, auth }, deviceId, userAgent? }` | `204` | **Missing** — frontend and mock built in Batch 3; still unconfirmed (listed in FRONTEND_PLAN only) |
+| 21 | `DELETE /push/subscriptions` | Unsubscribe | FE-15 *(Batch 3)* | `{ endpoint }` | `204` | **Missing** — frontend and mock built in Batch 3; still unconfirmed |
+| 22 | — (config) | VAPID public key | FE-15 | Build-time env `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, or `GET /push/config` → `{ vapidPublicKey }` | — | **Missing** — frontend and mock built in Batch 3; still unconfirmed |
 | 23 | `GET /activity?before&limit&productId&userId&type` | Activity log | FE-18 *(Batch 4)* | Query parameters | `{ entries: ActivityEntry[], next?: string }`, where `ActivityEntry = { id, at, userId, userName, deviceId?, kind: StockEventType \| 'product.create' \| 'product.update' \| 'product.delete' \| 'units.replace' \| 'conflict.resolve', productId?, productName?, summary: string, qty?, unitName?, valueMinor? /* stripped for attendants */ }` | **Missing** (outline in FRONTEND_PLAN only) |
 | 24 | `GET /reports/summary?from&to` | Weekly summary | FE-16 | — | `ReportSummary` | Proposed (FE) |
 | 25 | `GET /reports/export.csv?kind&from&to` | CSV export (summary / sales / stock) | FE-16 | — | `text/csv` (UTF-8 with BOM so Excel reads it correctly) | Proposed (FE); BOM to be confirmed |
@@ -109,6 +109,19 @@ Totals: **27 rows. 0 confirmed. 14 proposed** (rows 12 and 15 flagged for FE-06/
 | B6 | After removal, that person's **next API call fails with 401**, and their refresh is refused, so the phone shows "sign-in expired" and holds their unsent changes. Login then gives 403 `removed` | AUD-ROLE-03 (mock) |
 | B7 | `GET /staff` returns active and removed people plus pending invites (with `expiresAt`) for the caller's shop only | Staff screen |
 | B8 | Every request is scoped to the token's shop; the role comes from the token, never from the request | Mock behaviour since Batch 2 (AUD-ROLE-02, AUD-ISO-01) |
+
+### 4.2 Push notifications the frontend now relies on (Batch 3; to be confirmed)
+
+| # | Behaviour | Frontend use |
+|---|---|---|
+| P1 | `POST /push/subscriptions` `{ endpoint, keys, deviceId, kinds }` is an **upsert by endpoint** for the token's person. Re-registering the same endpoint never creates a duplicate; an endpoint last registered to someone else moves to the caller | Repeated taps and re-registration on preference changes |
+| P2 | `DELETE /push/subscriptions` `{ endpoint }` removes the caller's subscription; an unknown endpoint, or someone else's, is a silent 204 | Turning off; sign-out; switching person; retried later if offline |
+| P3 | The server sends a person **only their own shop's alerts**, filtered by `kinds`, at most once per alert id per day (BE-18 "one push per item per day") | — |
+| P4 | Payload `PushPayload { alertId, kind, businessId, userId, title, body, url? }` (pending). The service worker shows details only when `userId` and `businessId` match the person signed in on the phone; otherwise a generic notice. The tag is the alert id, so repeats replace rather than stack | `public/sw.js` `notificationFor` |
+| P5 | When the push service answers 404/410 for an endpoint, delete that subscription (the phone may have removed it while offline) | The phone removes its browser subscription immediately, even offline |
+| P6 | Removing a person deletes their subscriptions | Mock does this (AUD-PUSH-11) |
+| P7 | VAPID public key: build-time `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (or `GET /push/config`, row 22). Without it the app shows "not set up for this shop yet" | Production build has no key today |
+| P8 | Alert messages never contain cost (attendants receive them too) | AUD-ALRT-06 |
 
 ## 5. Sync integration requirements
 
@@ -171,12 +184,13 @@ None of these can be run until a staging API exists. Each one already exists as 
 | IT-14 | Product created offline, then a delivery for it, synced in order | AUD-ACC-FE11 | BE-07/14 |
 | IT-15 | Bulk add of 30 catalogue products in one request | Batch 5 | BE-08 |
 | IT-16 | Photo upload queued offline, uploaded on sync | Batch 0/5 (to be agreed) | BE-07 |
-| IT-17 | Push subscription registered; a low-stock push arrives on Android Chrome; at most one per item per day | Batch 3 (UI only) | BE-18 |
+| IT-17 | Push subscription registered; a low-stock push **actually arrives** on Android Chrome; at most one per item per day; tapping it opens Alerts; a push for another person or shop shows only the generic notice | AUD-PUSH-*, service-worker push tests, E2E with a **stubbed** push API (UI only; no delivery) | BE-18 |
 | IT-18 | Activity log shows every change with user and time; no values for attendants | Batch 4 | Activity endpoint |
 | IT-19 | 1,500 SKUs: fresh sync < 10 s on 3G; p95 sync < 2 s with 3 devices | — | BE-12/22 |
 | IT-20 | Future-dated event flagged, not silently applied | — | BE-10/13 (rule pending) |
 | IT-21 | A person's held changes are never accepted under another person's token; `user_mismatch` / `wrong_business` rejections | AUD-SHARE-01/10, AUD-ISO-01/02 | BE-05/10 |
 | IT-22 | Attendant tokens cannot list, invite or remove staff; managers can't invite or remove managers; a role claimed by the client is ignored | AUD-ROLE-01/02 | BE-05/06 |
+| IT-23 | Alerts from `GET /alerts` match the phone's own rules (ids and wording) for a hand-built shop; another shop's alerts are never returned | AUD-ALRT-01/05 | BE-18 |
 
 ## 8. Frontend changes affecting integration (change log)
 
@@ -196,6 +210,7 @@ None of these can be run until a staging API exists. Each one already exists as 
 | 2 | Thrown-away unsent changes produce `audit.record` → `POST /audit/device-records` (pending), sent by the person who threw them away; `ofUserId` may be someone else (owner/manager only) | Store as an audit entry; refuse an attendant's record about someone else (403) |
 | 2 | Sign-out calls `POST /auth/logout` (best effort, 3 s cap), then the phone wipes cached shop data | Revoke the refresh credential (and clear the HttpOnly cookie in cookie mode) |
 | 2 | The phone wipes cached shop data and re-pulls (`cursor` = none → full pull) whenever person, shop or **role** changes | A role change must be reflected in the next token and in pull filtering (cost fields) |
+| 3 | The phone registers and removes push subscriptions as the signed-in person, and removes them before sign-out or a switch; removals that fail offline are retried later as the same person | P1, P2, P5 above |
 
 ## 9. Path to integration readiness
 

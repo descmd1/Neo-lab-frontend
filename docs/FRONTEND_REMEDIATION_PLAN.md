@@ -396,7 +396,8 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 | 1: Sync correctness and mock fidelity | **Complete.** All completion criteria passed (details in the report) | 6 Dec 2026 | [Frontend completion report → Batch 1](FRONTEND_COMPLETION_REPORT.md#batch-1-sync-correctness-and-mock-fidelity-complete-6-dec-2026) |
 | DEF-024 change (separate, approved after Batch 1) | **Complete.** DEF-024 and DEF-025 fixed; DEF-026 recorded | 6 Dec 2026 | [Frontend completion report → DEF-024 change](FRONTEND_COMPLETION_REPORT.md#def-024-change-offline-navigation-and-service-worker-caching-complete-6-dec-2026) |
 | 2: Authentication, onboarding, staff, shared phones, data isolation | **Complete.** All completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 2](FRONTEND_COMPLETION_REPORT.md#batch-2-authentication-onboarding-staff-shared-phones-data-isolation-complete-6-dec-2026) |
-| 3–6 | Not started (awaiting review of Batch 2) | — | — |
+| 3: Push permission, subscription and alerts centre | **Complete.** All completion criteria passed; real push delivery is external (IT-17) | 7 Dec 2026 | [Frontend completion report → Batch 3](FRONTEND_COMPLETION_REPORT.md#batch-3-push-permission-subscription-and-alerts-centre-complete-7-dec-2026) |
+| 4–6 | Not started (awaiting review of Batch 3) | — | — |
 
 **Batch 0 deviations from this plan (for review):**
 1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.
@@ -418,3 +419,11 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 3. **Found and fixed:** the sync pill counted held changes as your own; the DEF-024 top-up ran only once per worker lifetime; an interrupted sign-out could leave a session behind.
 4. **A demo-only "refuse writes" mock switch** replaces the role-switch stand-in in the E2E "failed" test. It's absent from production builds.
 
+**Batch 3 deviations and findings (for review):**
+1. **More notification states than planned.** The plan listed unsupported, default, denied, granted and subscribed. The build uses unsupported, install-needed (iOS not installed), not set up (no VAPID key), blocked, off and on, plus a note when the prompt is dismissed.
+2. **The service worker checks identity before showing details** (beyond FE-15.3's "click opens /alerts"). A push for another person or shop, or any push while signed out, shows only a generic notice, and repeats replace each other by alert id. This needs payload fields the backend hasn't confirmed (readiness §4.2 P4).
+3. **One shared alert rule set (`computeAlerts`)** for the mock server and the phone. It touches FE-14, which was outside Batch 3's scope, and was needed so that offline alerts match the shop's.
+4. **Push is released on sign-out and when switching person**, with failed server removals retried later only as the same person. This extends the Batch 2 shared-phone rules to notifications.
+5. **Demo builds carry a demo VAPID public key** (not connected to any push server) so the screens can be tried. Production has no key and shows "not set up for this shop yet"; the bundle inspection checks that the demo key is absent.
+6. **Found and fixed outside FE-15:** the sync pill said "Sending N" when nothing was being sent (FE-17, code from before Batch 3). Its wording rules moved into `src/lib/sync/pill.ts`; regression test AUD-PILL-01 fails on `20c81be` and passes now.
+7. **Residual risk:** about one E2E test per full run failed intermittently during development, a different one each time, never reproduced in isolation. Root cause unknown; carried to Batch 6 (FE-21). Not masked locally (`retries: 0`); CI's `retries: 1` could mask it.

@@ -1,0 +1,40 @@
+Before-fix run: AUD-PILL-01/02 on 20c81be (HEAD before Batch 3), with src/lib/sync/pill.ts carrying the OLD wording rule
+(text = waiting ? `Sending ${waiting}…` : 'Syncing…'), copied from AppShell.tsx line 118 at 20c81be. Expected: AUD-PILL-01 fails, AUD-PILL-02 passes.
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.mts:4:41). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 C:/Users/joelo/AppData/Local/Temp/claude/s/023271235695/scratchpad/wt-pill-before
+
+ ❯ tests/sync-pill.test.ts (2 tests | 1 failed) 12ms
+   ❯ sync pill wording (FE-17) (2)
+     × AUD-PILL-01 says "Sending N" only for changes actually being sent; a pull or confirmation says "Syncing" 9ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/sync-pill.test.ts > sync pill wording (FE-17) > AUD-PILL-01 says "Sending N" only for changes actually being sent; a pull or confirmation says "Syncing"
+AssertionError: expected 'Sending 2…' to be 'Syncing…' // Object.is equality
+
+Expected: "Syncing…"
+Received: "Sending 2…"
+
+ ❯ tests/sync-pill.test.ts:15:83
+     13|   // queued or already sent and awaiting confirmation, e.g. "Sending 2…
+     14|   it('AUD-PILL-01 says "Sending N" only for changes actually being sen…
+     15|     expect(syncPillState(input({ phase: 'syncing', counts: { acked: 2 …
+       |                                                                                   ^
+     16|     expect(syncPillState(input({ phase: 'syncing', counts: { pending: …
+     17|     expect(syncPillState(input({ phase: 'syncing', counts: { pending: …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  10:26:03
+   Duration  246ms (import 42%, transform 23%, tests 23%, worker 11%, environment 1%)
+
+test exit=1
+
+Note: after this run, the test helper in tests/sync-pill.test.ts was re-typed for tsc (types only; same inputs and assertions). Vitest does not typecheck, so this run is unaffected.

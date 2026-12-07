@@ -6,6 +6,7 @@ import { uuid } from '../domain/ids';
 import { enqueueMutation } from '../sync/actions';
 import { cancelScheduledSync, syncNow } from '../sync/engine';
 import { can, getSession, setSession } from './session';
+import { releasePushForPersonChange } from '../push/push';
 
 /**
  * ACCOUNTS ON A SHARED PHONE (Batch 2: FE-05.4, FE-04.5, FE-10.2).
@@ -24,6 +25,9 @@ export { ensureDataBelongsTo, wipeCachedShopData } from '../sync/isolation';
 /** Sign someone in on this phone (login, sign-up, joining with a code, or switching person). */
 export async function signIn(session: Session): Promise<{ wiped: boolean }> {
   cancelScheduledSync();
+  // FE-15: notifications registered for the previous person are turned off first (while their session can
+  // still tell the server), so their alerts never reach the next person on this phone.
+  await releasePushForPersonChange(session.user.id).catch(() => undefined);
   const wiped = await ensureDataBelongsTo({ user: session.user, business: session.business });
   setSession(session);
   return { wiped };
@@ -135,6 +139,7 @@ export async function signOut(choice: SignOutChoice = 'none'): Promise<void> {
   // Revoke on the server (best effort, bounded), then END THE SESSION FIRST and only then wipe: if the app
   // is closed half-way, the person is already signed out, and any leftover cached data is wiped by the
   // ownership check at the next sign-in (ensureDataBelongsTo).
+  await releasePushForPersonChange(null).catch(() => undefined); // FE-15: this phone stops receiving their alerts
   await Promise.race([api().logout().catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]);
   cancelScheduledSync();
   setSession(null);

@@ -31,7 +31,7 @@ screens ──► src/lib/sync/actions.ts (writes) ──► IndexedDB outbox �
 
 Statuses follow [FRONTEND_REMEDIATION_PLAN.md](FRONTEND_REMEDIATION_PLAN.md) §3. **VERIFIED (LOCAL)** means the local acceptance checks passed (unit or integration tests and a browser E2E test against the mock), with no open Critical or High defect. Mock results are never counted as server results. Device, real-backend and timed checks are listed separately in the [frontend completion report](FRONTEND_COMPLETION_REPORT.md).
 
-Last updated: **after Batch 2** (6 Dec 2026).
+Last updated: **after Batch 3** (7 Dec 2026).
 
 | ID | Task (MVP Task Plan) | Status | Open defects | Notes |
 |---|---|---|---|---|
@@ -48,17 +48,17 @@ Last updated: **after Batch 2** (6 Dec 2026).
 | FE-11 | Stock-in (delivery) | IMPLEMENTED | — | — |
 | FE-12 | Spoilage / adjustment | IMPLEMENTED | DEF-018 | — |
 | FE-13 | Stock count | IMPLEMENTED | DEF-020, DEF-026 (Low) | Batch 2: counts are per person on shared phones. Offline count E2E (1 item); 50 items at the data layer; the 50-item browser test is planned for Batch 6 |
-| FE-14 | Near-expiry and low-stock lists | IMPLEMENTED | — | — |
-| FE-15 | Push subscription + alerts centre | NOT STARTED | DEF-006 (High) | Batch 3 |
+| FE-14 | Near-expiry and low-stock lists | IMPLEMENTED | — | Batch 3: the alert rules are now one shared function used by the mock server and the phone (`computeAlerts`), so the lists match by construction (AUD-ALRT-01, AUD-ACC-FE14). Content of the /attention screen not yet checked in a browser (Batch 6) |
+| FE-15 | Push subscription + alerts centre | **VERIFIED (LOCAL)** (frontend part) | — | Batch 3: alerts centre (current online / saved on this phone offline, with last-check time; read marks per person), bell with unread count, notification settings (explain first; states unsupported / install-needed / not-set-up / blocked / off / on; dismissed note; kinds; turn off), single-flight subscribe/unsubscribe, release on sign-out and switching, service worker shows details only for the signed-in person and shop and de-duplicates by alert id. Unit + E2E with a **stubbed** browser push API. **External: real push delivery on Android Chrome (BE-18).** Endpoints pending |
 | FE-16 | Reports + CSV | IMPLEMENTED | DEF-018 | — |
-| FE-17 | Sync status + conflict review | IMPLEMENTED | — | Per-item states and clock warning (Batch 1). Batch 2: shows only the signed-in person's changes; others' are in the held-changes banner. Conflict resolution in the browser is planned for Batch 6 |
+| FE-17 | Sync status + conflict review | IMPLEMENTED | — | Batch 3: the pill says "Sending N" only when N changes are actually being sent (it used to say so during a pull); AUD-PILL-01. Conflict resolution in the browser is planned for Batch 6 |
 | FE-18 | Activity log | NOT STARTED | DEF-007 (High) | Batch 4 |
 | FE-19 | Empty states, plain-word copy, first-run tips | IN PROGRESS | DEF-014, 018 | — |
 | FE-20 | Performance pass | IN PROGRESS | — | Batch 0 removed mock code from production builds |
 | FE-21 | Playwright E2E + device testing | IN PROGRESS | DEF-008 (High, partly addressed) | Batch 0: ESLint (DEF-009 fixed), Playwright harness, 4 smoke tests. Full suite in Batch 6 |
 | FE-22/23/24 | Recipes, suppliers & POs, locations (P1) | Not in MVP | — | — |
 
-**Counts:** VERIFIED (LOCAL) 4 · IMPLEMENTED 10 · IN PROGRESS 4 · NOT STARTED 2 · BLOCKED 1. (After Batch 2: FE-05 → VERIFIED (LOCAL); FE-10 → IMPLEMENTED.)
+**Counts:** VERIFIED (LOCAL) 5 · IMPLEMENTED 10 · IN PROGRESS 4 · NOT STARTED 1 · BLOCKED 1. (After Batch 3: FE-15 → VERIFIED (LOCAL), frontend part; delivery external.)
 
 ### Remediation subtasks
 
@@ -87,7 +87,10 @@ Last updated: **after Batch 2** (6 Dec 2026).
 | FE-10.2 Data isolation: cached shop data wiped on change of person/shop/role (checked before every pull); cost dropped from the local view for non-cost roles | FE-10 | 2 | DEF-005 | **Done** | AUD-RBAC-06 (unchanged), AUD-SHARE-07/08 |
 | FE-10.4 Mock decides roles from its own registry; per-business mock servers; server refuses wrong shop / wrong author | FE-10 | 2 | — (mock fidelity) | **Done** | AUD-ROLE-02, AUD-ISO-01/02 |
 | Pending contracts (auth, staff, invites, device audit) marked `@pending`; `PENDING_ENDPOINTS` checked against the readiness report | FE-05 | 2 | — | **Done** | `tests/pending-endpoints.test.ts` |
-| FE-15.1–15.3 | FE-15 | 3 | DEF-006 | Not started | — |
+| FE-15.1 Alerts centre: current / saved-on-this-phone with last check; shown at once while asking the shop; read marks per person; bell | FE-15 | 3 | DEF-006 | **Done** | AUD-ALRT-01…06, 02b; E2E alerts centre |
+| FE-15.2 Notification settings: explain first, states, dismissed, kinds, turn off; single-flight; 20 s subscribe limit; release on sign-out / switch; cleanup retried as the same person | FE-15 | 3 | DEF-006 | **Done** | AUD-PUSH-01…11, 04b, 07b, 07c; E2E permission/subscription |
+| FE-15.3 Service worker: details only for signed-in person + shop; generic otherwise; tag = alert id (no duplicates); click focuses the app | FE-15 | 3 | DEF-006 | **Done** | `tests/service-worker.test.ts` (push block) |
+| Shared alert rules (`computeAlerts`) for mock server and phone | FE-14 | 3 | — | **Done** | AUD-ALRT-01, AUD-ACC-FE14 |
 | FE-18.1–18.3 | FE-18 | 4 | DEF-007 | Not started | — |
 | FE-07.1–07.3, FE-02.1, FE-19.1–19.2, FE-06.2/FE-13.2 | various | 5 | DEF-011, 013, 014, 018, 020 | Not started | — |
 | FE-21.3–21.5, FE-10.3, FE-20.1 | FE-21, FE-10, FE-20 | 6 | DEF-008 | Not started | — |

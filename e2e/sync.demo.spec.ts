@@ -46,6 +46,7 @@ test('undo while the sale is being sent: the phone says the cancellation will be
 test('a sale made offline shows as "waiting" on the Sync screen, then disappears once sent and confirmed', async ({ page, context }) => {
   await page.goto('/sale/');
   await expect(page.getByTestId('sale-grid')).toBeVisible({ timeout: 20_000 });
+  await waitOfflineReady(page); // the next page load happens offline
   await context.setOffline(true);
   await page.getByTestId('sale-grid').locator('button').first().click();
   await page.getByTestId('sell-button').click();
@@ -98,9 +99,10 @@ test('a change the server refuses is shown as "failed" under "Needs checking"', 
   await expect(page.getByTestId('save-product')).toBeVisible();
   await page.getByRole('button', { name: /Show on the Sell screen favourites/ }).click();
   await page.getByTestId('save-product').click();
+  await expect(page).toHaveURL(/\/products\/$/); // the save finished (the app goes back to Products) before we leave
   await page.goto('/sync/');
   await expect(page.getByText('Not accepted').first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText('failed').first()).toBeVisible();
+  await expect(page.getByText('failed', { exact: true }).first()).toBeVisible(); // the item's state badge
 });
 
 // DEF-024 (found in Batch 1): fixed in the separate offline-navigation change. This test is now a normal

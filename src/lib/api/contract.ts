@@ -437,6 +437,39 @@ export interface DeviceAuditRecord {
   items: Array<{ kind: string; id: string; productName?: string; qty?: number; unitName?: string; occurredAt?: ISODateTime }>;
 }
 
+/** Kinds of alert a person can choose to be notified about (FE-15). */
+export type AlertKind = Alert['kind'];
+
+/**
+ * @pending Backend has not confirmed this endpoint (readiness report §2 row 20): POST /push/subscriptions → 204.
+ * Registers (or updates: same endpoint = same subscription) this phone's web-push subscription for the
+ * SIGNED-IN person. The server sends that person only their own shop's alerts, filtered by `kinds`.
+ */
+export interface PushSubscriptionRequest {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  deviceId: string;
+  kinds: AlertKind[];
+}
+
+/** @pending Backend has not confirmed this endpoint (readiness report §2 row 21): DELETE /push/subscriptions → 204 */
+export interface PushUnsubscribeRequest { endpoint: string }
+
+/**
+ * @pending Push message payload (readiness report §3 item 4). The service worker shows details only if
+ * `userId` and `businessId` match the person signed in on the phone; otherwise a generic notice.
+ */
+export interface PushPayload {
+  alertId: string;
+  kind: AlertKind;
+  businessId: UUID;
+  userId: UUID;
+  title: string;
+  body: string;
+  /** where a tap opens; defaults to /alerts/ */
+  url?: string;
+}
+
 // ---------- Errors ----------
 
 /** Thrown by the transport for network problems (offline, timeout, 5xx). Sync engine retries these. */

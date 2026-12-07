@@ -1,0 +1,78 @@
+﻿
+> afro-inventory-pwa@0.1.0 build
+> node scripts/build.mjs http
+
+node.exe : ⚠ NEXT_PUBLIC_VAPID_PUBLIC_KEY is not set: notifications will show "not set up for this shop yet".
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (⚠ NEXT_PUBLIC_V...this shop yet".:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+⚠ NEXT_PUBLIC_API_URL is not set: the production build will call the API on its own origin.
+
+▶ PRODUCTION (http) build
+   ▲ Next.js 15.5.29
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 8.9s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/23) ...
+   Generating static pages (5/23) 
+   Generating static pages (11/23) 
+   Generating static pages (17/23) 
+ ✓ Generating static pages (23/23)
+   Finalizing page optimization ...
+   Collecting build traces ...
+   Exporting (0/2) ...
+ ✓ Exporting (2/2)
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    1.87 kB         154 kB
+├ ○ /_not-found                            993 B         104 kB
+├ ○ /alerts                              7.87 kB         157 kB
+├ ○ /attention                           2.32 kB         155 kB
+├ ○ /count                               8.23 kB         158 kB
+├ ○ /delivery                            5.85 kB         158 kB
+├ ○ /join                                1.86 kB         156 kB
+├ ○ /login                               1.72 kB         156 kB
+├ ○ /more                                1.14 kB         159 kB
+├ ○ /products                            2.11 kB         155 kB
+├ ○ /products/catalogue                  4.35 kB         157 kB
+├ ○ /products/edit                       3.78 kB         160 kB
+├ ○ /reports                              5.8 kB         155 kB
+├ ○ /sale                                7.17 kB         156 kB
+├ ○ /signup                              4.73 kB         159 kB
+├ ○ /spoilage                            5.75 kB         158 kB
+├ ○ /staff                               5.53 kB         155 kB
+├ ○ /sync                                7.24 kB         157 kB
+├ ○ /todo                                3.56 kB         110 kB
+├ ○ /units                               3.87 kB         157 kB
+└ ○ /welcome                               692 B         113 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/255-0e5ac6cd71b0e266.js       46.7 kB
+  ├ chunks/4bd1b696-c023c6e3521b1417.js  54.2 kB
+  └ other shared chunks (total)             2 kB
+
+
+○  (Static)  prerendered as static content
+
+
+PWA build 96a5ebc67a9b
+  precached files: 90
+  total size:      1.49 MB (gzip 0.48 MB)  budget 5.00 MB
+    .js           1234.4 KB
+    .html         169.2 KB
+    .txt          92.5 KB
+    .css          20.5 KB
+    .png          6.5 KB
+    .webmanifest  0.8 KB
+✔ within budget
+
+
+Bundle guard: out (mode=http)
+  size: 1.50 MB (limit 5 MB) ✔
+  dev/test tooling markers: ✔ none
+  mock code / demo data markers: ✔ none (checked 4 markers in 90 files)
+build exit=0

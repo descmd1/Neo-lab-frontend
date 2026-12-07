@@ -6,7 +6,7 @@ import {
   type Alert, type CatalogueTemplate, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type PullResponse, type PushEventsRequest, type PushEventsResponse, type ReportQuery, type ReportSummary,
   type Session, type SignupRequest, type LoginRequest, type AcceptInviteRequest, type StaffMember,
-  type CreateInviteRequest, type Invite,
+  type CreateInviteRequest, type Invite, type PushSubscriptionRequest, type PushUnsubscribeRequest,
 } from './contract';
 
 /**
@@ -30,6 +30,8 @@ import {
  *  POST   /staff/invites                   CreateInviteRequest → Invite                                    PENDING
  *  DELETE /staff/:id                       revoke invite / remove person → 204                             PENDING
  *  POST   /audit/device-records            DeviceAuditRecord (Idempotency-Key header) → 204                PENDING
+ *  POST   /push/subscriptions              PushSubscriptionRequest → 204 (upsert by endpoint)              PENDING
+ *  DELETE /push/subscriptions              { endpoint } → 204                                              PENDING
  *  PUT    /suppliers/:id                   Supplier                                  (Idempotency-Key header)
  *  PUT    /purchase-orders/:id             PurchaseOrder                             (Idempotency-Key header)
  *  GET    /catalogue/templates             → CatalogueTemplate[]
@@ -56,6 +58,8 @@ export const PENDING_ENDPOINTS = [
   'POST /audit/device-records',
   'POST /products',
   'DELETE /products/:id',
+  'POST /push/subscriptions',
+  'DELETE /push/subscriptions',
 ] as const;
 
 interface RequestOpts { idempotencyKey?: string; raw?: boolean; auth?: boolean; timeoutMs?: number; withCookies?: boolean }
@@ -194,6 +198,10 @@ export class HttpApiClient implements ApiClient {
   }
   listCatalogueTemplates() { return this.request<CatalogueTemplate[]>('GET', '/catalogue/templates'); }
   listAlerts() { return this.request<Alert[]>('GET', '/alerts'); }
+  /** @pending POST /push/subscriptions */
+  subscribePush(req: PushSubscriptionRequest) { return this.request<void>('POST', '/push/subscriptions', req); }
+  /** @pending DELETE /push/subscriptions */
+  unsubscribePush(req: PushUnsubscribeRequest) { return this.request<void>('DELETE', '/push/subscriptions', req); }
   getReportSummary(q: ReportQuery) {
     return this.request<ReportSummary>('GET', `/reports/summary?from=${q.from}&to=${q.to}`);
   }

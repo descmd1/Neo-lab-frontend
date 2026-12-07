@@ -136,17 +136,66 @@ self.addEventListener('sync', (event) => {
   event.waitUntil(self.clients.matchAll({ includeUncontrolled: true }).then((cs) => cs.forEach((c) => c.postMessage({ type: 'sync' }))));
 });
 
-// Web push (FE-15 / BE-18). Payload: { title, body, url }
+// ---------- Web push (FE-15). Delivery itself needs the real backend (BE-18); nothing here simulates it. ----------
+
+const GENERIC = { title: 'Stock', body: 'You have new alerts. Open the app to see them.', tag: 'afroinv-generic', url: '/alerts/' };
+
+/**
+ * Pure: what to show for a push (unit-tested). Details only if the push is for the person AND shop signed
+ * in on this phone; otherwise (signed out, someone else, another shop, bad payload) a generic notice with
+ * no product names. The tag is the alert id, so a repeated push REPLACES the earlier notification
+ * instead of stacking a duplicate.
+ * @param {any} payload  PushPayload (pending contract) or anything else
+ * @param {{ userId: string, businessId: string } | null} identity
+ */
+function notificationFor(payload, identity) {
+  const ok = payload && typeof payload === 'object' && typeof payload.alertId === 'string' && identity
+    && payload.userId === identity.userId && payload.businessId === identity.businessId;
+  if (!ok) {
+    return { title: GENERIC.title, options: { body: GENERIC.body, tag: GENERIC.tag, renotify: false, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: GENERIC.url } } };
+  }
+  const url = typeof payload.url === 'string' && payload.url.startsWith('/') ? payload.url : '/alerts/';
+  return {
+    title: String(payload.title || 'Stock').slice(0, 80),
+    options: { body: String(payload.body || '').slice(0, 200), tag: `alert:${payload.alertId}`, renotify: false, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url } },
+  };
+}
+self.__swTest.notificationFor = notificationFor;
+
+/** The signed-in identity (ids only), written by the app in IndexedDB "afroinv-sw". */
+function readIdentity() {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open('afroinv-sw', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        try {
+          const get = req.result.transaction('kv', 'readonly').objectStore('kv').get('identity');
+          get.onsuccess = () => { resolve(get.result || null); req.result.close(); };
+          get.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      };
+    } catch { resolve(null); }
+  });
+}
+
 self.addEventListener('push', (event) => {
-  let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
-  event.waitUntil(self.registration.showNotification(data.title || 'Stock', {
-    body: data.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: data.url || '/' }, tag: data.tag,
+  let payload = null;
+  try { payload = event.data ? event.data.json() : null; } catch { payload = null; }
+  event.waitUntil(readIdentity().then((identity) => {
+    const n = notificationFor(payload, identity);
+    return self.registration.showNotification(n.title, n.options);
   }));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
-  event.waitUntil(self.clients.openWindow(url));
+  const url = (event.notification.data && event.notification.data.url) || '/alerts/';
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
+    if (open) { await open.focus(); if ('navigate' in open) return open.navigate(url); return undefined; }
+    return self.clients.openWindow(url);
+  })());
 });

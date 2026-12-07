@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import {
   ApiError,
-  type AcceptInviteRequest, type Business, type CreateInviteRequest, type CurrencyCode, type Invite, type Role,
+  type AcceptInviteRequest, type AlertKind, type Business, type CreateInviteRequest, type CurrencyCode, type Invite, type PushSubscriptionRequest, type Role,
   type Session, type SignupRequest, type StaffMember, type User,
 } from '../contract';
 import { uuid } from '../../domain/ids';
@@ -34,6 +34,16 @@ export interface MockInvite {
   status: 'pending' | 'accepted' | 'revoked';
 }
 
+/** A registered push subscription (FE-15). The mock stores it; it NEVER sends or simulates a push. */
+export interface MockPushSub {
+  endpoint: string;
+  userId: string;
+  businessId: string;
+  deviceId: string;
+  kinds: AlertKind[];
+  updatedAt: string;
+}
+
 export const DEMO_PASSWORD = 'demo1234';
 const INVITE_DAYS = 7;
 
@@ -41,9 +51,11 @@ class MockAuthDb extends Dexie {
   users!: Table<MockUser, string>;
   businesses!: Table<Business, string>;
   invites!: Table<MockInvite, string>;
+  pushSubs!: Table<MockPushSub, string>;
   constructor(name: string) {
     super(name);
     this.version(1).stores({ users: 'id, phone, businessId', businesses: 'id', invites: 'id, code, businessId' });
+    this.version(2).stores({ pushSubs: 'endpoint, userId' }); // Batch 3
   }
 }
 
@@ -160,6 +172,29 @@ export class MockAuth {
     if (u.role === 'owner' || u.id === by.id) throw new ApiError(403, 'forbidden', "The owner can't be removed, and you can't remove yourself.");
     if (by.role === 'manager' && u.role !== 'attendant') throw new ApiError(403, 'forbidden', 'Managers can remove attendants only.');
     await this.db.users.update(id, { status: 'removed' });
+    await this.db.pushSubs.where('userId').equals(id).delete(); // a removed person gets no more alerts
+  }
+
+  /**
+   * FE-15 (PENDING endpoint): register this phone's subscription for the caller. Upsert by endpoint, so
+   * repeated attempts never create duplicates; an endpoint last registered to someone else moves to
+   * the caller (the phone changed hands).
+   */
+  async subscribePush(by: MockUser, req: PushSubscriptionRequest): Promise<void> {
+    if (!/^https?:\/\//.test(req.endpoint) || !req.keys?.p256dh || !req.keys?.auth) throw new ApiError(400, 'invalid_subscription', 'That notification subscription is not valid.');
+    const kinds = req.kinds.filter((k): k is AlertKind => k === 'low_stock' || k === 'near_expiry');
+    await this.db.pushSubs.put({ endpoint: req.endpoint, userId: by.id, businessId: by.businessId, deviceId: req.deviceId, kinds, updatedAt: new Date().toISOString() });
+  }
+
+  /** Remove the caller's subscription for this endpoint. Unknown endpoints, or someone else's, are a silent no-op. */
+  async unsubscribePush(by: MockUser, endpoint: string): Promise<void> {
+    const sub = await this.db.pushSubs.get(endpoint);
+    if (sub && sub.userId === by.id) await this.db.pushSubs.delete(endpoint);
+  }
+
+  /** Tests: what the mock would target. (Delivery itself is never simulated.) */
+  async pushSubscriptions(): Promise<MockPushSub[]> {
+    return this.db.pushSubs.toArray();
   }
 
   async acceptInvite(req: AcceptInviteRequest): Promise<Session> {
