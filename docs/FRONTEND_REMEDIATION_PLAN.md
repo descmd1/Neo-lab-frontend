@@ -400,7 +400,8 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 | 3 review follow-up | **Complete.** Regression tests added (before-fix runs fail). The intermittent E2E failure was reproduced (6 of 12 full runs, retries off) and traced to one cause, **DEF-027** (open, fix proposed) | 7 Dec 2026 | [Frontend completion report → Batch 3 review follow-up](FRONTEND_COMPLETION_REPORT.md#batch-3-review-follow-up-7-dec-2026) |
 | Merge with `origin/main` (Chris's real-backend connection and desktop layout) | **Complete.** Integrated per the owner's decisions; DEF-028 found (not fixed) | 7 Dec 2026 | [Frontend completion report → Merge](FRONTEND_COMPLETION_REPORT.md#merge-with-originmain-7-dec-2026) |
 | DEF-027 fix (separate, approved; rated High) | **Complete.** 12/12 consecutive clean full runs, retries off; FE-03 and FE-09 VERIFIED (LOCAL) again | 7 Dec 2026 | [Frontend completion report → DEF-027 fix](FRONTEND_COMPLETION_REPORT.md#def-027-fix-service-worker-control-recovery-complete-7-dec-2026) |
-| 4–6 | Not started (awaiting review of the merge and the DEF-027 fix) | — | — |
+| DEF-028 and role changes: decisions approved | **Approach and acceptance criteria documented (§10); not built.** Contract defined (`@pending`), 10 acceptance tests written as expected failures | 7 Dec 2026 | [§10](#10-def-028-and-role-changes-approach-and-acceptance-criteria-for-review-before-batch-4) |
+| 4–6 | Not started (awaiting review of §10) | — | — |
 
 **Batch 0 deviations from this plan (for review):**
 1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.
@@ -430,3 +431,76 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 5. **Demo builds carry a demo VAPID public key** (not connected to any push server) so the screens can be tried. Production has no key and shows "not set up for this shop yet"; the bundle inspection checks that the demo key is absent.
 6. **Found and fixed outside FE-15:** the sync pill said "Sending N" when nothing was being sent (FE-17, code from before Batch 3). Its wording rules moved into `src/lib/sync/pill.ts`; regression test AUD-PILL-01 fails on `20c81be` and passes now.
 7. **Residual risk:** about one E2E test per full run failed intermittently during development, a different one each time, never reproduced in isolation. Root cause unknown; carried to Batch 6 (FE-21). Not masked locally (`retries: 0`); CI's `retries: 1` could mask it.
+
+## 10. DEF-028 and role changes: approach and acceptance criteria (for review before Batch 4)
+
+Status: **documented, not built.** The contract is in `contract.ts` (`@pending`), the service-layer interface in `src/lib/counts/review.ts` (stub), and the acceptance tests are written as expected failures. Implementation starts only after this section is reviewed, and Batch 4 after that.
+
+### 10.1 Owner's decisions (7 Dec 2026)
+
+**DEF-028: High.**
+- Owners and managers can view and confirm stock counts created by other users in the same shop.
+- Attendants can create and view their own counts, but cannot view or confirm another person's count.
+- Both the count creator's identity and the confirmer's identity are kept.
+- Permissions are enforced in the service layer, not only in the UI.
+- Unsynced changes are never submitted under another user's identity.
+- Pending-sync and confirmation states are explicit.
+
+**Role changes.**
+- The backend team (Chris) is asked to include the updated role and permissions in the session-renewal response.
+- The frontend applies them immediately after renewal and removes access to newly restricted functions.
+- The backend remains the final authority.
+
+### 10.2 Approach
+
+**Counts become server objects once sent for review.** Today a count lives only on the phone of the person who made it, and confirming it writes count events directly. New flow:
+
+| Who | Step | Where | State shown |
+|---|---|---|---|
+| Anyone | Count on the phone | Local `counts` table (unchanged) | **Draft** |
+| Attendant (or anyone who wants a second check) | "Send for review" queues `count.submit_for_review` in the outbox **under the counter**; stock is not changed | Outbox → `POST /counts` | **Waiting to send** (own); **Held** if someone else is signed in on that phone |
+| Server | Stores the review for the counter's shop | `GET /counts` | **Awaiting confirmation** |
+| Owner / manager of that shop | Confirm: the server writes one count event per line, author = confirmer, `countedByUserId` = counter, `occurredAt` = when each line was counted (sales after that still apply) | `POST /counts/:id/confirm` | **Confirmed by X at T** |
+| Owner / manager | Or return it with a reason; stock is not changed | `POST /counts/:id/return` | **Returned by X: reason** |
+| Owner / manager | Their own count can still be confirmed directly (today's path) | Count events | Confirmed by themselves |
+
+**Enforcement, three layers:**
+1. **Screens** hide what the role can't do.
+2. **Service layer** (`src/lib/counts/review.ts`, plus a check added to `submitCount`) refuses with `CountPermissionError` before any network call:
+   - attendants confirming anything;
+   - anyone acting on a count that isn't on the server yet;
+   - attendants viewing others' counts.
+3. **Server (and the mock, as the server's stand-in):**
+   - 403 when the counter isn't the token's user (`user_mismatch`) or the shop isn't the token's shop (`wrong_business`);
+   - 403 when an attendant confirms or returns;
+   - 404 for another shop's count, and for an attendant asking for someone else's;
+   - confirm is idempotent; a returned count can't be confirmed (409).
+
+**Shared phones:** sending for review goes through the outbox, so the existing rule applies. Only the signed-in person's own entries are sent; anyone else's are **held**. A manager signed in after an attendant sees the attendant's unsent count as **Held, not yet sent by Amaka** and cannot confirm it until Amaka's phone session has sent it.
+
+**Role changes:** when the renewal response carries `user.role` and `permissions`, `HttpApiClient.refreshOnce` stores them in the profile at once. The existing ownership check (`ensureDataBelongsTo`) then sees a role change, wipes the cached shop data, and re-pulls with the new role's filtering (cost removed for roles without `cost.view`). Screens re-render from `useCan`, so newly restricted functions disappear immediately.
+
+### 10.3 Acceptance criteria (each is a test that exists now as an expected failure)
+
+| # | Criterion | Test |
+|---|---|---|
+| A1 | An attendant sends their count for review; it shows **Waiting to send** offline, then **Awaiting confirmation**; stock is unchanged | AUD-COUNT-01 |
+| A2 | An attendant cannot view or confirm anyone else's count: service layer (`CountPermissionError`) and server (404 / 403) | AUD-COUNT-02 |
+| A3 | An attendant cannot confirm their own count either, and `submitCount` refuses them in the service layer | AUD-COUNT-03 |
+| A4 | A manager, and an owner, see the attendant's count (counter's name shown) and confirm it: stock is set; the count event's author is the confirmer and `countedByUserId` the counter; the review shows both | AUD-COUNT-04 (manager, owner) |
+| A5 | Confirming twice writes stock once; a returned count can't be confirmed (409) and leaves stock alone; the counter sees **Returned** with the reason | AUD-COUNT-05 |
+| A6 | On a shared phone, an attendant's unsent count is **Held** for the manager signed in next: visible, not confirmable, never sent under the manager; it is sent when the attendant signs in again | AUD-COUNT-06 |
+| A7 | The server refuses a count for review sent by anyone but the counter (`user_mismatch`) | AUD-COUNT-07 |
+| A8 | Another shop's owner can neither see nor confirm this shop's counts | AUD-COUNT-08 |
+| A9 | A renewal reporting a lower role and fewer permissions updates the phone at once (role, permissions, `can()`) | AUD-ROLE-05 |
+| A10 | Browser: attendant counts and sends for review → manager sees it and confirms → stock and both names shown; attendant sees no Confirm button and nobody else's counts | E2E, written during implementation |
+| A11 | The usual gates: lint, typecheck, unit, both builds, **12 consecutive clean full browser runs, retries off** | Evidence |
+
+Each `it.fails` above becomes a normal `it`, **unchanged**, when DEF-028 is built. FE-13 stays IMPLEMENTED until A1–A11 pass.
+
+### 10.4 Open points for the backend team (also in the readiness report §4.3)
+
+1. The count-review endpoints and rules (rows 30–33).
+2. `countedByUserId` on count events.
+3. `user.role` and `permissions` in the `POST /auth/refresh` response.
+4. How long a review may wait before it is too old to confirm. Proposed: no limit, but the confirm screen shows how many sales happened since counting.

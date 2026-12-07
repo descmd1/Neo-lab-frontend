@@ -70,8 +70,12 @@ Nothing is **Confirmed** yet.
 | 27 | `POST /audit/device-records` | Server copy of on-phone audit events, such as unsent changes thrown away on a shared phone | FE-04.5 *(Batch 2)* | `DeviceAuditRecord { id, at, deviceId, action: 'outbox.discard', byUserId, ofUserId, counts: Record<string, number>, items: [{ kind, id, productName?, qty?, unitName?, occurredAt }] /* no cost fields */ }` + `Idempotency-Key` | `204` | **Missing** (added in plan revision 2) |
 | 28 | `GET /me` | Who is signed in, their shop, and their permissions | FE-05, FE-10 | — | `{ user { id, displayName, email, phone, role }, business { id, name, currency, timezone }, permissions: string[] /* D-012, e.g. 'cost.view' */ }` | Built against the backend (e310c82); not yet verified by this repo's integration tests |
 | 29 | `POST /auth/reset-password` | Set a new password with a reset code | FE-05 | `{ code, newPassword }` | `204` | Built against the backend (e310c82); not yet verified by this repo's integration tests |
+| 30 | `POST /counts` | Send a finished stock count for review (DEF-028) | FE-13 | `CountReviewRequest { id, businessId, countedByUserId, deviceId, scope, label?, startedAt, submittedAt, lines: [{ productId, unitId, countedQty, countedBase, expectedBase, countedAt }] }` + `Idempotency-Key`. Refuse unless `countedByUserId` = token user (403 `user_mismatch`) and `businessId` = token shop (403 `wrong_business`) | `CountReview` (`awaiting_confirmation`) | **Missing**: DEF-028 contract defined by the frontend (7 Dec 2026), not built on either side |
+| 31 | `GET /counts` | List counts (`?status=`); also `GET /counts/:id` | FE-13 | — | `CountReview[]`. Owner/manager: the shop's; **attendant: own only**; another shop's or (attendant) someone else's id → 404 | **Missing**: DEF-028 contract defined by the frontend (7 Dec 2026), not built on either side |
+| 32 | `POST /counts/:id/confirm` | Confirm a count | FE-13 | `{ deviceId, confirmedAt }` + `Idempotency-Key` | `CountReview` (`confirmed`, `confirmedBy`, `eventIds`). Owner/manager of the same shop only (attendant 403, other shop 404). Writes one count event per line: author = confirmer, `countedByUserId` = counter, `occurredAt` = line's `countedAt`. Already confirmed → returned unchanged; returned → 409 | **Missing**: DEF-028 contract defined by the frontend (7 Dec 2026), not built on either side |
+| 33 | `POST /counts/:id/return` | Send a count back with a reason | FE-13 | `{ reason }` | `CountReview` (`returned`, `returnedBy`, `returnReason`); stock unchanged. Owner/manager only | **Missing**: DEF-028 contract defined by the frontend (7 Dec 2026), not built on either side |
 
-Totals: **29 rows. 0 confirmed. 10 built against the backend** (rows 1–8, 28, 29; merge with `origin/main`, 7 Dec 2026). **12 proposed** (rows 12 and 15 flagged for FE-06/07). **7 missing** (rows 13, 17, 20, 21, 22, 23, 27; row 22 is configuration).
+Totals: **33 rows. 0 confirmed. 10 built against the backend** (rows 1–8, 28, 29; merge with `origin/main`, 7 Dec 2026). **12 proposed** (rows 12 and 15 flagged for FE-06/07). **11 missing** (rows 13, 17, 20, 21, 22, 23, 27, 30–33; row 22 is configuration).
 
 ## 3. Contracts that are missing or need decisions
 
@@ -125,6 +129,17 @@ Totals: **29 rows. 0 confirmed. 10 built against the backend** (rows 1–8, 28, 
 | P6 | Removing a person deletes their subscriptions | Mock does this (AUD-PUSH-11) |
 | P7 | VAPID public key: build-time `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (or `GET /push/config`, row 22). Without it the app shows "not set up for this shop yet" | Production build has no key today |
 | P8 | Alert messages never contain cost (attendants receive them too) | AUD-ALRT-06 |
+
+### 4.3 Requested from the backend team (owner's decisions, 7 Dec 2026)
+
+To be sent to Chris / the backend team. The frontend contract for both is in `contract.ts` (`@pending`); the frontend side is documented in FRONTEND_REMEDIATION_PLAN.md §10 and not built yet.
+
+| # | Request | Why |
+|---|---|---|
+| R1 | **`POST /auth/refresh` returns the person's current `user` (`id`, `displayName`, `role`) and `permissions`** (as `GET /me` does) | When the owner changes someone's role, the phone must apply it at the next renewal and remove newly restricted functions at once. Today the phone keeps the role from sign-in until the next sign-in. The server stays the final authority and must keep enforcing the current role on every call |
+| R2 | **Stock count review**, rows 30–33: owners and managers view and confirm counts made by others in the same shop; attendants create and view their own only and confirm none (D-012 `count.submit`) | DEF-028 (High): attendants' counts can't be confirmed today |
+| R3 | **`countedByUserId` on count events** written by a confirmation (author = confirmer) | Both identities are kept, in the activity log (FE-18) and in reports |
+| R4 | A review is stored **only** if sent by the counter for the counter's shop; an attendant never sees another person's review | Shared phones: unsent changes are never submitted under someone else's identity |
 
 ## 5. Sync integration requirements
 
@@ -194,6 +209,8 @@ None of these can be run until a staging API exists. Each one already exists as 
 | IT-21 | A person's held changes are never accepted under another person's token; `user_mismatch` / `wrong_business` rejections | AUD-SHARE-01/10, AUD-ISO-01/02 | BE-05/10 |
 | IT-22 | Attendant tokens cannot list, invite or remove staff; managers can't invite or remove managers; a role claimed by the client is ignored | AUD-ROLE-01/02 | BE-05/06 |
 | IT-23 | Alerts from `GET /alerts` match the phone's own rules (ids and wording) for a hand-built shop; another shop's alerts are never returned | AUD-ALRT-01/05 | BE-18 |
+| IT-24 | DEF-028: attendant sends a count for review; a manager of the same shop sees and confirms it; stock set; the event's author is the manager and `countedByUserId` the attendant; an attendant can't list, view or confirm others' counts; another shop gets 404 | AUD-COUNT-01…08 (expected failures until built) | Rows 30–33 |
+| IT-25 | Owner demotes a manager to attendant; at the person's next renewal the phone shows attendant permissions (no cost, no reports) without signing in again; the server refuses manager-only calls immediately | AUD-ROLE-05 (expected failure until built) | R1 |
 
 ## 8. Frontend changes affecting integration (change log)
 

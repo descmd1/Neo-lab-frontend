@@ -1,0 +1,70 @@
+﻿
+> afro-inventory-pwa@0.1.0 build:demo
+> node scripts/build.mjs mock
+
+
+▶ DEMO (mock) build
+   ▲ Next.js 15.5.29
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 10.2s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/23) ...
+   Generating static pages (5/23) 
+   Generating static pages (11/23) 
+   Generating static pages (17/23) 
+ ✓ Generating static pages (23/23)
+   Finalizing page optimization ...
+   Collecting build traces ...
+   Exporting (0/2) ...
+ ✓ Exporting (2/2)
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    2.86 kB         155 kB
+├ ○ /_not-found                            993 B         104 kB
+├ ○ /alerts                              5.04 kB         157 kB
+├ ○ /attention                           2.19 kB         154 kB
+├ ○ /count                               8.64 kB         157 kB
+├ ○ /delivery                            5.82 kB         158 kB
+├ ○ /join                                  260 B         157 kB
+├ ○ /login                                 260 B         157 kB
+├ ○ /more                                5.43 kB         158 kB
+├ ○ /products                            3.15 kB         155 kB
+├ ○ /products/catalogue                  4.31 kB         156 kB
+├ ○ /products/edit                       3.82 kB         159 kB
+├ ○ /reports                             6.12 kB         154 kB
+├ ○ /sale                                7.46 kB         156 kB
+├ ○ /signup                                263 B         157 kB
+├ ○ /spoilage                            5.71 kB         157 kB
+├ ○ /staff                               4.69 kB         153 kB
+├ ○ /sync                                7.51 kB         156 kB
+├ ○ /todo                                3.98 kB         110 kB
+├ ○ /units                               4.21 kB         156 kB
+└ ○ /welcome                               262 B         157 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/255-0e5ac6cd71b0e266.js       46.7 kB
+  ├ chunks/4bd1b696-c023c6e3521b1417.js  54.2 kB
+  └ other shared chunks (total)          2.07 kB
+
+
+○  (Static)  prerendered as static content
+
+
+PWA build 2f945850482f
+  precached files: 91
+  total size:      1.54 MB (gzip 0.50 MB)  budget 5.00 MB
+    .js           1283.8 KB
+    .html         166.3 KB
+    .txt          91.1 KB
+    .css          28.1 KB
+    .png          6.5 KB
+    .webmanifest  0.8 KB
+✔ within budget
+
+
+Bundle guard: out-demo (mode=mock)
+  size: 1.55 MB (limit 5 MB) ✔
+  dev/test tooling markers: ✔ none
+  control: mock markers present in demo build: ✔ all 4 found
+build:demo exit=0

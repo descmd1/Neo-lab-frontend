@@ -19,6 +19,10 @@ import type {
   StaffInvite,
   StaffUpdate,
   PushSubscriptionRequest,
+  CountReview,
+  CountReviewStatus,
+  CountConfirmRequest,
+  CountReturnRequest,
   PushUnsubscribeRequest,
 } from './contract';
 import type { SessionProfile } from '../auth/session';
@@ -70,6 +74,16 @@ export interface ApiClient {
   subscribePush(req: PushSubscriptionRequest): Promise<void>;
   /** @pending DELETE /push/subscriptions (row 21). Removing an unknown endpoint is not an error. */
   unsubscribePush(req: PushUnsubscribeRequest): Promise<void>;
+
+  // stock count review (DEF-028, FE-13). @pending rows 31–33; submission is a queued mutation (row 30).
+  /** @pending GET /counts?status=: owner/manager: the shop's counts; attendant: their own only. */
+  listCountReviews(q?: { status?: CountReviewStatus }): Promise<CountReview[]>;
+  /** @pending GET /counts/:id: 404 for another shop's count, or for an attendant, someone else's. */
+  getCountReview(id: string): Promise<CountReview>;
+  /** @pending POST /counts/:id/confirm: owner/manager of the same shop only. */
+  confirmCountReview(id: string, req: CountConfirmRequest): Promise<CountReview>;
+  /** @pending POST /counts/:id/return: owner/manager of the same shop only. */
+  returnCountReview(id: string, req: CountReturnRequest): Promise<CountReview>;
 
   // reports (FE-16)
   getReportSummary(q: ReportQuery): Promise<ReportSummary>;

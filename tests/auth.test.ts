@@ -5,7 +5,7 @@ import { NetworkError, SessionExpiredError, type Session } from '@/lib/api/contr
 import { demoSession, MockApiClient, MockServer } from '@/lib/api/mock/server';
 import { setApi } from '@/lib/api';
 import {
-  __setRefreshStoreForTests, __simulateRestartForTests, getAuthState, getSession, HttpOnlyCookieStore,
+  __setRefreshStoreForTests, __simulateRestartForTests, can, getAuthState, getSession, HttpOnlyCookieStore,
   LocalStorageRefreshStore, markSessionExpired, setSession,
 } from '@/lib/auth/session';
 import { createRenewer } from '@/lib/auth/renewal';
@@ -219,5 +219,28 @@ describe('token storage (DEF-015 frontend part)', () => {
     expect(refreshCall.init.credentials).toBe('include');
     expect(JSON.parse(String(refreshCall.init.body))).toEqual({});
     expect(calls.find((c) => c.path === '/alerts')!.init.credentials).toBe('same-origin');
+  });
+});
+
+/**
+ * Owner's decision (7 Dec 2026): the backend will include the person's current role and permissions in the
+ * session-renewal response (requested from the backend team; readiness report §4.3). The phone must apply them
+ * IMMEDIATELY after renewal and remove access to newly restricted functions. The server stays the authority.
+ * EXPECTED FAILURE until that change is built (HttpApiClient.refreshOnce keeps the role from sign-in today).
+ */
+describe('role change applied at renewal (requested backend change; expected failure until built)', () => {
+  it.fails('AUD-ROLE-05 a renewal that reports a lower role and fewer permissions updates the phone at once', async () => {
+    const owner = { ...session('old-token'), permissions: ['cost.view', 'report.view', 'count.submit', 'staff.manage_attendants'] };
+    setSession(owner);
+    expect(can('owner', 'viewCost')).toBe(true);
+    // The owner demoted this person to attendant; the next renewal says so.
+    routes['/auth/refresh'] = () => json(200, { ...tokens('new-token', 'refresh-2'), user: { id: owner.user.id, displayName: owner.user.name, role: 'attendant' }, permissions: [] });
+    routes['/alerts'] = (init) => (authOf(init) === 'Bearer new-token' ? json(200, []) : json(401, {}));
+    __simulateRestartForTests(); // no access token in memory: the next call renews first
+    await client().listAlerts();
+    expect(getSession()?.user.role).toBe('attendant');
+    expect(getSession()?.permissions).toEqual([]);
+    expect(can('attendant', 'viewCost')).toBe(false);
+    expect(can('attendant', 'submitCount')).toBe(false);
   });
 });

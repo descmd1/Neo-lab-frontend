@@ -192,6 +192,11 @@ export type AdjustmentEvent = EventBase<'adjustment', {
  */
 export type CountEvent = EventBase<'count', {
   countSessionId: UUID;
+  /**
+   * @pending DEF-028: who did the counting, when that is not the event's author. A count confirmed by an owner
+   * or manager is written with `userId` = the confirmer and `countedByUserId` = the person who counted.
+   */
+  countedByUserId?: UUID;
   expectedBase: number; // what this device expected; informational
   countedBase: number;
   unitId: UUID;
@@ -236,6 +241,8 @@ export type Mutation =
   | { kind: 'product.delete'; productId: UUID }
   /** @pending Backend has not confirmed this endpoint (readiness report §2 row 27): POST /audit/device-records. FE-04.5 */
   | { kind: 'audit.record'; record: DeviceAuditRecord }
+  /** @pending DEF-028 (readiness report §2 row 30): POST /counts. Sent only by the person who counted. */
+  | { kind: 'count.submit_for_review'; review: CountReviewRequest }
   | { kind: 'supplier.upsert'; supplier: Supplier }
   | { kind: 'po.upsert'; purchaseOrder: PurchaseOrder };
 
@@ -505,4 +512,78 @@ export class SessionExpiredError extends ApiError {
     super(401, 'session_expired', message);
     this.name = 'SessionExpiredError';
   }
+}
+
+// ---------- STOCK COUNT REVIEW (DEF-028, FE-13): @pending ----------
+// Owner's decision (7 Dec 2026): owners and managers can view and confirm counts made by others in the same shop;
+// attendants create and view their own counts only and confirm none. Both the counter's and the confirmer's
+// identity are kept. The server is the authority for every rule below; the phone checks them too.
+// Rows refer to BACKEND_INTEGRATION_READINESS_REPORT.md §2 (rows 30–33).
+
+export type CountReviewStatus = 'awaiting_confirmation' | 'confirmed' | 'returned';
+
+/** One counted product. `countedAt` is when it was counted: sales after that still apply on top. */
+export interface CountReviewLine {
+  productId: UUID;
+  unitId: UUID;
+  countedQty: number;
+  countedBase: number;
+  /** what the counter's phone expected; informational */
+  expectedBase: number;
+  countedAt: ISODateTime;
+}
+
+/**
+ * @pending (row 30) POST /counts (+ Idempotency-Key = id). Sent only by the person who counted: the server refuses
+ * it (403 user_mismatch) unless `countedByUserId` is the token's user, and (403 wrong_business) unless
+ * `businessId` is the token's shop. Queued in the outbox like any change, so it is held, never sent, while
+ * someone else is signed in on the phone.
+ */
+export interface CountReviewRequest {
+  /** the phone's count session id (client-generated) */
+  id: UUID;
+  businessId: UUID;
+  countedByUserId: UUID;
+  deviceId: string;
+  scope: 'full' | 'partial';
+  label?: string;
+  startedAt: ISODateTime;
+  submittedAt: ISODateTime;
+  lines: CountReviewLine[];
+}
+
+/** @pending (rows 30–33) A count waiting for, or past, confirmation. Never contains cost. */
+export interface CountReview {
+  id: UUID;
+  businessId: UUID;
+  status: CountReviewStatus;
+  countedBy: { id: UUID; name: string };
+  deviceId: string;
+  scope: 'full' | 'partial';
+  label?: string;
+  startedAt: ISODateTime;
+  submittedAt: ISODateTime;
+  lines: CountReviewLine[];
+  confirmedBy?: { id: UUID; name: string };
+  confirmedAt?: ISODateTime;
+  /** the count events the server wrote on confirmation (author = confirmer, countedByUserId = counter) */
+  eventIds?: UUID[];
+  returnedBy?: { id: UUID; name: string };
+  returnedAt?: ISODateTime;
+  returnReason?: string;
+}
+
+/**
+ * @pending (row 32) POST /counts/:id/confirm (+ Idempotency-Key). Owner or manager of the same shop only (attendants:
+ * 403; another shop: 404). Writes one count event per line, then the review is `confirmed`. Confirming an
+ * already-confirmed review returns it unchanged (no second set of events); a returned one: 409.
+ */
+export interface CountConfirmRequest {
+  deviceId: string;
+  confirmedAt: ISODateTime;
+}
+
+/** @pending (row 33) POST /counts/:id/return: owner or manager sends a count back with a reason; nothing is written to stock. */
+export interface CountReturnRequest {
+  reason: string;
 }

@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type { ApiClient, ClientContext } from '../client';
 import {
   ApiError, NetworkError, SessionExpiredError,
-  type AcceptInviteInput, type Business, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
+  type AcceptInviteInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
@@ -76,6 +76,12 @@ export class MockServer {
       this.bc = new BroadcastChannel(CHANNEL);
       this.bc.onmessage = () => { this.stale = true; };
     }
+  }
+
+  /** Tests only: the events this shop's server has accepted (to check who authored them). */
+  async __eventsForTests(): Promise<StockEvent[]> {
+    await this.load();
+    return [...this.events];
   }
 
   private async load(): Promise<void> {
@@ -222,6 +228,7 @@ export class MockServer {
       await this.load();
       const m = this.meta!;
       if (m.mutationIds.includes(mutationId)) return; // idempotent
+      if (mut.kind === 'count.submit_for_review') throw notBuilt();
       if (mut.kind === 'audit.record') {
         const r = mut.record;
         if (userId && r.byUserId !== userId) throw new ApiError(403, 'forbidden', 'An audit record must come from the person who made it.');
@@ -515,6 +522,11 @@ export class MockApiClient implements ApiClient {
   listAlerts() { return this.net(async () => { const { server } = await this.who(); return server.alerts(); }); }
   subscribePush(req: PushSubscriptionRequest) { return this.net(async () => { const { u } = await this.who(); return this.auth.subscribePush(u, req); }); }
   unsubscribePush(req: PushUnsubscribeRequest) { return this.net(async () => { const { u } = await this.who(); return this.auth.unsubscribePush(u, req.endpoint); }); }
+  // DEF-028 stock count review: contract defined, NOT built yet (awaiting review of the approach). Always 501.
+  listCountReviews(_q?: { status?: CountReviewStatus }): Promise<CountReview[]> { return this.net(async () => { throw notBuilt(); }); }
+  getCountReview(_id: string): Promise<CountReview> { return this.net(async () => { throw notBuilt(); }); }
+  confirmCountReview(_id: string, _req: CountConfirmRequest): Promise<CountReview> { return this.net(async () => { throw notBuilt(); }); }
+  returnCountReview(_id: string, _req: CountReturnRequest): Promise<CountReview> { return this.net(async () => { throw notBuilt(); }); }
   getReportSummary(q: ReportQuery) { return this.net(async () => { const { u, server } = await this.who(); return server.report(q, u.role); }); }
   exportCsv(kind: CsvExportKind, q: ReportQuery) {
     return this.net(async () => { const { u, server } = await this.who(); return new Blob([await server.csv(kind, q, u.role)], { type: 'text/csv;charset=utf-8' }); });
@@ -522,6 +534,11 @@ export class MockApiClient implements ApiClient {
   getCostHistory(productId?: string, supplierId?: string) {
     return this.net(async () => { const { u, server } = await this.who(); return u.role === 'attendant' ? [] : server.costHistory(productId, supplierId); });
   }
+}
+
+/** DEF-028: the count-review endpoints are defined (contract.ts) but not built in the mock yet. */
+function notBuilt(): ApiError {
+  return new ApiError(501, 'not_implemented', 'Stock count review (DEF-028) is not built yet.');
 }
 
 export function demoSession(role: Role): Session {

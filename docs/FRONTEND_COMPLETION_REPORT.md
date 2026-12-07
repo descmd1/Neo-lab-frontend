@@ -752,3 +752,29 @@ FE-03 and FE-09 return to **VERIFIED (LOCAL)**.
 
 - Real devices and real slow networks (first install over 3G).
 - Other browsers: all runs used the installed Microsoft Edge 158 (Chromium).
+
+---
+
+## Decisions before Batch 4: DEF-028 and role changes (documented, not built; 7 Dec 2026)
+
+The owner approved the decisions on DEF-028 (now **High**) and on role changes. As agreed, this step **documents** them and adds the acceptance tests; **nothing is implemented yet**. The review of FRONTEND_REMEDIATION_PLAN.md **§10** comes first, then the implementation, then Batch 4.
+
+| Item | Where |
+|---|---|
+| Decisions, approach, enforcement layers, states, acceptance criteria A1–A11 | FRONTEND_REMEDIATION_PLAN.md §10 |
+| API contract (`@pending`): `CountReviewRequest`, `CountReview`, `CountConfirmRequest`, `CountReturnRequest`, the `count.submit_for_review` mutation, `countedByUserId` on count events | `src/lib/api/contract.ts`; readiness report rows 30–33 |
+| Requests to the backend team (role and permissions on renewal; count review; `countedByUserId`; reviews only from the counter) | Readiness report §4.3 (R1–R4); integration tests IT-24, IT-25 |
+| Service-layer interface (stub) and explicit states (`draft`, `waiting_to_send`, `held`, `awaiting_confirmation`, `confirmed`, `returned`) | `src/lib/counts/review.ts` |
+| Acceptance tests, written now as **expected failures** | `tests/audit/count-review.test.ts` (AUD-COUNT-01…08, AUD-COUNT-04 for both manager and owner), `tests/auth.test.ts` (AUD-ROLE-05) |
+
+What the tests cover, as asked:
+- **Permissions:** attendant (A1–A3), manager and owner (A4, A5).
+- **Same shop, across users:** A4–A6.
+- **Shop isolation:** A8.
+- **Identity:** A6 and A7 (nothing sent under someone else's identity).
+- **Role change at renewal:** A9.
+
+How the expected failures fail today:
+- **AUD-ROLE-05** fails for the reason it should: after a renewal reporting "attendant", the phone still says "owner" (checked by running it once as a normal test).
+- **The AUD-COUNT tests** fail at the stubs ("not built yet"); they can only prove their assertions once the code exists.
+- **Stub behaviour:** the mock's count-review endpoints answer 501 `not_implemented`; the HTTP client already calls the proposed paths.
