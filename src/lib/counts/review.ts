@@ -42,6 +42,9 @@ export interface CountReviewItem {
   lines: CountReviewLine[];
   /** true only for an owner or manager, only once the count is on the server and awaiting confirmation */
   canConfirm: boolean;
+  /** the server says stock moved since counting (or the count is old): confirming needs explicit acknowledgement */
+  stale?: boolean;
+  staleReasons?: Array<'movements_since_count' | 'older_than_24h'>;
 }
 
 /** Refused by the service layer (before any network call): wrong role, someone else's count, or not on the server yet. */
@@ -65,9 +68,13 @@ export async function listCounts(): Promise<CountReviewItem[]> {
   throw new NotBuiltError();
 }
 
-/** Owner/manager: confirm a count that is on the server and awaiting confirmation. */
-export async function confirmCount(id: string): Promise<CountReview> {
-  void id;
+/**
+ * Owner/manager: confirm a count that is on the server and awaiting confirmation. A stale count (stock moved since
+ * counting) is confirmed only with `acknowledgeChangesSinceCount: true`, sent after the person has seen the counting
+ * date, the changes since and the warning, and confirmed explicitly.
+ */
+export async function confirmCount(id: string, opts: { acknowledgeChangesSinceCount?: boolean } = {}): Promise<CountReview> {
+  void id; void opts;
   throw new NotBuiltError();
 }
 

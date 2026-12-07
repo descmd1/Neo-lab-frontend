@@ -34,9 +34,10 @@ import {
  *  POST   /audit/device-records            DeviceAuditRecord (Idempotency-Key header) → 204                PENDING
  *  POST   /push/subscriptions              PushSubscriptionRequest → 204 (upsert by endpoint)              PENDING
  *  DELETE /push/subscriptions              { endpoint } → 204                                              PENDING
- *  POST   /counts                          CountReviewRequest (Idempotency-Key) → CountReview               PENDING (DEF-028)
- *  GET    /counts?status= | GET /counts/:id → CountReview[] | CountReview                                PENDING (DEF-028)
- *  POST   /counts/:id/confirm | /return    CountConfirmRequest | CountReturnRequest → CountReview          PENDING (DEF-028)
+ *  POST   /stock/counts                    CountReviewRequest (Idempotency-Key) → CountReview               PENDING (DEF-028)
+ *  GET    /stock/counts?status= | /stock/counts/:id → CountReview[] | CountReview                        PENDING (DEF-028)
+ *  POST   /stock/counts/:id/confirm | /return  CountConfirmRequest | CountReturnRequest → CountReview      PENDING (DEF-028)
+ *  (quantities in these routes are decimal strings, backend D-055)
  *  PUT    /suppliers/:id                   Supplier                                  (Idempotency-Key header)
  *  PUT    /purchase-orders/:id             PurchaseOrder                             (Idempotency-Key header)
  *  GET    /catalogue/templates             → CatalogueTemplate[]
@@ -61,10 +62,10 @@ export const PENDING_ENDPOINTS = [
   'DELETE /products/:id',
   'POST /push/subscriptions',
   'DELETE /push/subscriptions',
-  'POST /counts',
-  'GET /counts',
-  'POST /counts/:id/confirm',
-  'POST /counts/:id/return',
+  'POST /stock/counts',
+  'GET /stock/counts',
+  'POST /stock/counts/:id/confirm',
+  'POST /stock/counts/:id/return',
 ] as const;
 
 /** Backend token response (register, login, accept-invite, refresh). */
@@ -271,7 +272,7 @@ export class HttpApiClient implements ApiClient {
       case 'product.create': return this.request<void>('POST', '/products', { ...m.product, id: m.productId }, k); // @pending
       case 'product.delete': return this.request<void>('DELETE', `/products/${m.productId}`, undefined, k); // @pending
       case 'audit.record': return this.request<void>('POST', '/audit/device-records', m.record, k); // @pending
-      case 'count.submit_for_review': return this.request<void>('POST', '/counts', m.review, k); // @pending DEF-028
+      case 'count.submit_for_review': return this.request<void>('POST', '/stock/counts', m.review, k); // @pending DEF-028
       case 'supplier.upsert': return this.request<void>('PUT', `/suppliers/${m.supplier.id}`, m.supplier, k);
       case 'po.upsert': return this.request<void>('PUT', `/purchase-orders/${m.purchaseOrder.id}`, m.purchaseOrder, k);
     }
@@ -290,13 +291,13 @@ export class HttpApiClient implements ApiClient {
   unsubscribePush(req: PushUnsubscribeRequest) { return this.request<void>('DELETE', '/push/subscriptions', req); }
   // ---------- stock count review (DEF-028) @pending ----------
   listCountReviews(q: { status?: CountReviewStatus } = {}) {
-    return this.request<CountReview[]>('GET', `/counts${q.status ? `?status=${q.status}` : ''}`);
+    return this.request<CountReview[]>('GET', `/stock/counts${q.status ? `?status=${q.status}` : ''}`);
   }
-  getCountReview(id: string) { return this.request<CountReview>('GET', `/counts/${encodeURIComponent(id)}`); }
+  getCountReview(id: string) { return this.request<CountReview>('GET', `/stock/counts/${encodeURIComponent(id)}`); }
   confirmCountReview(id: string, req: CountConfirmRequest) {
-    return this.request<CountReview>('POST', `/counts/${encodeURIComponent(id)}/confirm`, req, { idempotencyKey: `confirm:${id}` });
+    return this.request<CountReview>('POST', `/stock/counts/${encodeURIComponent(id)}/confirm`, req, { idempotencyKey: `confirm:${id}` });
   }
-  returnCountReview(id: string, req: CountReturnRequest) { return this.request<CountReview>('POST', `/counts/${encodeURIComponent(id)}/return`, req); }
+  returnCountReview(id: string, req: CountReturnRequest) { return this.request<CountReview>('POST', `/stock/counts/${encodeURIComponent(id)}/return`, req); }
   getReportSummary(q: ReportQuery) {
     return this.request<ReportSummary>('GET', `/reports/summary?from=${q.from}&to=${q.to}`);
   }

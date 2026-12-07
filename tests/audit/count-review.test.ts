@@ -2,11 +2,11 @@ import 'fake-indexeddb/auto'; // must load before Dexie
 import { describe, expect, it } from 'vitest';
 import type { CountReviewRequest, StockEvent } from '@/lib/api/contract';
 import { setNetworkSim } from '@/lib/api/mock/network';
-import { getSession } from '@/lib/auth/session';
+import { can, getSession, type Permission } from '@/lib/auth/session';
 import { signIn, signOut } from '@/lib/auth/account';
 import { confirmCount, CountPermissionError, listCounts, returnCount, sendCountForReview } from '@/lib/counts/review';
 import { db, deviceId } from '@/lib/db/local-db';
-import { submitCount } from '@/lib/sync/actions';
+import { recordSale, submitCount } from '@/lib/sync/actions';
 import { pullChanges, syncNow } from '@/lib/sync/engine';
 import { loadLocalView } from '@/lib/sync/local-stock';
 import { acct, loginAs, phone, registerAccountSetup, signInAs, uid } from './account-helpers';
@@ -246,5 +246,59 @@ describe('DEF-028 shop isolation', () => {
     expect(await acct.client.listCountReviews()).toEqual([]);
     await expect(acct.client.getCountReview(c.id)).rejects.toMatchObject({ status: 404 });
     await expect(acct.client.confirmCountReview(c.id, { deviceId: deviceId(), confirmedAt: new Date().toISOString() })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('DEF-028 contract agreed with the backend (7 Dec 2026)', () => {
+  it.fails('AUD-COUNT-09 quantities travel as exact decimal strings (D-055): sent as strings, read back unchanged', async () => {
+    const amaka = await signInAs('attendant');
+    await pullChanges();
+    const view = await loadLocalView();
+    const product = view.products[0];
+    const unit = product.units.find((u) => u.factor === 1) ?? product.units[0];
+    const now = new Date().toISOString();
+    const id = uid('count');
+    await db().counts.put({
+      id, scope: 'partial', status: 'counting', startedAt: now, userId: amaka.user.id, productIds: [product.id], label: 'Decimals',
+      lines: { [product.id]: { productId: product.id, unitId: unit.id, qty: 0.125, countedBase: 0.125, countedAt: now, expectedBase: 1000000 } },
+    });
+    setNetworkSim({ offline: true });
+    await sendCountForReview(id);
+    const queued = (await queuedReviews(id))[0]!;
+    const line = queued.mutation?.kind === 'count.submit_for_review' ? queued.mutation.review.lines[0] : undefined;
+    expect(line).toMatchObject({ countedQty: '0.125', countedBase: '0.125', expectedBase: '1000000' });
+    setNetworkSim({ offline: false });
+    await syncNow();
+    expect((await acct.client.getCountReview(id)).lines[0]).toMatchObject({ countedQty: '0.125', countedBase: '0.125' });
+  });
+
+  it.fails('AUD-ROLE-06 the phone knows count.request_review (all roles) next to the unchanged count.submit, and the demo backend matches the real one for attendants', async () => {
+    const attendant = await loginAs('attendant');
+    expect(attendant.permissions).toEqual(['sale.record', 'stock.spoilage', 'count.enter', 'count.request_review']);
+    for (const role of ['owner', 'manager', 'attendant'] as const) {
+      expect(can(role, 'requestCountReview' as Permission)).toBe(true);
+    }
+    expect(can('attendant', 'submitCount')).toBe(false);
+    expect(can('manager', 'submitCount')).toBe(true);
+  });
+});
+
+describe('DEF-028 old (stale) counts: owner\'s decision of 7 Dec 2026', () => {
+  it.fails('AUD-COUNT-10 a count with sales since counting is stale: changes shown, refused without explicit acknowledgement, both times kept', async () => {
+    const c = await attendantCountOnServer(7);
+    await signInAs('manager');
+    await pullChanges();
+    const view = await loadLocalView();
+    const product = view.products.find((p) => p.id === c.productId)!;
+    await recordSale(product, product.units.find((u) => u.factor === 1) ?? product.units[0], 1); // after the count
+    await syncNow();
+    const item = (await listCounts()).find((x) => x.id === c.id)!;
+    expect(item).toMatchObject({ state: 'awaiting_confirmation', stale: true, staleReasons: ['movements_since_count'] });
+    expect(item.lines[0].changesSinceCount).toMatchObject({ salesBase: '1', movementCount: 1 });
+    await expect(confirmCount(c.id)).rejects.toMatchObject({ status: 409, code: 'stale_count_unacknowledged' });
+    const review = await confirmCount(c.id, { acknowledgeChangesSinceCount: true });
+    expect(review.status).toBe('confirmed');
+    expect(review.lines[0].countedAt).not.toBe(review.confirmedAt); // counting time and confirmation time kept apart
+    expect(Date.parse(review.confirmedAt!)).toBeGreaterThan(Date.parse(review.lines[0].countedAt));
   });
 });

@@ -778,3 +778,28 @@ How the expected failures fail today:
 - **AUD-ROLE-05** fails for the reason it should: after a renewal reporting "attendant", the phone still says "owner" (checked by running it once as a normal test).
 - **The AUD-COUNT tests** fail at the stubs ("not built yet"); they can only prove their assertions once the code exists.
 - **Stub behaviour:** the mock's count-review endpoints answer 501 `not_implemented`; the HTTP client already calls the proposed paths.
+
+### Update: API decisions after the backend readiness audit (7 Dec 2026)
+
+The owner approved the backend audit's approach. Still **documented, not built**:
+- **Frontend contract** (`contract.ts`, `http-client.ts`, `@pending`):
+  - paths moved to `/stock/counts`;
+  - count-review quantities are decimal strings (`DecimalString`, backend D-055);
+  - the counter is derived by the server from the token (a mismatch → 403 `user_mismatch`);
+  - the confirm request's device and time are informational.
+- **Readiness report:** rows 30–33 updated and row 34 added (the existing variance read, to be restricted). §4.3 now records the agreed requests R1–R7.
+- **Backend plan:** new [DEF028_BACKEND_IMPLEMENTATION_PLAN.md](DEF028_BACKEND_IMPLEMENTATION_PLAN.md), batches B1–B5. Starting point: backend `origin/staging` at `885353b`, re-checked as still the head and CI green.
+- **Acceptance criteria:** A1 and A7 reworded; **A12** (decimal strings) and **A13** (`count.request_review`, attendant permissions matching the real backend) added. New expected-failure tests **AUD-COUNT-09** and **AUD-ROLE-06**; AUD-ROLE-06 was run once as a normal test and fails for the expected reason: the demo backend gives attendants `[]`.
+
+### Update: remaining DEF-028 decisions resolved (7 Dec 2026)
+
+Still **documented, not built**:
+- **The four decisions:**
+  - the OpenAPI spec and client are regenerated in backend B1 and B4;
+  - confirmation event ids are deterministic, with a database-level uniqueness guard;
+  - old counts can be confirmed, with the counting date, the changes since the count, a stale warning and explicit server-enforced acknowledgement (409 `stale_count_unacknowledged`), and counting and confirmation times kept apart;
+  - a pending review is visible only to its counter and to owners and managers of the shop.
+- **Where they're recorded:** in the backend plan (B1, B3, B4), the frontend contract (`changesSinceCount`, `stale`, `staleReasons`, `acknowledgeChangesSinceCount`) and the readiness report (R8–R11).
+- **New acceptance criteria:** A14–A16; new expected-failure test **AUD-COUNT-10**.
+- **A separate compatibility task** for backend `main` vs `staging` (C1–C7) is in [COMPATIBILITY_BACKEND_MAIN_VS_STAGING.md](COMPATIBILITY_BACKEND_MAIN_VS_STAGING.md). It is not part of DEF-028, and the frontend's integration target stays as it is.
+

@@ -76,13 +76,13 @@ export interface ApiClient {
   unsubscribePush(req: PushUnsubscribeRequest): Promise<void>;
 
   // stock count review (DEF-028, FE-13). @pending rows 31–33; submission is a queued mutation (row 30).
-  /** @pending GET /counts?status=: owner/manager: the shop's counts; attendant: their own only. */
+  /** @pending GET /stock/counts?status=: owner/manager: the shop's counts; attendant: their own only. */
   listCountReviews(q?: { status?: CountReviewStatus }): Promise<CountReview[]>;
-  /** @pending GET /counts/:id: 404 for another shop's count, or for an attendant, someone else's. */
+  /** @pending GET /stock/counts/:id: 404 for another shop's count, or for an attendant, someone else's. */
   getCountReview(id: string): Promise<CountReview>;
-  /** @pending POST /counts/:id/confirm: owner/manager of the same shop only. */
+  /** @pending POST /stock/counts/:id/confirm: needs count.submit (owner/manager of the same shop). */
   confirmCountReview(id: string, req: CountConfirmRequest): Promise<CountReview>;
-  /** @pending POST /counts/:id/return: owner/manager of the same shop only. */
+  /** @pending POST /stock/counts/:id/return: needs count.submit (owner/manager of the same shop). */
   returnCountReview(id: string, req: CountReturnRequest): Promise<CountReview>;
 
   // reports (FE-16)

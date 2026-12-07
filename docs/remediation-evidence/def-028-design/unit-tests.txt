@@ -11,180 +11,197 @@ Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
 
  RUN  v5.1.2 C:/project/personal/Neo-lab-frontend
 
- ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-01 attendant pull has no cost fields anywhere 350ms
- ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-01 alerts worked out on the phone match the shop's exactly (same ids and wording) 430ms
- ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-02 attendant cannot read reports or any CSV export 32ms
- ✓ tests/audit/count-review.test.ts > DEF-028 attendant: own counts only, never confirms > AUD-COUNT-01 an attendant sends their count for review: "waiting to send" offline, then "awaiting confirmation"; stock unchanged 500ms
- ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-01 offline sales survive an app restart and sync exactly once 611ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-01 an expired token (401) on a catalogue change must be retried, not thrown away (DEF-010) 436ms
- ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > queues offline, syncs once online, and never duplicates on retry 665ms
- ✓ tests/audit/shared-phone.test.ts > sync boundary: changes are never sent under another person (FE-04.5) > AUD-SHARE-01 Amaka's queued changes are held while Ngozi is signed in, then sent when Amaka signs in again 790ms
- ✓ tests/audit/count-review.test.ts > DEF-028 attendant: own counts only, never confirms > AUD-COUNT-02 an attendant cannot view or confirm anyone else's count, in the service layer or on the server 281ms
- ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-02 online: "current"; offline: "saved" with the last check time; reconnecting: "current" again 390ms
- ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-03 attendant cannot delete products or edit catalogue (mutations rejected) 525ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-02 a rejected new product does not linger on the phone after the next sync (DEF-017) 455ms
- ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-02 crash after push but before pull: restart + resend creates no duplicates 494ms
- ✓ tests/audit/count-review.test.ts > DEF-028 attendant: own counts only, never confirms > AUD-COUNT-03 an attendant cannot confirm their own count either (service layer, server), and submitCount refuses them 313ms
- ✓ tests/audit/shared-phone.test.ts > sync boundary: changes are never sent under another person (FE-04.5) > AUD-SHARE-01b a queued product change (mutation) is held too 340ms
- ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > same batch sent twice creates no duplicates (BE-10) 514ms
- ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-02b the instant saved list (shown while asking the shop) is labelled "checking" and carries the last check time 351ms
- ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-02 sign-out with unsent changes is refused until a choice is made 250ms
- ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-03 flaky network mid-sync: events stay pending (not rejected) and retry later 310ms
- ✓ tests/audit/count-review.test.ts > DEF-028 owners and managers: view and confirm others' counts in the same shop; both identities kept > AUD-COUNT-04 a manager sees the attendant's count and confirms it: stock set, counter and confirmer both recorded 224ms
- ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-04 attendant may void only their own sale within 10 minutes 572ms
- ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-03 offline, the saved list includes this phone's own unsent changes 277ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-02b "Try again" on a refused new product puts it back and it syncs once allowed 471ms
- ✓ tests/audit/count-review.test.ts > DEF-028 owners and managers: view and confirm others' counts in the same shop; both identities kept > AUD-COUNT-04 a owner sees the attendant's count and confirms it: stock set, counter and confirmer both recorded 220ms
- ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > week-3 gate: two offline devices sell the same item, then merge cleanly with a flag 575ms
- ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-04 two concurrent pushes of the same outbox do not double-count 472ms
- ✓ tests/audit/count-review.test.ts > DEF-028 owners and managers: view and confirm others' counts in the same shop; both identities kept > AUD-COUNT-05 confirming twice writes stock once; a returned count can't be confirmed and leaves stock alone 371ms
- ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-04 read marks and the alerts cache belong to the person: gone after switching 505ms
- ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-03 "keep": signed out, cached shop data wiped, the change stays and is sent at the next sign-in 605ms
- ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05 attendant cannot resolve a conflict by voiding a sale or adjusting stock (DEF-004) 639ms
- ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06a the attendant who counted sees their own held count when they sign in again, and it is sent under their own identity 299ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-03 stopping the sync loop removes every listener it added (DEF-019) 720ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-01 demo seed contains no events dated in the future 56ms
- ✓ tests/audit/alerts.test.ts > isolation and roles > AUD-ALRT-05 another shop never sees the demo shop's alerts, online or offline 349ms
- ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > undo removes an unsynced sale, voids a synced one 631ms
- ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-04 "discard": changes thrown away, audit record kept on the phone (no cost) and delivered to the server 425ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-01b same check at 06:30, before the seeded 07:00–08:00 deliveries (reproduces DEF-016 at any hour) 115ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-02 the seed still includes today's deliveries (dated no later than now) and near-expiry stock for the alerts demo 64ms
- ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06b a different attendant of the same shop cannot see the held count, nor send or confirm it 295ms
- ✓ tests/audit/alerts.test.ts > isolation and roles > AUD-ALRT-06 an attendant gets stock alerts but never cost 209ms
- ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05b direct calls to the mock service: every resolution action is refused for attendants and nothing changes 454ms
- ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > attendants never receive cost fields (BE-05 mirror) 241ms
- ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-05 undo pressed while that sale is being sent: server must not keep the sale (DEF-003) 835ms
- ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-04b signOut("discard") throws changes away, keeps the audit trail, and signs out 312ms
- ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06c a manager of the same shop sees that the count is held (and by whom), but cannot send or confirm it until the attendant submits it 250ms
- ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > stock-in creates a batch with cost and expiry 359ms
- ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > backoff grows and caps 1ms
- ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06c a owner of the same shop sees that the count is held (and by whom), but cannot send or confirm it until the attendant submits it 269ms
- ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05c a owner can still resolve conflicts 533ms
- ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-05 only an owner or manager may throw away someone else's changes; the mock server checks too 459ms
- ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06d someone from another shop, signed in on that phone, cannot see or act on the held count; nothing reaches either shop's server 183ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-01 three devices sell the same item offline; all sales kept, oversell flagged not overwritten 835ms
- ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-06 the device audit trail survives sign-out and switching person 196ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-02 clock skew is measured from the server time on every pull and stored (DEF-012, frontend part) 185ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-02b skew maths and wording: small drift is ignored, large differences are explained 1ms
- ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05c a manager can still resolve conflicts 375ms
- ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-01 registering creates a new shop with its own empty data and chosen currency 111ms
- ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-02 registering refuses an email already in use, a missing registration code, and bad input 22ms
- ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-03 sign-in checks the password and accepts an email, or a phone number in any common format 20ms
- ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-04 owner invites an attendant; the code creates their account in the same shop, once 27ms
- ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-05 an expired or revoked code is refused, and joining needs a phone or an email 19ms
- ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06e authorship is never transferred: the queued entry keeps the counter, and the server shows the attendant as the counter 219ms
- ✓ tests/audit/shared-phone.test.ts > cached data never crosses people or shops (FE-10.2) > AUD-SHARE-07 owner's cached data (costs, sales list, report and catalogue caches) is gone for the attendant 269ms
- ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-06 after an owner used this phone, an attendant session must not keep cost data on the device 201ms
- ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-06 a reset code from the owner sets a new password, once 21ms
- ✓ tests/audit/accounts.test.ts > role restrictions enforced by the mock service (FE-10 / BE-05, D-012) > AUD-ROLE-01 staff rules: attendants none; managers attendants only; nobody changes the owner or themselves 19ms
- ✓ tests/audit/count-review.test.ts > DEF-028 identity on the server > AUD-COUNT-07 the server refuses a count for review sent by someone other than the counter 170ms
- ✓ tests/products.test.ts > product form (FE-06) > requires a name and a category, and blocks duplicate names (case-insensitive) 16ms
- ✓ tests/products.test.ts > product form (FE-06) > builds a product and patches only what changed 5ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-01 attendant pull has no cost fields anywhere 995ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-02 attendant cannot read reports or any CSV export 73ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 attendant: own counts only, never confirms > AUD-COUNT-01 an attendant sends their count for review: "waiting to send" offline, then "awaiting confirmation"; stock unchanged 1217ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-01 offline sales survive an app restart and sync exactly once 1337ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-01 an expired token (401) on a catalogue change must be retried, not thrown away (DEF-010) 1189ms
+ ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-01 alerts worked out on the phone match the shop's exactly (same ids and wording) 1325ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 attendant: own counts only, never confirms > AUD-COUNT-02 an attendant cannot view or confirm anyone else's count, in the service layer or on the server 692ms
+ ✓ tests/audit/shared-phone.test.ts > sync boundary: changes are never sent under another person (FE-04.5) > AUD-SHARE-01 Amaka's queued changes are held while Ngozi is signed in, then sent when Amaka signs in again 2006ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > queues offline, syncs once online, and never duplicates on retry 1559ms
+ ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-02 online: "current"; offline: "saved" with the last check time; reconnecting: "current" again 748ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-03 attendant cannot delete products or edit catalogue (mutations rejected) 1072ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-02 a rejected new product does not linger on the phone after the next sync (DEF-017) 856ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 attendant: own counts only, never confirms > AUD-COUNT-03 an attendant cannot confirm their own count either (service layer, server), and submitCount refuses them 669ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-02 crash after push but before pull: restart + resend creates no duplicates 1645ms
+ ✓ tests/audit/shared-phone.test.ts > sync boundary: changes are never sent under another person (FE-04.5) > AUD-SHARE-01b a queued product change (mutation) is held too 901ms
+ ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-02b the instant saved list (shown while asking the shop) is labelled "checking" and carries the last check time 786ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 owners and managers: view and confirm others' counts in the same shop; both identities kept > AUD-COUNT-04 a manager sees the attendant's count and confirms it: stock set, counter and confirmer both recorded 582ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > same batch sent twice creates no duplicates (BE-10) 1191ms
+ ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-03 offline, the saved list includes this phone's own unsent changes 646ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-04 attendant may void only their own sale within 10 minutes 1318ms
+ ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-02 sign-out with unsent changes is refused until a choice is made 688ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-03 flaky network mid-sync: events stay pending (not rejected) and retry later 844ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 owners and managers: view and confirm others' counts in the same shop; both identities kept > AUD-COUNT-04 a owner sees the attendant's count and confirms it: stock set, counter and confirmer both recorded 584ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-02b "Try again" on a refused new product puts it back and it syncs once allowed 1274ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 owners and managers: view and confirm others' counts in the same shop; both identities kept > AUD-COUNT-05 confirming twice writes stock once; a returned count can't be confirmed and leaves stock alone 511ms
+ ✓ tests/audit/alerts.test.ts > alerts centre: current when online, saved (worked out on the phone) when offline > AUD-ALRT-04 read marks and the alerts cache belong to the person: gone after switching 714ms
+ ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-03 "keep": signed out, cached shop data wiped, the change stays and is sent at the next sign-in 956ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05 attendant cannot resolve a conflict by voiding a sale or adjusting stock (DEF-004) 1059ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-04 two concurrent pushes of the same outbox do not double-count 907ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > week-3 gate: two offline devices sell the same item, then merge cleanly with a flag 1463ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ENG: sync engine edge cases > AUD-ENG-03 stopping the sync loop removes every listener it added (DEF-019) 1431ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06a the attendant who counted sees their own held count when they sign in again, and it is sent under their own identity 739ms
+ ✓ tests/audit/alerts.test.ts > isolation and roles > AUD-ALRT-05 another shop never sees the demo shop's alerts, online or offline 762ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-01 demo seed contains no events dated in the future 214ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-01b same check at 06:30, before the seeded 07:00–08:00 deliveries (reproduces DEF-016 at any hour) 201ms
+ ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-04 "discard": changes thrown away, audit record kept on the phone (no cost) and delivered to the server 917ms
+ ✓ tests/audit/alerts.test.ts > isolation and roles > AUD-ALRT-06 an attendant gets stock alerts but never cost 476ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05b direct calls to the mock service: every resolution action is refused for attendants and nothing changes 892ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SEED: demo data (DEF-016) > AUD-SEED-02 the seed still includes today's deliveries (dated no later than now) and near-expiry stock for the alerts demo 134ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > undo removes an unsynced sale, voids a synced one 903ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06b a different attendant of the same shop cannot see the held count, nor send or confirm it 606ms
+ ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-04b signOut("discard") throws changes away, keeps the audit trail, and signs out 395ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-05 undo pressed while that sale is being sent: server must not keep the sale (DEF-003) 1347ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06c a manager of the same shop sees that the count is held (and by whom), but cannot send or confirm it until the attendant submits it 374ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > attendants never receive cost fields (BE-05 mirror) 472ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05c a owner can still resolve conflicts 771ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06c a owner of the same shop sees that the count is held (and by whom), but cannot send or confirm it until the attendant submits it 458ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > stock-in creates a batch with cost and expiry 642ms
+ ✓ tests/sync.test.ts > sync engine (FE-04 done-when: offline events reach server once, no duplicates) > backoff grows and caps 2ms
+ ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-05 only an owner or manager may throw away someone else's changes; the mock server checks too 844ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06d someone from another shop, signed in on that phone, cannot see or act on the held count; nothing reaches either shop's server 354ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-05c a manager can still resolve conflicts 668ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-01 three devices sell the same item offline; all sales kept, oversell flagged not overwritten 1573ms
+ ✓ tests/audit/shared-phone.test.ts > sign-out keeps or discards unsent changes only by explicit choice > AUD-SHARE-06 the device audit trail survives sign-out and switching person 337ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 shared phone: a held (unsent) count, owner's correction of 7 Dec 2026 > AUD-COUNT-06e authorship is never transferred: the queued entry keeps the counter, and the server shows the attendant as the counter 456ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-02 clock skew is measured from the server time on every pull and stored (DEF-012, frontend part) 355ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-SYNC: multi-device and phone clock > AUD-SYNC-02b skew maths and wording: small drift is ignored, large differences are explained 3ms
+ ✓ tests/audit/roles.test.ts > AUD-RBAC: attendant restrictions enforced by the (mock) API, not just hidden UI (BE-05 / FE-10) > AUD-RBAC-06 after an owner used this phone, an attendant session must not keep cost data on the device 450ms
+ ✓ tests/audit/shared-phone.test.ts > cached data never crosses people or shops (FE-10.2) > AUD-SHARE-07 owner's cached data (costs, sales list, report and catalogue caches) is gone for the attendant 407ms
+ ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-01 registering creates a new shop with its own empty data and chosen currency 178ms
+ ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-02 registering refuses an email already in use, a missing registration code, and bad input 41ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 identity on the server > AUD-COUNT-07 the server refuses a count for review sent by someone other than the counter 355ms
+ ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-03 sign-in checks the password and accepts an email, or a phone number in any common format 14ms
+ ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-04 owner invites an attendant; the code creates their account in the same shop, once 78ms
+ ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-05 an expired or revoked code is refused, and joining needs a phone or an email 30ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE14 near-expiry and low-stock lists match server alerts (FE-14 done-when) 450ms
+ ✓ tests/audit/shared-phone.test.ts > cached data never crosses people or shops (FE-10.2) > AUD-SHARE-08 another shop's held changes are invisible: not shown, not counted, not discardable 381ms
+ ✓ tests/audit/accounts.test.ts > register, sign-in and invites (FE-05; mock with the real API shapes) > AUD-ACCT-06 a reset code from the owner sets a new password, once 32ms
+ ✓ tests/audit/accounts.test.ts > role restrictions enforced by the mock service (FE-10 / BE-05, D-012) > AUD-ROLE-01 staff rules: attendants none; managers attendants only; nobody changes the owner or themselves 29ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 shop isolation > AUD-COUNT-08 another shop's owner can neither see nor confirm this shop's counts 312ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE11 a delivery for a product created offline syncs in the right order 507ms
+ ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE07 [OPEN: DEF-011, Batch 5] catalogue has enough items to add 30 products from it (FE-07 done-when) 20ms
+ ✓ tests/audit/accounts.test.ts > role restrictions enforced by the mock service (FE-10 / BE-05, D-012) > AUD-ROLE-02 the role comes from the mock registry, not from what the phone claims 553ms
+ ✓ tests/products.test.ts > product form (FE-06) > requires a name and a category, and blocks duplicate names (case-insensitive) 12ms
+ ✓ tests/products.test.ts > product form (FE-06) > builds a product and patches only what changed 3ms
  ✓ tests/products.test.ts > product form (FE-06) > searches by name, category or exact SKU 1ms
  ✓ tests/products.test.ts > product form (FE-06) > shrinks photos to fit 480 px without scaling small ones up 1ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE14 near-expiry and low-stock lists match server alerts (FE-14 done-when) 219ms
- ✓ tests/audit/count-review.test.ts > DEF-028 shop isolation > AUD-COUNT-08 another shop's owner can neither see nor confirm this shop's counts 244ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE11 a delivery for a product created offline syncs in the right order 315ms
- ✓ tests/audit/engine-acceptance.test.ts > AUD-ACC: acceptance criteria checkable in code > AUD-ACC-FE07 [OPEN: DEF-011, Batch 5] catalogue has enough items to add 30 products from it (FE-07 done-when) 12ms
- ✓ tests/audit/accounts.test.ts > role restrictions enforced by the mock service (FE-10 / BE-05, D-012) > AUD-ROLE-02 the role comes from the mock registry, not from what the phone claims 341ms
- ✓ tests/audit/shared-phone.test.ts > cached data never crosses people or shops (FE-10.2) > AUD-SHARE-08 another shop's held changes are invisible: not shown, not counted, not discardable 284ms
- ✓ tests/audit/accounts.test.ts > role restrictions enforced by the mock service (FE-10 / BE-05, D-012) > AUD-ROLE-03 a deactivated person loses access at once: their calls end the session, and they cannot sign in until reactivated 54ms
- ✓ tests/audit/shared-phone.test.ts > cached data never crosses people or shops (FE-10.2) > AUD-SHARE-09 expired session, then someone else signs in: the first person's changes stay held, never sent 298ms
- ✓ tests/products.test.ts > product create / delete sync (FE-06) > creates offline, shows straight away, reaches the server once 579ms
- ✓ tests/audit/accounts.test.ts > role restrictions enforced by the mock service (FE-10 / BE-05, D-012) > AUD-ROLE-04 D-012: attendants cannot record deliveries or confirm counts, on the phone or on the server 319ms
- ✓ tests/audit/shared-phone.test.ts > cached data never crosses people or shops (FE-10.2) > AUD-SHARE-10 pushing directly while signed in as someone else still never sends the held change 211ms
- ✓ tests/audit/accounts.test.ts > cross-user and cross-shop access on the mock server (FE-10.2 / readiness A9) > AUD-ISO-01 a shop never sees or receives another shop's data 268ms
- ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-01 five parallel requests that get 401 share exactly one renewal 122ms
- ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-02 a server that always answers 401 gets 1 renewal + 1 retry, then the session expires (no loop) 8ms
- ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-03 renewal hit by network errors: 3 attempts in total, then NetworkError; session kept 11ms
- ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-03b default backoff between renewal attempts is 1 s then 3 s 1ms
- ✓ tests/products.test.ts > product create / delete sync (FE-06) > edits and soft-deletes; deleted products disappear from lists 450ms
- ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-01 state rules 40ms
- ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-02 reading the state never asks the browser for permission 56ms
- ✓ tests/writeoff.test.ts > write-off checks (FE-12) > spoilage always takes away, in base units 8ms
+ ✓ tests/audit/shared-phone.test.ts > cached data never crosses people or shops (FE-10.2) > AUD-SHARE-09 expired session, then someone else signs in: the first person's changes stay held, never sent 550ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 contract agreed with the backend (7 Dec 2026) > AUD-COUNT-09 quantities travel as exact decimal strings (D-055): sent as strings, read back unchanged 489ms
+ ✓ tests/audit/accounts.test.ts > role restrictions enforced by the mock service (FE-10 / BE-05, D-012) > AUD-ROLE-03 a deactivated person loses access at once: their calls end the session, and they cannot sign in until reactivated 48ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 contract agreed with the backend (7 Dec 2026) > AUD-ROLE-06 the phone knows count.request_review (all roles) next to the unchanged count.submit, and the demo backend matches the real one for attendants 13ms
+ ✓ tests/audit/count-review.test.ts > DEF-028 old (stale) counts: owner's decision of 7 Dec 2026 > AUD-COUNT-10 a count with sales since counting is stale: changes shown, refused without explicit acknowledgement, both times kept 391ms
+ ✓ tests/audit/shared-phone.test.ts > cached data never crosses people or shops (FE-10.2) > AUD-SHARE-10 pushing directly while signed in as someone else still never sends the held change 449ms
+ ✓ tests/audit/accounts.test.ts > role restrictions enforced by the mock service (FE-10 / BE-05, D-012) > AUD-ROLE-04 D-012: attendants cannot record deliveries or confirm counts, on the phone or on the server 701ms
+ ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-01 five parallel requests that get 401 share exactly one renewal 168ms
+ ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-02 a server that always answers 401 gets 1 renewal + 1 retry, then the session expires (no loop) 7ms
+ ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-03 renewal hit by network errors: 3 attempts in total, then NetworkError; session kept 26ms
+ ✓ tests/auth.test.ts > token renewal is single-flight and bounded (DEF-023) > AUD-AUTH-03b default backoff between renewal attempts is 1 s then 3 s 2ms
+ ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-06 a count of 50 items (32 products created offline) works fully offline, then syncs 3932ms
+ ✓ tests/products.test.ts > product create / delete sync (FE-06) > creates offline, shows straight away, reaches the server once 1153ms
+ ✓ tests/audit/accounts.test.ts > cross-user and cross-shop access on the mock server (FE-10.2 / readiness A9) > AUD-ISO-01 a shop never sees or receives another shop's data 434ms
+ ✓ tests/audit/accounts.test.ts > cross-user and cross-shop access on the mock server (FE-10.2 / readiness A9) > AUD-ISO-02 the server refuses an event made by someone other than the sender 574ms
+ ✓ tests/products.test.ts > product create / delete sync (FE-06) > edits and soft-deletes; deleted products disappear from lists 926ms
+ ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-04 renewal refused (401) → session expired; outbox, products and profile untouched 951ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-01 two concurrent pushes never SEND the same event twice (atomic claim) 683ms
+ ✓ tests/writeoff.test.ts > write-off checks (FE-12) > spoilage always takes away, in base units 9ms
  ✓ tests/writeoff.test.ts > write-off checks (FE-12) > adjustments add or take away 1ms
  ✓ tests/writeoff.test.ts > write-off checks (FE-12) > needs a quantity, a reason that fits the mode, and a note for "other" 1ms
  ✓ tests/writeoff.test.ts > write-off checks (FE-12) > warns, but allows, taking away more than is on hand 1ms
- ✓ tests/audit/accounts.test.ts > cross-user and cross-shop access on the mock server (FE-10.2 / readiness A9) > AUD-ISO-02 the server refuses an event made by someone other than the sender 282ms
- ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-03 granted → subscribed and registered for this person and shop 73ms
- ✓ tests/audit/offline-sync.test.ts > AUD-OFF: offline + restart recovery (FE-04) > AUD-OFF-06 a count of 50 items (32 products created offline) works fully offline, then syncs 2181ms
- ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-04 dismissed and denied: no subscription is created 54ms
- ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-04b unsupported browser: turning on is refused with a plain message 34ms
- ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-05 repeated and simultaneous attempts create ONE browser subscription and ONE server record 45ms
- ✓ tests/products.test.ts > product create / delete sync (FE-06) > rejects product creation from an attendant (server enforces) 310ms
- ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-06 preferences: kinds are updated on the server; choosing none turns notifications off 52ms
- ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-07 turning off: browser subscription removed at once; server told now, or later when back online 55ms
- ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-07c if the app is not ready to subscribe, turning on gives up with a plain message (never stuck busy) 19ms
- ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-07b turning on offline fails clearly and leaves no half-registered record 55ms
- ✓ tests/writeoff.test.ts > write-offs sync (FE-12) > spoilage and adjustment change local stock straight away and sync 575ms
- ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-08 sign-out turns the person's notifications off (browser and server) 54ms
- ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-09 someone else signing in releases the previous person's subscription; the new person must opt in 58ms
- ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > turns a template into a product with the price on the usual sale unit 22ms
- ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > falls back to the base unit as default when the template has none 2ms
- ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > marks templates the shop already has 2ms
- ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > keeps templates on the phone for offline use 37ms
- ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > fails offline when nothing was cached yet 8ms
- ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-04 renewal refused (401) → session expired; outbox, products and profile untouched 461ms
- ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-09b cleanup queued for a person is never sent while someone else is signed in 55ms
- ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-10 the mock: same endpoint re-registered by another person moves to them; nobody can remove another person's subscription 66ms
- ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-01 two concurrent pushes never SEND the same event twice (atomic claim) 524ms
- ✓ tests/architecture.test.ts > mock and dev-tool isolation (DEF-021) > no screen, component, hook or sync module imports the mock backend 36ms
- ✓ tests/architecture.test.ts > mock and dev-tool isolation (DEF-021) > no app code imports test or build tooling 34ms
- ✓ tests/architecture.test.ts > mock and dev-tool isolation (DEF-021) > the API layer loads the mock only behind the build-time mode check 4ms
- ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-11 a deactivated person's subscriptions are deleted on the server 68ms
- ✓ tests/audit/push.test.ts > reading the notification state never waits for the service worker (Batch 3 fix) > AUD-PUSH-12 first visit, worker still installing (no registration yet): the state is read at once as "off" 23ms
- ✓ tests/audit/push.test.ts > reading the notification state never waits for the service worker (Batch 3 fix) > AUD-PUSH-12b registered but not yet active (ready still pending): an existing subscription is still read at once 17ms
- ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-07 while expired, sync makes no server calls and leaves the outbox pending 275ms
- ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-01 no service-worker support: nothing to do 7ms
- ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-02 an already-controlled page (later visits, other tabs) sends no claim request 1ms
- ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-03 an uncontrolled page with an activated worker asks once and becomes controlled, without a reload 2ms
- ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-04 repeated and simultaneous calls run ONE recovery (no duplicate claim requests) 2ms
- ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-05 activation race: a worker still "activating" is waited for; if its own claim covers the page, no request is sent 1ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > turns a template into a product with the price on the usual sale unit 19ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > falls back to the base unit as default when the template has none 20ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > marks templates the shop already has 5ms
+ ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-01 state rules 97ms
+ ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-02 reading the state never asks the browser for permission 98ms
+ ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-07 while expired, sync makes no server calls and leaves the outbox pending 651ms
+ ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-03 granted → subscribed and registered for this person and shop 99ms
+ ✓ tests/products.test.ts > product create / delete sync (FE-06) > rejects product creation from an attendant (server enforces) 735ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > keeps templates on the phone for offline use 93ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > fails offline when nothing was cached yet 23ms
+ ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-04 dismissed and denied: no subscription is created 143ms
+ ✓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-04b unsupported browser: turning on is refused with a plain message 78ms
+ ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-05 repeated and simultaneous attempts create ONE browser subscription and ONE server record 138ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-02 two tabs on the same phone (two DB connections) syncing at once send each event once 874ms
+ ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-08 a queued product change hit by session expiry stays pending (not rejected) 742ms
+ ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-09 after a restart the first server call renews, then uses the new token 38ms
+ ✓ tests/auth.test.ts > token storage (DEF-015 frontend part) > AUD-AUTH-05 access tokens never reach localStorage or IndexedDB; the old all-in-one session is migrated 8ms
+ ✓ tests/auth.test.ts > token storage (DEF-015 frontend part) > AUD-AUTH-06 HttpOnly-cookie mode stores no refresh token and sends credentials: include 3ms
+ ✓ tests/auth.test.ts > role change applied at renewal (requested backend change; expected failure until built) > AUD-ROLE-05 a renewal that reports a lower role and fewer permissions updates the phone at once 79ms
+ ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-06 preferences: kinds are updated on the server; choosing none turns notifications off 264ms
+ ✓ tests/architecture.test.ts > mock and dev-tool isolation (DEF-021) > no screen, component, hook or sync module imports the mock backend 73ms
+ ✓ tests/architecture.test.ts > mock and dev-tool isolation (DEF-021) > no app code imports test or build tooling 53ms
+ ✓ tests/architecture.test.ts > mock and dev-tool isolation (DEF-021) > the API layer loads the mock only behind the build-time mode check 2ms
+ ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-07 turning off: browser subscription removed at once; server told now, or later when back online 137ms
+ ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-07c if the app is not ready to subscribe, turning on gives up with a plain message (never stuck busy) 63ms
+ ✓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-07b turning on offline fails clearly and leaves no half-registered record 88ms
+ ✓ tests/writeoff.test.ts > write-offs sync (FE-12) > spoilage and adjustment change local stock straight away and sync 1466ms
+ ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-08 sign-out turns the person's notifications off (browser and server) 74ms
+ ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-09 someone else signing in releases the previous person's subscription; the new person must opt in 139ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-03 crash while sending: a stale "sending" claim is recovered and resent; stock moves once 730ms
+ ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-09b cleanup queued for a person is never sent while someone else is signed in 83ms
+ ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-10 the mock: same endpoint re-registered by another person moves to them; nobody can remove another person's subscription 139ms
+ ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > bulk-adds picked items and syncs them 1742ms
+ ✓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-11 a deactivated person's subscriptions are deleted on the server 133ms
+ ✓ tests/audit/push.test.ts > reading the notification state never waits for the service worker (Batch 3 fix) > AUD-PUSH-12 first visit, worker still installing (no registration yet): the state is read at once as "off" 47ms
+ ✓ tests/audit/push.test.ts > reading the notification state never waits for the service worker (Batch 3 fix) > AUD-PUSH-12b registered but not yet active (ready still pending): an existing subscription is still read at once 67ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /audit/device-records is in the readiness report as not confirmed 6ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /products is in the readiness report as not confirmed 1ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > DELETE /products/:id is in the readiness report as not confirmed 1ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /push/subscriptions is in the readiness report as not confirmed 1ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > DELETE /push/subscriptions is in the readiness report as not confirmed 1ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /stock/counts is in the readiness report as not confirmed 0ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > GET /stock/counts is in the readiness report as not confirmed 1ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /stock/counts/:id/confirm is in the readiness report as not confirmed 1ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /stock/counts/:id/return is in the readiness report as not confirmed 1ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > proposed contract types are tagged @pending in contract.ts 2ms
+ ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > account and staff types follow the real API section, and their report rows no longer say Missing 5ms
+ ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-01 no service-worker support: nothing to do 9ms
+ ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-02 an already-controlled page (later visits, other tabs) sends no claim request 2ms
+ ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-03 an uncontrolled page with an activated worker asks once and becomes controlled, without a reload 3ms
+ ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-04 repeated and simultaneous calls run ONE recovery (no duplicate claim requests) 4ms
+ ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-05 activation race: a worker still "activating" is waited for; if its own claim covers the page, no request is sent 2ms
  ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-05b activation race: if the page is still uncontrolled once activated, it asks 1ms
- ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-06 a claim that is never answered is retried at most 3 times, then given up (no loop, no reload) 11ms
- ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-07 registration race: no worker yet (ready never settles) gives up after a bounded wait and sends nothing 1ms
- ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-07b a worker stuck in "activating" is waited for only up to a limit 1ms
+ ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-06 a claim that is never answered is retried at most 3 times, then given up (no loop, no reload) 35ms
+ ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-07 registration race: no worker yet (ready never settles) gives up after a bounded wait and sends nothing 4ms
+ ✓ tests/sw-control.test.ts > service-worker control recovery (DEF-027) > AUD-CTRL-07b a worker stuck in "activating" is waited for only up to a limit 4ms
  ✓ tests/sw-control.test.ts > the worker answers a claim request (public/sw.js) > AUD-CTRL-08 a "claim" message makes the worker claim its pages; other messages are ignored 2ms
- ✓ tests/writeoff.test.ts > write-offs sync (FE-12) > server accepts spoilage from an attendant but rejects their adjustments 423ms
- ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-08 a queued product change hit by session expiry stays pending (not rejected) 284ms
- ✓ tests/auth.test.ts > session expiry keeps data on the phone (DEF-022) > AUD-AUTH-09 after a restart the first server call renews, then uses the new token 8ms
- ✓ tests/auth.test.ts > token storage (DEF-015 frontend part) > AUD-AUTH-05 access tokens never reach localStorage or IndexedDB; the old all-in-one session is migrated 24ms
- ✓ tests/auth.test.ts > token storage (DEF-015 frontend part) > AUD-AUTH-06 HttpOnly-cookie mode stores no refresh token and sends credentials: include 2ms
- ✓ tests/auth.test.ts > role change applied at renewal (requested backend change; expected failure until built) > AUD-ROLE-05 a renewal that reports a lower role and fewer permissions updates the phone at once 21ms
- ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-02 two tabs on the same phone (two DB connections) syncing at once send each event once 315ms
- ✓ tests/catalogue.test.ts > catalogue picker (FE-07) > bulk-adds picked items and syncs them 749ms
- ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 2 → 2 7ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-04 a fresh "sending" claim (another tab mid-request) is NOT taken over 670ms
+ ✓ tests/writeoff.test.ts > write-offs sync (FE-12) > server accepts spoilage from an attendant but rejects their adjustments 957ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 2 → 2 8ms
  ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1.5 → 1.5 1ms
- ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1,5 → 1.5 0ms
- ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1/2 → 0.5 0ms
- ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1 1/2 → 1.5 0ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1,5 → 1.5 1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1/2 → 0.5 1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1 1/2 → 1.5 1ms
  ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > ½ → 0.5 1ms
  ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 1½ → 1.5 1ms
  ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > 0.25 → 0.25 1ms
- ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > .5 → 0.5 2ms
- ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects  2ms
- ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects abc 4ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > .5 → 0.5 1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects  1ms
+ ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects abc 0ms
  ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects -1 0ms
  ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects 1/0 0ms
  ✓ tests/units.test.ts > parseQuantity (fractional input at the counter) > rejects 2 kg 0ms
  ✓ tests/units.test.ts > formatQty > uses fraction glyphs people read easily 1ms
- ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > resolves factors relative to any unit 3ms
- ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > converts correctly both ways 1ms
+ ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > resolves factors relative to any unit 18ms
+ ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > converts correctly both ways 5ms
  ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > detects loops and missing base 1ms
- ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > describes the chain in plain words 2ms
+ ✓ tests/units.test.ts > units editor: bag → kg → cup (FE-08 / BE-09) > describes the chain in plain words 1ms
  ✓ tests/units.test.ts > units editor: saved units ↔ editor rows (FE-08) > round-trips without changing anything 3ms
- ✓ tests/units.test.ts > units editor: saved units ↔ editor rows (FE-08) > keeps existing ids, gives new units fresh ids and exactly one default sale unit 5ms
- ✓ tests/units.test.ts > units editor: saved units ↔ editor rows (FE-08) > falls back to the base unit as default when nothing is priced 3ms
- ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /products/index.txt?_rsc=1x2y3 5ms
+ ✓ tests/units.test.ts > units editor: saved units ↔ editor rows (FE-08) > keeps existing ids, gives new units fresh ids and exactly one default sale unit 8ms
+ ✓ tests/units.test.ts > units editor: saved units ↔ editor rows (FE-08) > falls back to the base unit as default when nothing is priced 1ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-04b holding the device sync lock, a "sending" claim left by a closed page is resent at once (no 2-minute wait) 468ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /products/index.txt?_rsc=1x2y3 17ms
  ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /products/edit/index.txt?id=abc&_rsc=9 1ms
- ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /delivery/index.txt 0ms
- ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /index.txt?_rsc=home 0ms
- ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > treats page loads as pages (network first, then precached page, then the offline page) 1ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /delivery/index.txt 1ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves the precached RSC payload for /index.txt?_rsc=home 1ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > treats page loads as pages (network first, then precached page, then the offline page) 2ms
  ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > maps a payload URL that Next.js loads as a page back to its page 1ms
- ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves immutable build assets and precached shell files from the cache 1ms
+ ✓ tests/service-worker.test.ts > service worker routing (DEF-024: offline in-app navigation) > serves immutable build assets and precached shell files from the cache 17ms
  ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /sync/pull?cursor=42 goes straight to the network 1ms
- ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /reports/summary?from=2026-12-01&to=2026-12-06 goes straight to the network 0ms
- ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /reports/export.csv?kind=stock&from=2026-12-01&to=2026-12-06 goes straight to the network 0ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /reports/summary?from=2026-12-01&to=2026-12-06 goes straight to the network 1ms
+ ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /reports/export.csv?kind=stock&from=2026-12-01&to=2026-12-06 goes straight to the network 1ms
  ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /alerts goes straight to the network 0ms
  ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /suppliers/cost-history?productId=p1 goes straight to the network 0ms
  ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /catalogue/templates goes straight to the network 0ms
@@ -193,71 +210,57 @@ Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
  ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > same-origin /not-a-route/index.txt goes straight to the network 0ms
  ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > never handles authenticated requests, even for shell paths 0ms
  ✓ tests/service-worker.test.ts > service worker never caches business data (DEF-025) > never handles writes or a separate API origin 0ms
- ✓ tests/service-worker.test.ts > push notifications shown by the service worker (FE-15) > shows details only for the person and shop signed in, tagged by alert id 4ms
- ✓ tests/service-worker.test.ts > push notifications shown by the service worker (FE-15) > a repeated push for the same alert gets the same tag, so it replaces instead of duplicating 0ms
+ ✓ tests/service-worker.test.ts > push notifications shown by the service worker (FE-15) > shows details only for the person and shop signed in, tagged by alert id 3ms
+ ✓ tests/service-worker.test.ts > push notifications shown by the service worker (FE-15) > a repeated push for the same alert gets the same tag, so it replaces instead of duplicating 1ms
  ✓ tests/service-worker.test.ts > push notifications shown by the service worker (FE-15) > for another person: a generic notice with no product details 1ms
  ✓ tests/service-worker.test.ts > push notifications shown by the service worker (FE-15) > for another shop: a generic notice with no product details 0ms
- ✓ tests/service-worker.test.ts > push notifications shown by the service worker (FE-15) > for nobody signed in: a generic notice with no product details 3ms
+ ✓ tests/service-worker.test.ts > push notifications shown by the service worker (FE-15) > for nobody signed in: a generic notice with no product details 0ms
  ✓ tests/service-worker.test.ts > push notifications shown by the service worker (FE-15) > a malformed payload, or one pointing off-site, never opens anything but the app 0ms
- ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-03 crash while sending: a stale "sending" claim is recovered and resent; stock moves once 378ms
- ✓ tests/projection.test.ts > FEFO (BE-16) > sells from the earliest-expiring batch first, regardless of delivery order 9ms
+ ✓ tests/projection.test.ts > FEFO (BE-16) > sells from the earliest-expiring batch first, regardless of delivery order 12ms
  ✓ tests/projection.test.ts > FEFO (BE-16) > costs a sale from the batches it drew on 1ms
- ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > flags negative stock instead of hiding it 2ms
- ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > a late-recorded delivery covers stock already sold 1ms
+ ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > flags negative stock instead of hiding it 4ms
+ ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > a late-recorded delivery covers stock already sold 2ms
  ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > count sets stock as of when it was counted; later sales apply on top 1ms
- ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > replay is deterministic regardless of arrival order 2ms
+ ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > replay is deterministic regardless of arrival order 1ms
  ✓ tests/projection.test.ts > offline merge rules (BE-11 / BE-13) > voiding a sale puts stock back into the same batch 1ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /audit/device-records is in the readiness report as not confirmed 12ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /products is in the readiness report as not confirmed 1ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > DELETE /products/:id is in the readiness report as not confirmed 3ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /push/subscriptions is in the readiness report as not confirmed 0ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > DELETE /push/subscriptions is in the readiness report as not confirmed 0ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /counts is in the readiness report as not confirmed 0ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > GET /counts is in the readiness report as not confirmed 7ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /counts/:id/confirm is in the readiness report as not confirmed 0ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > POST /counts/:id/return is in the readiness report as not confirmed 1ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > proposed contract types are tagged @pending in contract.ts 1ms
- ✓ tests/pending-endpoints.test.ts > pending backend endpoints are labelled consistently > account and staff types follow the real API section, and their report rows no longer say Missing 10ms
- ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-04 a fresh "sending" claim (another tab mid-request) is NOT taken over 239ms
- ✓ tests/delivery.test.ts > delivery lines (FE-11) > defaults to the biggest unit 5ms
- ✓ tests/delivery.test.ts > delivery lines (FE-11) > accepts a line with no cost and no expiry 5ms
- ✓ tests/delivery.test.ts > delivery lines (FE-11) > works out cost per unit from a line total 1ms
- ✓ tests/delivery.test.ts > delivery lines (FE-11) > rejects missing product, zero or bad quantity 2ms
- ✓ tests/delivery.test.ts > delivery lines (FE-11) > warns (but allows) short or past expiry dates 2ms
- ✓ tests/delivery.test.ts > delivery lines (FE-11) > totals known costs and counts unknown ones 2ms
- ✓ tests/auth-forms.test.ts > FE-05 phone rules > normalises +234 801 234 5678 5ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-05 deliveries and spoilage on a 50%-failing network: every movement stored exactly once 591ms
+ ✓ tests/attention.test.ts > expiring list (FE-14) > includes expired, filters by window, skips empty/undated/deleted, soonest first 10ms
+ ✓ tests/attention.test.ts > expiring list (FE-14) > values stock at cost only when cost is known 1ms
+ ✓ tests/attention.test.ts > low stock list (FE-14) > lists items at or below reorder level, emptiest first, ignoring those without a level 1ms
+ ✓ tests/reports.test.ts > reports match a hand-calculated test shop (BE-19 done-when) > sales, cost, profit 8ms
+ ✓ tests/reports.test.ts > reports match a hand-calculated test shop (BE-19 done-when) > waste and stock value 3ms
+ ✓ tests/reports.test.ts > reports match a hand-calculated test shop (BE-19 done-when) > top sellers and reorder list 1ms
+ ✓ tests/auth-forms.test.ts > FE-05 phone rules > normalises +234 801 234 5678 7ms
  ✓ tests/auth-forms.test.ts > FE-05 phone rules > normalises +44 7700-900123 1ms
- ✓ tests/auth-forms.test.ts > FE-05 phone rules > normalises 00233241234567 0ms
+ ✓ tests/auth-forms.test.ts > FE-05 phone rules > normalises 00233241234567 1ms
  ✓ tests/auth-forms.test.ts > FE-05 phone rules > rejects 08012345678 (country code needed) 1ms
- ✓ tests/auth-forms.test.ts > FE-05 phone rules > rejects +0123456789 (country code needed) 0ms
- ✓ tests/auth-forms.test.ts > FE-05 phone rules > rejects +12 (country code needed) 0ms
- ✓ tests/auth-forms.test.ts > FE-05 phone rules > rejects abc (country code needed) 0ms
- ✓ tests/auth-forms.test.ts > FE-05 phone rules > rejects  (country code needed) 0ms
- ✓ tests/auth-forms.test.ts > FE-05 phone rules > sign-in screens: +234 801 234 5678 → +2348012345678 1ms
+ ✓ tests/auth-forms.test.ts > FE-05 phone rules > rejects +0123456789 (country code needed) 1ms
+ ✓ tests/auth-forms.test.ts > FE-05 phone rules > rejects +12 (country code needed) 1ms
+ ✓ tests/auth-forms.test.ts > FE-05 phone rules > rejects abc (country code needed) 1ms
+ ✓ tests/auth-forms.test.ts > FE-05 phone rules > rejects  (country code needed) 1ms
+ ✓ tests/auth-forms.test.ts > FE-05 phone rules > sign-in screens: +234 801 234 5678 → +2348012345678 2ms
  ✓ tests/auth-forms.test.ts > FE-05 phone rules > sign-in screens: 2348012345678 → +2348012345678 1ms
  ✓ tests/auth-forms.test.ts > FE-05 phone rules > sign-in screens: 00447700900123 → +447700900123 0ms
  ✓ tests/auth-forms.test.ts > FE-05 phone rules > sign-in screens: a local number starting with 0 is refused with how to fix it 4ms
- ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-04b holding the device sync lock, a "sending" claim left by a closed page is resent at once (no 2-minute wait) 235ms
- ✓ tests/attention.test.ts > expiring list (FE-14) > includes expired, filters by window, skips empty/undated/deleted, soonest first 7ms
- ✓ tests/attention.test.ts > expiring list (FE-14) > values stock at cost only when cost is known 1ms
- ✓ tests/attention.test.ts > low stock list (FE-14) > lists items at or below reorder level, emptiest first, ignoring those without a level 1ms
- ✓ tests/sync-pill.test.ts > sync pill wording (FE-17) > AUD-PILL-01 says "Sending N" only for changes actually being sent; a pull or confirmation says "Syncing" 12ms
- ✓ tests/sync-pill.test.ts > sync pill wording (FE-17) > AUD-PILL-02 the other states keep their wording and order (expired > problems > offline > syncing > waiting > synced) 4ms
- ✓ tests/reports.test.ts > reports match a hand-calculated test shop (BE-19 done-when) > sales, cost, profit 5ms
- ✓ tests/reports.test.ts > reports match a hand-calculated test shop (BE-19 done-when) > waste and stock value 2ms
- ✓ tests/reports.test.ts > reports match a hand-calculated test shop (BE-19 done-when) > top sellers and reorder list 1ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > defaults to the biggest unit 5ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > accepts a line with no cost and no expiry 4ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > works out cost per unit from a line total 2ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > rejects missing product, zero or bad quantity 1ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > warns (but allows) short or past expiry dates 1ms
+ ✓ tests/delivery.test.ts > delivery lines (FE-11) > totals known costs and counts unknown ones 1ms
+ ✓ tests/sync-pill.test.ts > sync pill wording (FE-17) > AUD-PILL-01 says "Sending N" only for changes actually being sent; a pull or confirmation says "Syncing" 7ms
+ ✓ tests/sync-pill.test.ts > sync pill wording (FE-17) > AUD-PILL-02 the other states keep their wording and order (expired > problems > offline > syncing > waiting > synced) 3ms
+ ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-06 "Sync now" right after a sale always includes that sale, even if a sync was already running 797ms
  ↓ tests/http-backend.test.ts > PWA ↔ real backend > registers, creates a product, syncs deliveries and sales across two phones, flags an oversell
- ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-05 deliveries and spoilage on a 50%-failing network: every movement stored exactly once 264ms
- ✓ tests/audit/offline-sync.test.ts > duplicate prevention under retries, reconnects and concurrent syncs (Batch 1) > AUD-DUP-06 "Sync now" right after a sale always includes that sale, even if a sync was already running 405ms
- ✓ tests/audit/offline-sync.test.ts > user attribution is kept (Batch 1) > AUD-ATTR-01 events keep the user, device and time they were made with, through failures, retries and crash recovery 118ms
- ✓ tests/audit/offline-sync.test.ts > user attribution is kept (Batch 1) > AUD-ATTR-02 an undo is attributed to the person who undid it, and the sale keeps its own author 129ms
+ ✓ tests/audit/offline-sync.test.ts > user attribution is kept (Batch 1) > AUD-ATTR-01 events keep the user, device and time they were made with, through failures, retries and crash recovery 351ms
+ ✓ tests/audit/offline-sync.test.ts > user attribution is kept (Batch 1) > AUD-ATTR-02 an undo is attributed to the person who undid it, and the sale keeps its own author 466ms
 
  Test Files  24 passed | 1 skipped (25)
-      Tests  223 passed | 16 expected fail | 1 skipped (240)
-   Start at  14:00:28
-   Duration  8.17s (tests 88%, import 10%, transform 1%, worker 1%)
+      Tests  223 passed | 19 expected fail | 1 skipped (243)
+   Start at  15:10:18
+   Duration  17.26s (tests 88%, import 10%, transform 1%, worker 1%)
 
-    Isolate  25 workers spawned · ~422ms startup each (spawn + environment, per file)
-             at least ~1.08s faster with isolate: false — reuses workers across files instead of one per file
+    Isolate  25 workers spawned · ~1.06s startup each (spawn + environment, per file)
+             at least ~2.72s faster with isolate: false — reuses workers across files instead of one per file
 
 test exit=0

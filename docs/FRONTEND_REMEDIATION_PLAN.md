@@ -451,6 +451,22 @@ Status: **documented, not built.** The contract is in `contract.ts` (`@pending`)
 - The frontend applies them immediately after renewal and removes access to newly restricted functions.
 - The backend remains the final authority.
 
+**API decisions (7 Dec 2026, after the backend readiness audit).** Backend plan: [DEF028_BACKEND_IMPLEMENTATION_PLAN.md](DEF028_BACKEND_IMPLEMENTATION_PLAN.md).
+- **Permissions:** new `count.request_review` (owner, manager, attendant) to send a count for review. **`count.submit` is unchanged** (owner, manager) and needed to confirm, return and post counts. This is an explicit D-012 amendment.
+- **Paths:** `POST /stock/counts`, `GET /stock/counts`, `GET /stock/counts/:id`, `POST /stock/counts/:id/confirm`, `POST /stock/counts/:id/return`.
+- **Quantities** in these routes are **decimal strings** (backend D-055); the phone converts them for calculations and display.
+- **Counter identity:** the server derives the counter from the token; a different `countedByUserId` → **403 `user_mismatch`**.
+- **Variance read:** the existing `GET /stock/counts/:sessionId/variance` is restricted: attendants only their own counts.
+- **Own-count visibility:** enforced by the server's application layer on top of business-level RLS.
+- **Tables:** new `count_review` / `count_review_line` (migration `0009_count_review`).
+- **Login:** login, registration and invitation responses are unchanged; only `POST /auth/refresh` gains user and permissions.
+- **Resolved later the same day:**
+  - the OpenAPI spec and client are regenerated in backend batches B1 and B4;
+  - confirmation event ids are deterministic and unique in the database;
+  - old counts can be confirmed, with the counting date, the changes since, a stale warning and an explicit confirmation, and counting and confirmation times kept separately;
+  - a pending review is visible only to its counter and to owners and managers of the same shop.
+- **Separate compatibility task** for backend `main` vs `staging` (not part of DEF-028; the frontend's integration target is not switched): [COMPATIBILITY_BACKEND_MAIN_VS_STAGING.md](COMPATIBILITY_BACKEND_MAIN_VS_STAGING.md).
+
 ### 10.2 Approach
 
 **Counts become server objects once sent for review.** Today a count lives only on the phone of the person who made it, and confirming it writes count events directly. New flow:
@@ -458,14 +474,14 @@ Status: **documented, not built.** The contract is in `contract.ts` (`@pending`)
 | Who | Step | Where | State shown |
 |---|---|---|---|
 | Anyone | Count on the phone | Local `counts` table (unchanged) | **Draft** |
-| Attendant (or anyone who wants a second check) | "Send for review" queues `count.submit_for_review` in the outbox **under the counter**; stock is not changed | Outbox → `POST /counts` | **Waiting to send** (shown to the counter only); **Held** (shown to an owner or manager of the same shop only) while it hasn't been sent |
-| Server | Stores the review for the counter's shop | `GET /counts` | **Awaiting confirmation** |
-| Owner / manager of that shop | Confirm: the server writes one count event per line, author = confirmer, `countedByUserId` = counter, `occurredAt` = when each line was counted (sales after that still apply) | `POST /counts/:id/confirm` | **Confirmed by X at T** |
-| Owner / manager | Or return it with a reason; stock is not changed | `POST /counts/:id/return` | **Returned by X: reason** |
+| Attendant (or anyone who wants a second check) | "Send for review" queues `count.submit_for_review` in the outbox **under the counter**; stock is not changed | Outbox → `POST /stock/counts` | **Waiting to send** (shown to the counter only); **Held** (shown to an owner or manager of the same shop only) while it hasn't been sent |
+| Server | Stores the review for the counter's shop | `GET /stock/counts` | **Awaiting confirmation** |
+| Owner / manager of that shop | Confirm: the server writes one count event per line, author = confirmer, `countedByUserId` = counter, `occurredAt` = when each line was counted (sales after that still apply) | `POST /stock/counts/:id/confirm` | **Confirmed by X at T** |
+| Owner / manager | Or return it with a reason; stock is not changed | `POST /stock/counts/:id/return` | **Returned by X: reason** |
 | Owner / manager | Their own count can still be confirmed directly (today's path) | Count events | Confirmed by themselves |
 
 **Enforcement, three layers:**
-1. **Screens** hide what the role can't do.
+1. **Screens** hide what the role can't do (sending for review needs `count.request_review`; confirming and returning need `count.submit`).
 2. **Service layer** (`src/lib/counts/review.ts`, plus a check added to `submitCount`) refuses with `CountPermissionError` before any network call:
    - attendants confirming anything;
    - anyone but the counter sending a count for review;
@@ -495,7 +511,7 @@ Authorship is never transferred: the queued entry keeps the counter's `userId` w
 
 | # | Criterion | Test |
 |---|---|---|
-| A1 | An attendant sends their count for review; it shows **Waiting to send** offline, then **Awaiting confirmation**; stock is unchanged | AUD-COUNT-01 |
+| A1 | An attendant (who has `count.request_review`) sends their count for review; it shows **Waiting to send** offline, then **Awaiting confirmation**; stock is unchanged | AUD-COUNT-01 |
 | A2 | An attendant cannot view or confirm anyone else's count, on the server or held on the phone: service layer (`CountPermissionError`) and server (404 / 403) | AUD-COUNT-02, 06b |
 | A3 | An attendant cannot confirm their own count either, and `submitCount` refuses them in the service layer | AUD-COUNT-03 |
 | A4 | A manager, and an owner, see the attendant's count (counter's name shown) and confirm it: stock is set; the count event's author is the confirmer and `countedByUserId` the counter; the review shows both | AUD-COUNT-04 (manager, owner) |
@@ -505,17 +521,19 @@ Authorship is never transferred: the queued entry keeps the counter's `userId` w
 | A6.3 | An owner and a manager of the same shop, signed in on that phone, see that the count is **Held** (and by whom), but cannot send or confirm it until the attendant has submitted it; it stays off the server meanwhile | AUD-COUNT-06c (manager, owner) |
 | A6.4 | Someone from another shop, signed in on that phone, cannot see or act on the held count, and nothing reaches either shop's server | AUD-COUNT-06d |
 | A6.5 | Authorship is never transferred: through all of the above, the queued entry keeps the counter's identity, and the review and the count events on the server show the attendant as the counter | AUD-COUNT-06e |
-| A7 | The server refuses a count for review sent by anyone but the counter (`user_mismatch`) | AUD-COUNT-07 |
+| A7 | The counter is always the signed-in person: the server derives it from the token and refuses a request naming someone else with 403 `user_mismatch` | AUD-COUNT-07 |
 | A8 | Another shop's owner can neither see nor confirm this shop's counts | AUD-COUNT-08 |
 | A9 | A renewal reporting a lower role and fewer permissions updates the phone at once (role, permissions, `can()`) | AUD-ROLE-05 |
 | A10 | Browser: attendant counts and sends for review → manager sees it and confirms → stock and both names shown; attendant sees no Confirm button and nobody else's counts. On a shared phone: the held count appears for the counter and as **Held** for a manager (no Send or Confirm), and not at all for another attendant | E2E, written during implementation |
+| A12 | Count-review quantities travel as **decimal strings** (D-055): the phone sends exact strings (at most 6 places) and converts received strings for calculations and display, with no rounding drift (e.g. `"0.125"`, `"12.5"`, `"1000000"` round-trip unchanged) | AUD-COUNT-09 (new, expected failure) |
+| A13 | The phone's permission check has the new `count.request_review` (all roles) alongside the unchanged `count.submit` (owner, manager), and the demo backend's attendant permissions match the real backend (`sale.record`, `stock.spoilage`, `count.enter`, `count.request_review`) | AUD-ROLE-06 (new, expected failure) |
+| A14 | **Old (stale) counts** (owner's decision, 7 Dec 2026): the review shows the original counting date and the sales and movements since the count per product; a stale-count warning appears when stock moved since counting (or, proposed, after 24 hours); confirming a stale count needs an explicit second step, and the server refuses it without the acknowledgement (409 `stale_count_unacknowledged`); counting time and confirmation time are both kept and shown | AUD-COUNT-10 (new, expected failure) |
+| A15 | **Confirmation never posts twice:** confirmation events have deterministic ids (from the review id and product id) and the database refuses a second set; repeating or racing a confirmation changes nothing | AUD-COUNT-05 (repeat); backend B3/B4 tests (database level) |
+| A16 | **Pending review visibility:** only the counter and the owners and managers of the same shop can see a pending review; another attendant and other shops cannot (on the phone and from the server) | AUD-COUNT-02, 06b, 06d, 08 |
 | A11 | The usual gates: lint, typecheck, unit, both builds, **12 consecutive clean full browser runs, retries off** | Evidence |
 
-Each `it.fails` above becomes a normal `it`, **unchanged**, when DEF-028 is built. FE-13 stays IMPLEMENTED until A1–A11 pass.
+Each `it.fails` above becomes a normal `it`, **unchanged**, when DEF-028 is built. FE-13 stays IMPLEMENTED until A1–A16 pass. The frontend side can only pass A1–A8 end to end against the real API once backend batches B3–B4 are on `staging`; until then they run against the demo backend.
 
-### 10.4 Open points for the backend team (also in the readiness report §4.3)
+### 10.4 Backend work and remaining points
 
-1. The count-review endpoints and rules (rows 30–33).
-2. `countedByUserId` on count events.
-3. `user.role` and `permissions` in the `POST /auth/refresh` response.
-4. How long a review may wait before it is too old to confirm. Proposed: no limit, but the confirm screen shows how many sales happened since counting.
+The backend work is planned in five batches (B1 refresh, B2 permissions and D-012 amendment, B3 migration, B4 endpoints, B5 OpenAPI, client and docs) in [DEF028_BACKEND_IMPLEMENTATION_PLAN.md](DEF028_BACKEND_IMPLEMENTATION_PLAN.md). Starting point: backend `origin/staging` at `885353b` (re-checked 7 Dec 2026). That document also lists the remaining inconsistencies between the repositories and the four remaining decisions.

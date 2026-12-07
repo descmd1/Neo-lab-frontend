@@ -241,7 +241,7 @@ export type Mutation =
   | { kind: 'product.delete'; productId: UUID }
   /** @pending Backend has not confirmed this endpoint (readiness report §2 row 27): POST /audit/device-records. FE-04.5 */
   | { kind: 'audit.record'; record: DeviceAuditRecord }
-  /** @pending DEF-028 (readiness report §2 row 30): POST /counts. Sent only by the person who counted. */
+  /** @pending DEF-028 (readiness report §2 row 30): POST /stock/counts. Sent only by the person who counted. */
   | { kind: 'count.submit_for_review'; review: CountReviewRequest }
   | { kind: 'supplier.upsert'; supplier: Supplier }
   | { kind: 'po.upsert'; purchaseOrder: PurchaseOrder };
@@ -518,7 +518,14 @@ export class SessionExpiredError extends ApiError {
 // Owner's decision (7 Dec 2026): owners and managers can view and confirm counts made by others in the same shop;
 // attendants create and view their own counts only and confirm none. Both the counter's and the confirmer's
 // identity are kept. The server is the authority for every rule below; the phone checks them too.
-// Rows refer to BACKEND_INTEGRATION_READINESS_REPORT.md §2 (rows 30–33).
+// Agreed with the backend audit (7 Dec 2026): paths under /stock/counts; quantities are DECIMAL STRINGS (backend
+// D-055: at most 6 places, e.g. "12.5"), which the phone converts for calculations and display; the server
+// derives the counter from the token. Sending for review needs `count.request_review` (all roles); confirming
+// and returning need `count.submit` (owners and managers; D-012 unchanged).
+// Rows refer to BACKEND_INTEGRATION_READINESS_REPORT.md §2 (rows 30–34).
+
+/** A quantity as an exact decimal string (backend D-055), e.g. "2", "12.5", "0.125". At most 6 decimal places. */
+export type DecimalString = string;
 
 export type CountReviewStatus = 'awaiting_confirmation' | 'confirmed' | 'returned';
 
@@ -526,24 +533,37 @@ export type CountReviewStatus = 'awaiting_confirmation' | 'confirmed' | 'returne
 export interface CountReviewLine {
   productId: UUID;
   unitId: UUID;
-  countedQty: number;
-  countedBase: number;
-  /** what the counter's phone expected; informational */
-  expectedBase: number;
+  countedQty: DecimalString;
+  countedBase: DecimalString;
+  /** what the counter's phone expected; informational (the server replays its own expected stock) */
+  expectedBase: DecimalString;
   countedAt: ISODateTime;
+  /**
+   * Server-computed, in responses only (never sent): what happened to this product AFTER `countedAt`, so an old
+   * count can be judged before confirming (owner's decision 11, 7 Dec 2026).
+   */
+  changesSinceCount?: {
+    salesBase: DecimalString;
+    otherMovementsBase: DecimalString;
+    movementCount: number;
+    lastMovementAt?: ISODateTime;
+  };
 }
 
 /**
- * @pending (row 30) POST /counts (+ Idempotency-Key = id). Sent only by the person who counted: the server refuses
- * it (403 user_mismatch) unless `countedByUserId` is the token's user, and (403 wrong_business) unless
- * `businessId` is the token's shop. Queued in the outbox like any change, so it is held, never sent, while
+ * @pending (row 30) POST /stock/counts (+ Idempotency-Key = id). Needs `count.request_review`. The server takes the
+ * counter from the token: if `countedByUserId` is sent and differs from the signed-in person it refuses with 403
+ * `user_mismatch` (a client-sent identity is never the source of authorship). `businessId` likewise must be the
+ * token's shop (403 `wrong_business`). Queued in the outbox like any change, so it is held, never sent, while
  * someone else is signed in on the phone.
  */
 export interface CountReviewRequest {
   /** the phone's count session id (client-generated) */
   id: UUID;
   businessId: UUID;
+  /** checked against the token, never used as the author */
   countedByUserId: UUID;
+  /** informational; the server uses the token's device */
   deviceId: string;
   scope: 'full' | 'partial';
   label?: string;
@@ -571,19 +591,32 @@ export interface CountReview {
   returnedBy?: { id: UUID; name: string };
   returnedAt?: ISODateTime;
   returnReason?: string;
+  /**
+   * Server-computed: true when stock of a counted product moved after it was counted, or (proposed) the count is
+   * older than 24 hours. A stale review is confirmed only with `acknowledgeChangesSinceCount: true`.
+   */
+  stale?: boolean;
+  staleReasons?: Array<'movements_since_count' | 'older_than_24h'>;
 }
 
 /**
- * @pending (row 32) POST /counts/:id/confirm (+ Idempotency-Key). Owner or manager of the same shop only (attendants:
- * 403; another shop: 404). Writes one count event per line, then the review is `confirmed`. Confirming an
- * already-confirmed review returns it unchanged (no second set of events); a returned one: 409.
+ * @pending (row 32) POST /stock/counts/:id/confirm (+ Idempotency-Key). Needs `count.submit` (owner or manager of the same
+ * shop; attendants 403; another shop 404). Writes one count event per line (author = confirmer, `countedByUserId` =
+ * counter, `countSessionId` = the review id, `occurredAt` = the line's `countedAt`), then the review is `confirmed`.
+ * Confirming an already-confirmed review returns it unchanged (no second set of events: event ids are deterministic,
+ * from the review id and product id, and unique in the database); a returned one: 409. A STALE review is refused
+ * with 409 `stale_count_unacknowledged` unless `acknowledgeChangesSinceCount` is true, which the phone sends only
+ * after the person has seen the counting date and the changes since, and confirmed explicitly. Counting time
+ * (`countedAt`, kept as the events' time) and confirmation time (`confirmedAt`, server clock) are both kept.
+ * `deviceId` and `confirmedAt` are informational: the server uses the token's device and its own clock.
  */
 export interface CountConfirmRequest {
-  deviceId: string;
-  confirmedAt: ISODateTime;
+  acknowledgeChangesSinceCount?: boolean;
+  deviceId?: string;
+  confirmedAt?: ISODateTime;
 }
 
-/** @pending (row 33) POST /counts/:id/return: owner or manager sends a count back with a reason; nothing is written to stock. */
+/** @pending (row 33) POST /stock/counts/:id/return: needs `count.submit`; sends a count back with a reason; nothing is written to stock. */
 export interface CountReturnRequest {
   reason: string;
 }
