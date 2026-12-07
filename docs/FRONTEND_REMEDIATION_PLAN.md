@@ -398,7 +398,9 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 | 2: Authentication, onboarding, staff, shared phones, data isolation | **Complete.** All completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 2](FRONTEND_COMPLETION_REPORT.md#batch-2-authentication-onboarding-staff-shared-phones-data-isolation-complete-6-dec-2026) |
 | 3: Push permission, subscription and alerts centre | **Complete.** All completion criteria passed; real push delivery is external (IT-17) | 7 Dec 2026 | [Frontend completion report → Batch 3](FRONTEND_COMPLETION_REPORT.md#batch-3-push-permission-subscription-and-alerts-centre-complete-7-dec-2026) |
 | 3 review follow-up | **Complete.** Regression tests added (before-fix runs fail). The intermittent E2E failure was reproduced (6 of 12 full runs, retries off) and traced to one cause, **DEF-027** (open, fix proposed) | 7 Dec 2026 | [Frontend completion report → Batch 3 review follow-up](FRONTEND_COMPLETION_REPORT.md#batch-3-review-follow-up-7-dec-2026) |
-| 4–6 | Not started (awaiting review of the Batch 3 follow-up) | — | — |
+| Merge with `origin/main` (Chris's real-backend connection and desktop layout) | **Complete.** Integrated per the owner's decisions; DEF-028 found (not fixed) | 7 Dec 2026 | [Frontend completion report → Merge](FRONTEND_COMPLETION_REPORT.md#merge-with-originmain-7-dec-2026) |
+| DEF-027 fix (separate, approved; rated High) | **Complete.** 12/12 consecutive clean full runs, retries off; FE-03 and FE-09 VERIFIED (LOCAL) again | 7 Dec 2026 | [Frontend completion report → DEF-027 fix](FRONTEND_COMPLETION_REPORT.md#def-027-fix-service-worker-control-recovery-complete-7-dec-2026) |
+| 4–6 | Not started (awaiting review of the merge and the DEF-027 fix) | — | — |
 
 **Batch 0 deviations from this plan (for review):**
 1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.

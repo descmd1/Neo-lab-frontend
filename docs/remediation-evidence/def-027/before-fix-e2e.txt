@@ -1,0 +1,51 @@
+﻿Before-fix: e2e/sw-control.demo.spec.ts against a demo build of c70ec82 (the merge commit, before the DEF-027 fix). Expected: the race test fails (page stays uncontrolled).
+node.exe : [WebServer] (node:29356) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WebServer] (no... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:9232) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:30940) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [demo] › e2e\sw-control.demo.spec.ts:24:1 › a page load that spans the first activation becomes controlled without a reload, and that tab then works offline (26.4s)
+
+
+  1) [demo] › e2e\sw-control.demo.spec.ts:24:1 › a page load that spans the first activation becomes controlled without a reload, and that tab then works offline 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+    Call Log:
+    - Timeout 20000ms exceeded while waiting on the predicate
+
+      34 |   await page.evaluate(() => { (window as unknown as { __sameDocument: boolean }).__sameDocument = true; });
+      35 |
+    > 36 |   await expect.poll(async () => (await controlState(page)).controlled, { timeout: 20_000 }).toBe(true);
+         |                                                                                             ^
+      37 |   const s = await controlState(page);
+      38 |   expect(s.active).toBe('activated');
+      39 |   expect(s.status).toEqual({ outcome: 'claimed', attempts: 1 }); // recovered by one claim request
+        at C:\project\personal\Neo-lab-frontend\e2e\sw-control.demo.spec.ts:36:93
+
+    Error Context: ..\..\..\Users\joelo\AppData\Local\Temp\claude\s\023271235695\scratchpad\pw-def027-before\sw-control.demo-a-page-loa-7d4ec-that-tab-then-works-offline-demo\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\..\Users\joelo\AppData\Local\Temp\claude\s\023271235695\scratchpad\pw-def027-before\sw-control.demo-a-page-loa-7d4ec-that-tab-then-works-offline-demo\trace.zip
+    Usage:
+
+        npx playwright show-trace ..\..\..\Users\joelo\AppData\Local\Temp\claude\s\023271235695\scratchpad\pw-def027-before\sw-control.demo-a-page-loa-7d4ec-that-tab-then-works-offline-demo\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [demo] › e2e\sw-control.demo.spec.ts:24:1 › a page load that spans the first activation becomes controlled without a reload, and that tab then works offline 
+exit=1

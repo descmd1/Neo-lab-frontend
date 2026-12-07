@@ -68,6 +68,18 @@ self.addEventListener('install', (event) => {
   })());
 });
 
+/**
+ * DEF-027: a page whose load started before this worker activated, but whose document was created after the
+ * `clients.claim()` in 'activate', is missed by that claim and would stay uncontrolled (no offline cache) for
+ * its whole life. The page asks for control with a 'claim' message (src/lib/sw/control.ts: once per page,
+ * bounded, never a reload) and the worker claims it now. Claiming is idempotent.
+ */
+function onClaimMessage(event) {
+  if (event.data && event.data.type === 'claim') event.waitUntil(self.clients.claim());
+}
+self.addEventListener('message', onClaimMessage);
+self.__swTest.onClaimMessage = onClaimMessage;
+
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     // Old caches (including anything an older worker stored) are deleted on every new version.

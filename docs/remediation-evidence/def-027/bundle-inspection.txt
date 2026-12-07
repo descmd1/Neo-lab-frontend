@@ -1,0 +1,33 @@
+﻿== Production build (out/): mock / demo strings (expect 0) ==
+0 files: Mama Ngozi Foods
+0 files: afroinv-mock-server
+0 files: afroinv-mock-auth
+0 files: demo1234
+0 files: BNQ8yWikY_oL4RLcGKtsKNNmTXtNNs5b6G0SNDOu
+0 files: refuseWrites
+0 files: pushSubscriptions
+0 files: Demo tools (mock backend only)
+
+== Demo build (out-demo/): control (expect >0) ==
+1 files: afroinv-mock-auth
+2 files: BNQ8yWikY_oL4RLcGKtsKNNmTXtNNs5b6G0SNDOu
+
+== Production: push code present but no push key (expect: 'not set up yet' state) ==
+2 files contain the not-configured message
+
+== Precached pages and RSC payloads (.html, index.txt) contain no business data or secrets (expect 0) ==
+0 files: Mama Ngozi
+0 files: Bearer
+0 files: accessToken
+0 files: refreshToken
+0 files: costPerBaseMinor
+0 files: afroinv.profile
+0 files: afroinv.push
+
+== /alerts/ in the production precache ==
+"/alerts/"
+"/alerts/index.txt"
+
+== Sizes (excluding .map; 1 MB = 1,048,576 bytes, the same unit as the build guard) ==
+out: 1.510 MB
+out-demo: 1.552 MB

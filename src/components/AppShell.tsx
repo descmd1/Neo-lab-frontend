@@ -12,6 +12,7 @@ import { unreadAlertCount } from '@/lib/alerts/alerts';
 import { registerBackgroundSync, startSyncLoop } from '@/lib/sync/engine';
 import { syncPillState } from '@/lib/sync/pill';
 import { relativeTime } from '@/lib/domain/dates';
+import { controlStatus, ensureControlled } from '@/lib/sw/control';
 import {
   IconAlert, IconBell, IconBox, IconChart, IconCheck, IconCloudOff, IconCount, IconHome, IconLogout, IconMore, IconSell,
   IconSettings, IconSync, IconTag, IconTrash, IconTruck, IconUsers,
@@ -118,7 +119,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
-      navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('SW registration failed', e));
+      // DEF-027: then make sure THIS page is controlled (a load that overlapped activation can be missed).
+      (window as unknown as { __afroinvSwControl?: typeof controlStatus }).__afroinvSwControl = controlStatus; // diagnostics only
+      navigator.serviceWorker.register('/sw.js')
+        .then(() => ensureControlled())
+        .catch((e) => console.warn('SW registration failed', e));
     }
   }, []);
 

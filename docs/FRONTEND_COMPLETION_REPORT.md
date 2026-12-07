@@ -5,14 +5,14 @@
 | Scope | Frontend completion only: implemented and tested with local tools and mock services. Server-dependent behaviour is in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). **Mock results are not server results.** |
 | Plan | [`FRONTEND_REMEDIATION_PLAN.md`](FRONTEND_REMEDIATION_PLAN.md) revision 2 |
 | Tracker | [`FRONTEND_PLAN.md`](FRONTEND_PLAN.md) → Task status |
-| State | **Interim: after Batch 3 of 6, its review follow-up and the merge with `origin/main`** (plus the separate DEF-024 change). Batch 4 not started. The final assessment comes after Batch 6. |
+| State | **Interim: after Batch 3 of 6, its review follow-up, the merge with `origin/main` and the DEF-027 fix** (plus the separate DEF-024 change). Batch 4 not started. The final assessment comes after Batch 6. |
 
-## Current status (after the merge with `origin/main`)
+## Current status (after the DEF-027 fix)
 
 | Status | Count | Tasks |
 |---|---|---|
-| VERIFIED (LOCAL) | 3 | FE-04, FE-05, FE-15 (frontend part) |
-| IMPLEMENTED | 12 | FE-03, 06, 07, 08, 09, 10, 11, 12, 13, 14, 16, 17 |
+| VERIFIED (LOCAL) | 5 | FE-03, FE-04, FE-05, FE-09, FE-15 (frontend part) |
+| IMPLEMENTED | 10 | FE-06, 07, 08, 10, 11, 12, 13, 14, 16, 17 |
 | IN PROGRESS | 4 | FE-02, 19, 20, 21 |
 | NOT STARTED | 1 | FE-18 |
 | BLOCKED | 1 | FE-01 (design) |
@@ -24,6 +24,7 @@ History:
 - **After Batch 2:** FE-05 → VERIFIED (LOCAL); FE-10 → IMPLEMENTED.
 - **After Batch 3:** FE-15 → VERIFIED (LOCAL), frontend part only. Real push delivery is external (IT-17).
 - **After the merge:** FE-03 and FE-09 → back to IMPLEMENTED, because the owner rated DEF-027 **High** (7 Dec 2026). They return only after its fix and 12 consecutive clean full runs.
+- **After the DEF-027 fix:** FE-03 and FE-09 → VERIFIED (LOCAL) again: fixed, and 12/12 consecutive full runs clean with retries off.
 
 Until Batch 3, this section also kept four older status tables that had lost their header rows. They were removed because the history list above already records the same changes.
 
@@ -704,3 +705,50 @@ Evidence: `remediation-evidence/merge-origin-main/`.
 - Any call against the real backend. The shapes come from Chris's working connection, but this repository has not run them against a server.
 - The "not connected" screen in a browser (it would need a production build without an API address).
 - The desktop layout at desktop widths. The E2E suite uses a phone viewport (Pixel 5).
+
+---
+
+## DEF-027 fix: service-worker control recovery (complete, 7 Dec 2026)
+
+Approved as a separate change before Batch 4. The owner rated DEF-027 **High** (first-visit service-worker control, and possibly offline use). Evidence: `remediation-evidence/def-027/`.
+
+### The defect
+
+A page whose load starts before the app's service worker activates, but whose document is created after the worker's `clients.claim()`, is missed by that claim. It stays **uncontrolled for its whole life**: no offline cache in that tab until it is reloaded. This was the single cause of the intermittent E2E failures (see the Batch 3 review follow-up).
+
+### The fix (your conditions)
+
+| # | Condition | How it is met |
+|---|---|---|
+| 1 | Detect an active worker with an uncontrolled page | `ensureControlled()` (`src/lib/sw/control.ts`), called by the app shell after registration: does nothing if the page is controlled or service workers aren't supported |
+| 2 | Ask the active worker to claim the page | It posts `{ type: 'claim' }` to the activated worker; `public/sw.js` answers with `clients.claim()` (idempotent) |
+| 3 | Handle activation and registration races safely | Waits for `ready` (at most 30 s) and then for the worker's `'activated'` state (at most 10 s). If the page became controlled meanwhile, no request is sent. If `ready` times out, that is safe: the page then exists before activation, so the worker's own claim covers it |
+| 4 | No infinite attempts, reload loops or duplicate recovery | Single flight per page; at most **3** claim requests, each waiting at most 3 s for `controllerchange`; the outcome is final for the page; **no code path reloads** |
+| 5 | Don't change the E2E helper to retry, reload or hide the defect | `e2e/helpers.ts` is unchanged by this fix (its only change, in the follow-up, was diagnostic text). It still fails if a page is not controlled |
+
+### Regression tests
+
+| Test | What it shows | Before the fix | After |
+|---|---|---|---|
+| **E2E "a page load that spans the first activation…"** | The original reproduction: the `/` load is delayed 6 s so it spans activation. The page becomes controlled **without a reload** (same document, no extra load event), with **one** claim request. Then, in that same tab, cached assets are served offline and in-app navigation to screens never opened in that tab works offline | ❌ `controlled: false` (`before-fix-e2e.txt`, against a demo build of `c70ec82`) | ✅ |
+| E2E "first installation without the race" | The worker's own claim covers the page; **no** claim request | — | ✅ |
+| E2E "later visits and already-controlled tabs" | Reload and a second tab are controlled at once; **no** claim request | — | ✅ |
+| Interrupted installation | The existing "interrupted first install heals itself" test (offline-navigation) still passes; it needs a controlled page | — | ✅ |
+| **AUD-CTRL-01…08** (unit) | Unsupported; already controlled; claimed once; simultaneous calls → one recovery; activation race (covered by the worker's own claim, or asks once activated); never answered → exactly 3 requests then give up, no listeners left; no worker → bounded give-up; the worker answers only `claim` messages | (new module) | ✅ |
+
+### Results
+
+| Check | Result |
+|---|---|
+| Lint / typecheck | 0 / 0 |
+| Unit and integration | **219 passed + 1 expected failure** (DEF-011) **+ 1 skipped** (opt-in real-backend test) |
+| Production build | 1.510 MB, guard passing (placeholder API address on `.invalid`) |
+| Demo build | 1.552 MB, control markers present |
+| Browser suite, **12 consecutive complete runs, retries off** | **12/12 runs passed, 42/42 tests each** (`e2e-run1…12.txt`). No failure in any run, so there are no retry results |
+
+FE-03 and FE-09 return to **VERIFIED (LOCAL)**.
+
+### Not verified
+
+- Real devices and real slow networks (first install over 3G).
+- Other browsers: all runs used the installed Microsoft Edge 158 (Chromium).
