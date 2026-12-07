@@ -29,7 +29,7 @@ export default function MorePage() {
   const [signingOut, setSigningOut] = useState(false);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-w-3xl">
       <PageHeader title="More" />
       {session && (
         <div data-testid="account-card"><Card>
@@ -37,6 +37,7 @@ export default function MorePage() {
             <div className="min-w-0">
               <p className="truncate font-semibold">{session.user.name}</p>
               <p className="truncate text-sm text-ink-soft">{session.business.name} · {session.user.role}</p>
+              {(session.user.email ?? session.user.phone) && <p className="truncate text-sm text-ink-soft">{session.user.email ?? session.user.phone}</p>}
             </div>
             <Badge tone={a.tone}>{a.badge}</Badge>
           </div>
@@ -49,7 +50,7 @@ export default function MorePage() {
           <li><Link className="block px-4 py-3 font-medium" href="/sync/">Sync status</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/products/">Products</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/units/">Units &amp; prices</Link></li>
-          {canStaff && <li><Link className="block px-4 py-3 font-medium" href="/staff/">Staff</Link></li>}
+          {canStaff && <li><Link className="block px-4 py-3 font-medium" href="/staff/">Staff &amp; invites</Link></li>}
         </ul>
       </Card>
       <Button block variant="secondary" onClick={() => setSigningOut(true)} data-testid="signout-open">Sign out</Button>

@@ -41,7 +41,7 @@ function Inner() {
   return (
     <div className="space-y-4">
       <PageHeader title="Needs attention" back="/" />
-      <div className="grid grid-cols-2 gap-2" role="tablist">
+      <div className="grid grid-cols-2 gap-2 lg:max-w-md" role="tablist">
         <Chip role="tab" aria-selected={tab === 'expiring'} active={tab === 'expiring'} onClick={() => setTab('expiring')} className="min-h-tap">Expiring</Chip>
         <Chip role="tab" aria-selected={tab === 'low'} active={tab === 'low'} onClick={() => setTab('low')} className="min-h-tap" data-testid="tab-low">Running low{view ? ` (${low.length})` : ''}</Chip>
       </div>
@@ -50,11 +50,11 @@ function Inner() {
         <div className="space-y-2"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
       ) : tab === 'expiring' ? (
         <>
-          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0">
             {WINDOWS.map((w) => <Chip key={w.days} active={within === w.days} onClick={() => setWithin(w.days)}>{w.label}</Chip>)}
           </div>
           {expiring.length > 0 && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
               <Stat label={within < 0 ? 'Expired' : 'Batches'} value={expiring.length} tone={expiredCount ? 'danger' : 'warn'} sub={expiredCount && within >= 0 ? `${expiredCount} already expired` : undefined} />
               {canCost && <Stat label="Worth" value={formatMoney(expiringValue, currency)} sub="at cost price" />}
             </div>
@@ -62,7 +62,7 @@ function Inner() {
           {expiring.length === 0 ? (
             <EmptyState title={within < 0 ? 'Nothing has expired' : `Nothing expiring in ${within} days`} body="Add expiry dates when you record a delivery, and they will show here." />
           ) : (
-            <ul className="space-y-2" data-testid="expiring-list">
+            <ul className="grid gap-2 lg:grid-cols-2 lg:gap-3" data-testid="expiring-list">
               {expiring.map(({ batch, product, daysLeft, valueMinor }) => {
                 const lab = expiryLabel(batch.expiryDate, today);
                 return (
@@ -94,7 +94,7 @@ function Inner() {
       ) : low.length === 0 ? (
         <EmptyState title="Nothing is running low" body="Set “Warn me when stock falls to” on a product to be told here." action={<Link href="/products/"><Button variant="secondary">Go to products</Button></Link>} />
       ) : (
-        <ul className="space-y-2" data-testid="low-list">
+        <ul className="grid gap-2 lg:grid-cols-2 lg:gap-3" data-testid="low-list">
           {low.map(({ product, qtyBase, ratio }) => (
             <li key={product.id} className="rounded-xl2 border border-line bg-white p-3">
               <div className="flex items-center gap-3">

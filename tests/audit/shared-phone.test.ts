@@ -7,7 +7,7 @@ import { setNetworkSim } from '@/lib/api/mock/network';
 import { pullChanges, pushOutbox, syncNow } from '@/lib/sync/engine';
 import { recordSale, recordStockIn, updateProduct } from '@/lib/sync/actions';
 import { loadLocalView } from '@/lib/sync/local-stock';
-import { acct, phone, registerAccountSetup, signInAs, uid } from './account-helpers';
+import { acct, registerAccountSetup, signInAs, uid } from './account-helpers';
 
 registerAccountSetup();
 
@@ -218,7 +218,7 @@ describe('cached data never crosses people or shops (FE-10.2)', () => {
     await recordSale(g, cup, 4);
     await signOut('keep');
     setNetworkSim({ offline: false });
-    const other = await acct.client.signup({ ownerName: 'Bola', phone: phone(), password: 'bola-password', businessName: `Bola ${uid('b')}`, currency: 'NGN' });
+    const other = await acct.client.register({ registrationCode: 'PILOT-CODE', ownerName: 'Bola', email: `${uid('bola')}@example.test`, password: 'bola-password', businessName: `Bola ${uid('b')}`, currency: 'NGN', timezone: 'Africa/Lagos' });
     await signIn(other);
     await pullChanges();
     const view = await loadLocalView();

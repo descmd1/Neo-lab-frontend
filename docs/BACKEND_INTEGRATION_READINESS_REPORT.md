@@ -35,19 +35,20 @@ Status key:
 - **Proposed (FE)**: in `contract.ts` / `http-client.ts`, awaiting backend confirmation.
 - **Proposed (FE, flagged)**: added during FE-06/07 and marked PROPOSED in the code.
 - **Missing**: needed by a P0 frontend task, not yet in the contract.
+- **Built against the backend**: added by the merge with `origin/main` (7 Dec 2026). Chris's commit `e310c82` connected the frontend to the real Nest.js API (Neo-lab-backend) and used these endpoints with these shapes. They exist in the backend, but this repository has not yet verified them against a staging server (§7; `tests/http-backend.test.ts` is opt-in and was not run here).
 
 Nothing is **Confirmed** yet.
 
 | # | Method and path | Purpose | Frontend caller | Request | Response | Status |
 |---|---|---|---|---|---|---|
-| 1 | `POST /auth/login` | Log in | FE-05 | `{ login: string /* phone or email */, password: string }` | `Session` | Proposed (FE) |
-| 2 | `POST /auth/refresh` | New access token | `HttpApiClient` | `{ refreshToken: string }` | `Session` | Proposed (FE) |
-| 3 | `POST /auth/signup` | Owner creates account and business | FE-05 *(Batch 2)* | `{ ownerName, phone, password, businessName, currency: CurrencyCode }` | `Session` | **Missing** (listed in FRONTEND_PLAN only) |
-| 4 | `POST /auth/logout` | Revoke the refresh token | FE-05 *(Batch 2)* | `{ refreshToken }` | `204` | **Missing** |
-| 5 | `GET /staff` | List staff and pending invites | FE-05 *(Batch 2)* | — | `StaffMember[]`: `{ id, name, phone?, role, status: 'active' \| 'invited' \| 'removed' }` | **Missing** |
-| 6 | `POST /staff/invites` | Owner/manager invites staff | FE-05 *(Batch 2)* | `{ name, phone, role: 'manager' \| 'attendant' }` | `Invite`: `{ id, name, phone, role, code: string /* 6 digits */, expiresAt }` | **Missing** (listed in FRONTEND_PLAN only) |
-| 7 | `DELETE /staff/:id` | Revoke an invite or remove staff | FE-05 *(Batch 2)* | — | `204` | **Missing** |
-| 8 | `POST /auth/accept-invite` | Invited person joins | FE-05 *(Batch 2)* | `{ code, phone, name?, password }` | `Session` | **Missing** (listed in FRONTEND_PLAN only) |
+| 1 | `POST /auth/login` | Log in with email or phone | FE-05 | `{ identifier: string /* email or E.164 phone */, password, deviceId?, deviceLabel? }` | Tokens `{ accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, deviceId }`; then `GET /me` (row 28) | Built against the backend (e310c82); not yet verified by this repo's integration tests |
+| 2 | `POST /auth/refresh` | New token pair. **Refresh tokens are single use**: the client renews single-flight | `HttpApiClient` | `{ refreshToken: string }` | Tokens (as row 1) | Built against the backend (e310c82); not yet verified by this repo's integration tests |
+| 3 | `POST /auth/register` | Owner creates account and business. **Invite-only**: needs an operator registration code | FE-05 | `RegisterInput { registrationCode, businessName, currency, timezone, ownerName, email, password /* ≥ 10 */ }` + device | Tokens; then `GET /me` | Built against the backend (e310c82); not yet verified by this repo's integration tests |
+| 4 | `POST /auth/logout` | Revoke the refresh token | FE-05 | `{ refreshToken }` | `204` | Built against the backend (e310c82); not yet verified by this repo's integration tests |
+| 5 | `GET /staff` | List people of the shop | FE-05.3 | — | `StaffMember[] { id, displayName, email, phone, role, status: 'active' \| 'deactivated', createdAt, deactivatedAt }` | Built against the backend (e310c82); not yet verified by this repo's integration tests |
+| 6 | `POST /staff/invites`, `GET /staff/invites`, `DELETE /staff/invites/:id` | Invite staff (owner: managers or attendants; manager: attendants), list and revoke invites | FE-05.3 | `{ role, inviteeName? }` | `StaffInvite { id, role, inviteeName, expiresAt, status }` (+ `code` once, on create) | Built against the backend (e310c82); not yet verified by this repo's integration tests |
+| 7 | `PATCH /staff/:id`, `POST /staff/:id/reset-code` | Deactivate / reactivate, change role (owner), rename; issue a one-time password reset code | FE-05.3 | `{ status?, role?, displayName? }` | `StaffMember`; `{ code, expiresAt }` | Built against the backend (e310c82); not yet verified by this repo's integration tests. Replaces the proposed `DELETE /staff/:id` |
+| 8 | `POST /auth/accept-invite` | Invited person joins | FE-05 | `AcceptInviteInput { code, displayName, email?, phone?, password }` + device | Tokens; then `GET /me` | Built against the backend (e310c82); not yet verified by this repo's integration tests |
 | 9 | `POST /sync/events` | Push stock events | FE-04 | `PushEventsRequest { deviceId, events: StockEvent[] /* ≤ 100 */ }` | `PushEventsResponse { accepted[], duplicates[], rejected[{id, code, message}] }` | Proposed (FE) |
 | 10 | `GET /sync/pull?cursor=` | Changes since the cursor (full if none) | FE-04 | — | `PullResponse { cursor, serverTime, full, products, stock, batches, conflicts, suppliers, purchaseOrders, users }` | Proposed (FE) |
 | 11 | `POST /sync/conflicts/:id/resolve` | Resolve a flagged conflict | FE-17 | `ConflictResolution: { action:'accept' } \| { action:'adjust', qtyBase } \| { action:'void' }` | `Conflict` | Proposed (FE); **role rule missing** (§6) |
@@ -67,12 +68,14 @@ Nothing is **Confirmed** yet.
 | 25 | `GET /reports/export.csv?kind&from&to` | CSV export (summary / sales / stock) | FE-16 | — | `text/csv` (UTF-8 with BOM so Excel reads it correctly) | Proposed (FE); BOM to be confirmed |
 | 26 | `PUT /suppliers/:id`, `PUT /purchase-orders/:id`, `GET /suppliers/cost-history` | Supplier / PO data | P1 (FE-23); supplier *list* used by FE-11 | `Supplier`, `PurchaseOrder` | — | Proposed (FE). P1: only the supplier list in pulls is needed for MVP |
 | 27 | `POST /audit/device-records` | Server copy of on-phone audit events, such as unsent changes thrown away on a shared phone | FE-04.5 *(Batch 2)* | `DeviceAuditRecord { id, at, deviceId, action: 'outbox.discard', byUserId, ofUserId, counts: Record<string, number>, items: [{ kind, id, productName?, qty?, unitName?, occurredAt }] /* no cost fields */ }` + `Idempotency-Key` | `204` | **Missing** (added in plan revision 2) |
+| 28 | `GET /me` | Who is signed in, their shop, and their permissions | FE-05, FE-10 | — | `{ user { id, displayName, email, phone, role }, business { id, name, currency, timezone }, permissions: string[] /* D-012, e.g. 'cost.view' */ }` | Built against the backend (e310c82); not yet verified by this repo's integration tests |
+| 29 | `POST /auth/reset-password` | Set a new password with a reset code | FE-05 | `{ code, newPassword }` | `204` | Built against the backend (e310c82); not yet verified by this repo's integration tests |
 
-Totals: **27 rows. 0 confirmed. 14 proposed** (rows 12 and 15 flagged for FE-06/07). **13 missing** (rows 3, 4, 5, 6, 7, 8, 13, 17, 20, 21, 22, 23, 27; row 22 is configuration).
+Totals: **29 rows. 0 confirmed. 10 built against the backend** (rows 1–8, 28, 29; merge with `origin/main`, 7 Dec 2026). **12 proposed** (rows 12 and 15 flagged for FE-06/07). **7 missing** (rows 13, 17, 20, 21, 22, 23, 27; row 22 is configuration).
 
 ## 3. Contracts that are missing or need decisions
 
-1. **Auth and staff** (rows 3–8): password rules; phone format (E.164); invite code length, expiry and attempt limit; whether managers can invite managers; one business per user (assumed).
+1. **Auth and staff** (rows 1–8, 28, 29): the shapes now come from the real backend (merge, 7 Dec 2026). Still to confirm: invite code expiry and attempt limits; reset-code expiry; whether `/auth/refresh` should also return an updated role and permissions (today the phone keeps the ones from sign-in until the next sign-in, so a role change by the owner applies at the person's next sign-in); and the HttpOnly refresh cookie (A8).
 2. **Bulk product create** (row 13): batch size limit; partial success semantics.
 3. **Photo upload** (row 17): format, size limit, storage, and whether the phone queues the upload offline (proposed: queue the data URL, upload on sync, then patch `photoUrl`).
 4. **Push** (rows 20–22): VAPID key distribution; one subscription per device and user; alert deduplication ("one push per item per day", BE-18).

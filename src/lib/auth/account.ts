@@ -5,7 +5,7 @@ import { ensureDataBelongsTo, wipeCachedShopData } from '../sync/isolation';
 import { uuid } from '../domain/ids';
 import { enqueueMutation } from '../sync/actions';
 import { cancelScheduledSync, syncNow } from '../sync/engine';
-import { can, getSession, setSession } from './session';
+import { can, getRefreshStore, getSession, setSession } from './session';
 import { releasePushForPersonChange } from '../push/push';
 
 /**
@@ -144,4 +144,19 @@ export async function signOut(choice: SignOutChoice = 'none'): Promise<void> {
   cancelScheduledSync();
   setSession(null);
   await wipeCachedShopData();
+}
+
+/**
+ * Real-backend builds only (start-up). A session left in this browser by the DEMO version (same site, before
+ * production builds always used the real API) is never shown: it is signed out and its cached shop data
+ * wiped. Unsent demo changes stay in the outbox, held under the demo person and never sent (they belong
+ * to another shop and another person). Returns true if a demo session was found.
+ */
+export async function discardDemoSession(): Promise<boolean> {
+  const token = getRefreshStore().get();
+  if (!getSession() || !token?.startsWith('mock-refresh.')) return false;
+  cancelScheduledSync();
+  setSession(null);
+  await wipeCachedShopData();
+  return true;
 }

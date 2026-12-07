@@ -20,13 +20,13 @@ const ROUTES: RouteCase[] = [
   { path: '/reports/', heading: 'Reports', open: (p) => nav(p, 'Reports').click() },
   { path: '/more/', heading: 'More', open: (p) => nav(p, 'More').click() },
   { path: '/delivery/', heading: 'Record a delivery', open: (p) => p.getByRole('link', { name: 'Record delivery' }).click() },
-  { path: '/spoilage/', heading: 'Spoiled / damaged', open: (p) => p.getByRole('link', { name: 'Spoiled / damaged' }).click() },
-  { path: '/products/', heading: 'Products', open: (p) => p.getByRole('main').getByRole('link', { name: 'Products', exact: true }).click() },
+  { path: '/spoilage/', heading: 'Spoiled / damaged', open: (p) => p.getByRole('main').getByRole('link', { name: /^Throw away/ }).click() },
+  { path: '/products/', heading: 'Products', open: async (p) => { await nav(p, 'More').click(); await p.getByRole('main').getByRole('link', { name: 'Products', exact: true }).click(); } },
   { path: '/attention/', heading: 'Needs attention', open: (p) => p.getByRole('link', { name: /See all/ }).first().click() },
   { path: '/sync/', heading: 'Sync', open: async (p) => { await nav(p, 'More').click(); await p.getByRole('link', { name: 'Sync status', exact: true }).click(); } },
   { path: '/units/', heading: 'Units & prices', open: async (p) => { await nav(p, 'More').click(); await p.getByRole('link', { name: 'Units & prices' }).click(); } },
-  { path: '/products/edit/', heading: 'Add a product', open: async (p) => { await p.getByRole('main').getByRole('link', { name: 'Products', exact: true }).click(); await p.getByTestId('add-product').click(); } },
-  { path: '/products/catalogue/', heading: 'Common items', open: async (p) => { await p.getByRole('main').getByRole('link', { name: 'Products', exact: true }).click(); await p.getByRole('link', { name: 'Add more from common items' }).click(); } },
+  { path: '/products/edit/', heading: 'Add a product', open: async (p) => { await nav(p, 'More').click(); await p.getByRole('main').getByRole('link', { name: 'Products', exact: true }).click(); await p.getByTestId('add-product').click(); } },
+  { path: '/products/catalogue/', heading: 'Common items', open: async (p) => { await nav(p, 'More').click(); await p.getByRole('main').getByRole('link', { name: 'Products', exact: true }).click(); await p.getByRole('link', { name: 'Add more from common items' }).click(); } },
 ];
 
 async function expectScreen(page: Page, r: RouteCase) {
@@ -37,7 +37,7 @@ async function expectScreen(page: Page, r: RouteCase) {
 test.describe('offline in-app navigation (DEF-024)', () => {
   test('every screen opens by in-app link offline, even if it was NEVER opened online', async ({ page, context }) => {
     await page.goto('/');
-    await expect(page.getByText('Mama Ngozi Foods')).toBeVisible();
+    await expect(page.getByText('Mama Ngozi Foods').filter({ visible: true }).first()).toBeVisible();
     await waitOfflineReady(page);
     await context.setOffline(true);
     for (const r of ROUTES) {
@@ -80,7 +80,7 @@ test.describe('offline in-app navigation (DEF-024)', () => {
     await page.goto('/products/');
     await waitOfflineReady(page);
     await expect(page.getByTestId('product-list')).toBeVisible({ timeout: 20_000 });
-    const first = page.getByTestId('product-list').getByRole('link').first();
+    const first = page.getByTestId('product-list').getByRole('button').first(); // rows are buttons since the desktop redesign
     const name = (await first.innerText()).split('\n')[0].trim();
     await first.click();
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();

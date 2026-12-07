@@ -83,7 +83,7 @@ function DeliveryForm({ view, preselect }: { view: LocalView; preselect: string 
 
   if (saved) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 lg:max-w-3xl">
         <PageHeader title="Delivery saved" sub={supplierId ? suppliers.find((s) => s.id === supplierId)?.name : undefined} />
         <ul className="divide-y divide-line overflow-hidden rounded-xl2 border border-line bg-white" data-testid="delivery-saved">
           {saved.map((a, i) => (
@@ -105,13 +105,13 @@ function DeliveryForm({ view, preselect }: { view: LocalView; preselect: string 
   const pickingLine = lines.find((l) => l.key === picking);
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4 pb-24 lg:max-w-3xl">
       <PageHeader title="Record a delivery" back="/" sub="What came in today. Works with no internet." />
 
       {!!suppliers.length && (
         <section>
           <p className="mb-1.5 text-sm font-semibold">From (optional)</p>
-          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0">
             {suppliers.map((s) => <Chip key={s.id} active={supplierId === s.id} onClick={() => setSupplierId(supplierId === s.id ? undefined : s.id)}>{s.name}</Chip>)}
           </div>
         </section>
@@ -185,8 +185,8 @@ function DeliveryForm({ view, preselect }: { view: LocalView; preselect: string 
         <p className="text-center text-sm text-ink-soft">Total so far <span className="font-semibold text-ink">{formatMoney(total.totalMinor, currency)}</span>{total.unknown ? ` · ${total.unknown} without cost` : ''}</p>
       )}
 
-      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur">
-        <div className="mx-auto max-w-2xl">
+      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-64 lg:px-8 xl:px-10">
+        <div className="mx-auto max-w-2xl lg:mr-0 lg:max-w-md">
           <Button block size="lg" onClick={save} disabled={busy} data-testid="save-delivery">Save delivery ({lines.length} {lines.length === 1 ? 'item' : 'items'})</Button>
         </div>
       </div>

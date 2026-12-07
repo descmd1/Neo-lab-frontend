@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => { await signInDemo(page); });
 /** FE-21.2 smoke (demo build, mock backend). Mock sync is NOT server sync. */
 test('app loads, a sale made offline waits on the phone, then syncs when back online', async ({ page, context }) => {
   await page.goto('/sale/');
-  await expect(page.getByText('Mama Ngozi Foods')).toBeVisible();
+  await expect(page.getByText('Mama Ngozi Foods').filter({ visible: true }).first()).toBeVisible();
   const grid = page.getByTestId('sale-grid');
   await expect(grid).toBeVisible({ timeout: 20_000 }); // first pull from the mock server has landed
 

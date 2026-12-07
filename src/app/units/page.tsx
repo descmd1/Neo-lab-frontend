@@ -37,7 +37,7 @@ function Inner() {
 function PickProduct() {
   const view = useLocalView();
   return (
-    <div>
+    <div className="lg:max-w-3xl">
       <PageHeader title="Units & prices" back="/more/" sub="Pick a product to set how you measure and sell it." />
       {!view ? <Skeleton className="h-40" /> : (
         <Card className="p-0">
@@ -108,11 +108,11 @@ function UnitsForm({ product, back }: { product: ProductWithUnits; back: string 
   };
 
   return (
-    <div className="pb-24">
+    <div className="pb-24 lg:max-w-3xl">
       <PageHeader title={product.name} back={back} sub="How you measure and sell it" />
       <UnitsEditor drafts={drafts} onChange={change} errors={errors} currency={currency} baseLocked />
-      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur">
-        <div className="mx-auto max-w-2xl">
+      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-64 lg:px-8 xl:px-10">
+        <div className="mx-auto max-w-2xl lg:mr-0 lg:max-w-md">
           <Button block size="lg" onClick={save} disabled={busy || !dirty} data-testid="save-units">Save units</Button>
         </div>
       </div>

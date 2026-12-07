@@ -2,10 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { DEMO_PASSWORD, DEMO_PHONES, signInDemo, waitOfflineReady } from './helpers';
 
 /**
- * Batch 2 (demo build, mock backend): sign-up, sign-in, invites, sign-out, shared phones, expired sessions.
- * The endpoints behind these screens are PENDING backend confirmation; the mock implements them.
+ * Demo build, mock backend: register, sign-in, invites, staff, sign-out, shared phones, expired sessions.
+ * The sign-in screens are AuthScreen (merged from origin/main); the mock uses the real API's shapes.
  */
 const uniquePhone = () => `+4477009${String(Date.now()).slice(-5)}${Math.floor(Math.random() * 10)}`;
+const uniqueEmail = () => `owner-${Date.now()}-${Math.floor(Math.random() * 1000)}@example.test`;
 
 async function signOutVia(page: Page) {
   await page.goto('/more/');
@@ -29,88 +30,96 @@ async function deviceAuditCount(page: Page): Promise<number> {
   });
 }
 
-test('signed out, a protected screen sends you to the welcome screen', async ({ page }) => {
+test('signed out, a protected screen sends you to the welcome screen (sign in, join, new business)', async ({ page }) => {
   await page.goto('/reports/');
   await expect(page).toHaveURL(/\/welcome\/$/);
-  await expect(page.getByTestId('welcome-signup')).toBeVisible();
+  await expect(page.getByTestId('login-identifier')).toBeVisible();
+  await expect(page.getByTestId('auth-tab-join')).toBeVisible();
+  await expect(page.getByTestId('auth-tab-register')).toBeVisible();
 });
 
-test('create a shop: you → shop → currency, then an empty shop of your own (no demo data)', async ({ page }) => {
+test('create a business: registration code, shop, currency, owner email; then an empty shop of your own (no demo data)', async ({ page }) => {
   await page.goto('/welcome/');
-  await page.getByTestId('welcome-signup').click();
-  await page.getByTestId('signup-name').fill('Efua');
-  await page.getByTestId('signup-phone').fill(uniquePhone());
-  await page.getByTestId('signup-password').fill('efua-password');
-  await page.getByTestId('signup-confirm').fill('efua-password');
-  await page.getByTestId('signup-next').click();
-  await page.getByTestId('signup-shop').fill('Efua Afro Mart');
-  await page.getByTestId('signup-next').click();
-  await page.getByTestId('currency-GHS').click();
-  await page.getByTestId('signup-next').click();
+  await page.getByTestId('auth-tab-register').click();
+  await expect(page).toHaveURL(/\/signup\/$/);
+  await page.getByTestId('register-code').fill('PILOT-CODE');
+  await page.getByTestId('register-business').fill('Efua Afro Mart');
+  await page.getByTestId('register-currency').selectOption('GHS');
+  await page.getByTestId('register-owner').fill('Efua');
+  await page.getByTestId('register-email').fill(uniqueEmail());
+  await page.getByTestId('register-password').fill('efua-password');
+  await page.getByTestId('auth-submit').click();
   await expect(page.getByRole('link', { name: 'Record a sale' })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText('Efua Afro Mart')).toBeVisible();
+  await expect(page.getByText('Efua Afro Mart').filter({ visible: true }).first()).toBeVisible();
   await page.goto('/products/');
   await expect(page.getByText('No products yet')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Mama Ngozi Foods')).toHaveCount(0);
 });
 
-test('sign-up shows clear errors: mismatched passwords, and a phone number already in use', async ({ page }) => {
-  await page.goto('/signup/');
-  await page.getByTestId('signup-name').fill('Dup');
-  await page.getByTestId('signup-phone').fill(DEMO_PHONES.owner);
-  await page.getByTestId('signup-password').fill('password-1');
-  await page.getByTestId('signup-confirm').fill('password-2');
-  await page.getByTestId('signup-next').click();
-  await expect(page.getByText('The two passwords are different.')).toBeVisible();
-  await page.getByTestId('signup-confirm').fill('password-1');
-  await page.getByTestId('signup-next').click();
-  await page.getByTestId('signup-shop').fill('Dup shop');
-  await page.getByTestId('signup-next').click();
-  await page.getByTestId('currency-NGN').click();
-  await page.getByTestId('signup-next').click();
-  await expect(page.getByTestId('signup-error')).toContainText('already has an account');
+test('the sign-in screens show clear errors: an invalid invite code, and a local phone number without a country code', async ({ page }) => {
+  await page.goto('/join/');
+  await page.getByTestId('join-code').fill('000000');
+  await page.getByTestId('join-name').fill('Kofi');
+  await page.getByTestId('join-contact').fill('08012345678');
+  await page.getByTestId('join-password').fill('kofi-password');
+  await page.getByTestId('auth-submit').click();
+  await expect(page.getByTestId('auth-error')).toContainText('Add your country code');
+  await page.getByTestId('join-contact').fill(uniquePhone());
+  await page.getByTestId('auth-submit').click();
+  await expect(page.getByTestId('auth-error')).toContainText('invite code is not valid');
 });
 
 test('wrong password is refused with a plain message', async ({ page }) => {
   await page.goto('/login/');
-  await page.getByTestId('login-phone').fill(DEMO_PHONES.owner);
+  await page.getByTestId('login-identifier').fill(DEMO_PHONES.owner);
   await page.getByTestId('login-password').fill('not-the-password');
-  await page.getByTestId('login-submit').click();
-  await expect(page.getByTestId('login-error')).toContainText('Wrong phone number or password');
+  await page.getByTestId('auth-submit').click();
+  await expect(page.getByTestId('auth-error')).toContainText('Wrong email, phone number or password');
 });
 
-test('owner invites an attendant, who joins with the code and never sees cost, reports or staff', async ({ page }) => {
+test('owner invites an attendant, who joins with the code and never sees cost, reports, deliveries or staff', async ({ page }) => {
   await signInDemo(page, 'owner');
   await page.goto('/staff/');
-  await expect(page.getByTestId('staff-list')).toContainText('Ngozi');
-  await page.getByTestId('invite-open').click();
-  const p = uniquePhone();
-  await page.getByTestId('invite-name').fill('Yaw');
-  await page.getByTestId('invite-phone').fill(p);
-  await page.getByTestId('invite-role-attendant').click();
-  await page.getByTestId('invite-submit').click();
+  await expect(page.locator('[data-testid="staff-member"][data-name="Ngozi"]')).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel('Their name (optional)').fill('Yaw');
+  await page.getByTestId('create-invite').click();
   const code = (await page.getByTestId('invite-code').innerText()).trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByRole('button', { name: 'Done' }).click();
-  await expect(page.getByTestId('invite-list')).toContainText('Yaw');
+  await expect(page.getByTestId('staff-invite')).toContainText('Yaw');
 
   await signOutVia(page);
   await page.getByTestId('signout-confirm').click();
   await expect(page).toHaveURL(/\/welcome\/$/);
-  await page.getByTestId('welcome-join').click();
+  await page.getByTestId('auth-tab-join').click();
   await page.getByTestId('join-code').fill(code);
-  await page.getByTestId('join-phone').fill(p);
+  await page.getByTestId('join-name').fill('Yaw');
+  await page.getByTestId('join-contact').fill(uniquePhone());
   await page.getByTestId('join-password').fill('yaw-password');
-  await page.getByTestId('join-submit').click();
+  await page.getByTestId('auth-submit').click();
   await expect(page.getByRole('link', { name: 'Record a sale' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('Yaw · attendant')).toBeVisible();
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Reports' })).toHaveCount(0);
   await page.goto('/more/');
-  await expect(page.getByRole('link', { name: 'Staff' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Staff/ })).toHaveCount(0);
   await page.goto('/delivery/');
-  await expect(page.getByText('What you paid')).toHaveCount(0);
+  await expect(page.getByText('What you paid')).toHaveCount(0); // D-012: attendants don't record deliveries
   await page.goto('/staff/');
-  await expect(page.getByText('Only the owner or a manager can manage staff')).toBeVisible();
+  await expect(page.getByText('Owners and managers only')).toBeVisible();
+});
+
+test('owner deactivates a member of staff, who can then no longer sign in', async ({ page }) => {
+  await signInDemo(page, 'owner');
+  await page.goto('/staff/');
+  const amaka = page.locator('[data-testid="staff-member"][data-name="Amaka"]');
+  await expect(amaka).toBeVisible({ timeout: 15_000 });
+  await amaka.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(amaka).toHaveAttribute('data-status', 'deactivated');
+  await signOutVia(page);
+  await page.getByTestId('signout-confirm').click();
+  await page.getByTestId('login-identifier').fill(DEMO_PHONES.attendant);
+  await page.getByTestId('login-password').fill(DEMO_PASSWORD);
+  await page.getByTestId('auth-submit').click();
+  await expect(page.getByTestId('auth-error')).toContainText('deactivated');
 });
 
 test('shared phone: unsent changes are kept for their owner, held while someone else is signed in, sent when they return', async ({ page, context }) => {

@@ -1,9 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
-import { initApi } from '@/lib/api';
-import { ensureDataBelongsTo } from '@/lib/auth/account';
+import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
+import { API_MISCONFIGURED, API_MODE, initApi } from '@/lib/api';
+import { discardDemoSession, ensureDataBelongsTo } from '@/lib/auth/account';
+import type { Permission } from '@/lib/auth/session';
 import { retryPushCleanup } from '@/lib/push/push';
 import { writeSwIdentity } from '@/lib/push/sw-identity';
 import { useAuthState, useCan, useLive, useOnline, useOutboxCounts, useSession, useSyncStatus, useTick } from '@/lib/hooks';
@@ -11,15 +12,59 @@ import { unreadAlertCount } from '@/lib/alerts/alerts';
 import { registerBackgroundSync, startSyncLoop } from '@/lib/sync/engine';
 import { syncPillState } from '@/lib/sync/pill';
 import { relativeTime } from '@/lib/domain/dates';
-import { IconBell, IconChart, IconCloudOff, IconCount, IconHome, IconMore, IconSell, IconSync, IconAlert, IconCheck } from './icons';
+import {
+  IconAlert, IconBell, IconBox, IconChart, IconCheck, IconCloudOff, IconCount, IconHome, IconLogout, IconMore, IconSell,
+  IconSettings, IconSync, IconTag, IconTrash, IconTruck, IconUsers,
+} from './icons';
 import { cx, ToastProvider } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
 import { ClockSkewWarning } from './ClockSkewWarning';
-import { HeldChangesBanner } from './SharedPhone';
+import { HeldChangesBanner, SignOutSheet } from './SharedPhone';
 
 /** Screens anyone can open while signed out (FE-05.4). Every other route needs a session. */
 export const PUBLIC_PATHS = ['/welcome/', '/signup/', '/login/', '/join/'];
 const isPublic = (path: string | null) => !!path && PUBLIC_PATHS.some((p) => path === p || path === p.slice(0, -1));
+
+type Icon = ComponentType<SVGProps<SVGSVGElement>>;
+interface NavItem { href: string; label: string; icon: Icon; need?: Permission }
+
+/** Desktop sidebar navigation, grouped. Items the role cannot use are hidden (the server enforces too). */
+const NAV: Array<{ title: string; items: NavItem[] }> = [
+  {
+    title: 'Daily',
+    items: [
+      { href: '/', label: 'Home', icon: IconHome },
+      { href: '/sale/', label: 'Sell', icon: IconSell },
+      { href: '/delivery/', label: 'Record delivery', icon: IconTruck, need: 'recordDelivery' },
+      { href: '/spoilage/', label: 'Throw away', icon: IconTrash },
+      { href: '/count/', label: 'Count stock', icon: IconCount },
+    ],
+  },
+  {
+    title: 'Stock',
+    items: [
+      { href: '/attention/', label: 'Needs attention', icon: IconAlert },
+      { href: '/alerts/', label: 'Alerts', icon: IconBell },
+      { href: '/products/', label: 'Products', icon: IconBox },
+      { href: '/units/', label: 'Units & prices', icon: IconTag },
+    ],
+  },
+  {
+    title: 'Business',
+    items: [
+      { href: '/reports/', label: 'Reports', icon: IconChart, need: 'viewReports' },
+      { href: '/staff/', label: 'Staff & invites', icon: IconUsers, need: 'manageStaff' },
+      { href: '/sync/', label: 'Sync status', icon: IconSync },
+      { href: '/more/', label: 'Settings', icon: IconSettings },
+    ],
+  },
+];
+
+function isActive(path: string | null, href: string): boolean {
+  if (!path) return false;
+  if (href === '/') return path === '/';
+  return path.startsWith(href.replace(/\/$/, ''));
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSession();
@@ -32,13 +77,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    void initApi().then(() => { if (!cancelled) setReady(true); });
+    void (async () => {
+      await initApi();
+      // Real backend: a demo-shop session left in this browser by the demo version is never shown.
+      if (API_MODE === 'http') await discardDemoSession().catch(() => false);
+      if (!cancelled) setReady(true);
+    })();
     return () => { cancelled = true; };
   }, []);
 
   // Route guard: signed out → welcome; signed in → never stay on the public screens.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || API_MISCONFIGURED) return;
     if (!session && !isPublic(path)) router.replace('/welcome/');
     else if (session && isPublic(path)) router.replace('/');
   }, [ready, session, path, router]);
@@ -57,13 +107,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     void writeSwIdentity(session ? { userId: session.user.id, businessId: session.business.id } : null).catch(() => undefined);
   }, [session?.user.id, session?.business.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Sync starts only after start-up (which may discard a leftover demo session) and the ownership check.
   useEffect(() => {
-    if (!session || dataFor !== who) return;
+    if (!ready || !session || dataFor !== who) return;
     void retryPushCleanup().catch(() => undefined); // server-side notification removals that failed earlier
     const stop = startSyncLoop();
     void registerBackgroundSync();
     return stop;
-  }, [dataFor, who]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, dataFor, who]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
@@ -71,35 +122,148 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  if (API_MISCONFIGURED) return <NotConfigured />;
   if (!ready) return null;
   if (!session) {
     if (!isPublic(path)) return null; // redirecting to /welcome/
-    return (
-      <ToastProvider>
-        <main className="mx-auto min-h-dvh max-w-md px-5 py-8">{children}</main>
-      </ToastProvider>
-    );
+    return <ToastProvider>{children}</ToastProvider>; // the sign-in screens have their own full-page layout
   }
   if (isPublic(path) || dataFor !== who) return null; // redirecting home / preparing this person's data
 
   return (
     <ToastProvider>
-      <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
-        <TopBar />
+      <Sidebar />
+      <div className="flex min-h-dvh flex-col lg:pl-64">
+        <MobileTopBar />
+        <DesktopTopBar />
         <SessionExpiredBanner />
         <ClockSkewWarning compact />
         <HeldChangesBanner />
-        <main className="flex-1 px-4 pb-28 pt-4">{children}</main>
+        <main className="flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-16 lg:pt-8 xl:px-10">
+          <div className="mx-auto w-full max-w-2xl lg:max-w-[1440px]">{children}</div>
+        </main>
         <BottomNav />
       </div>
     </ToastProvider>
   );
 }
 
-function TopBar() {
+/** Shown instead of the app when a production build was made without NEXT_PUBLIC_API_URL. */
+function NotConfigured() {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-3 p-6 text-center" data-testid="not-configured">
+      <h1 className="text-xl font-bold">This app is not connected to its server yet</h1>
+      <p className="text-ink-soft">
+        It was built without a server address. Set <code className="rounded bg-surface-sunk px-1">NEXT_PUBLIC_API_URL</code> to the
+        backend address in the hosting settings and deploy again.
+      </p>
+    </main>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// desktop
+// ---------------------------------------------------------------------------------------------
+
+function Sidebar() {
+  const path = usePathname();
+  const session = useSession();
+  const can = {
+    recordDelivery: useCan('recordDelivery'),
+    viewReports: useCan('viewReports'),
+    manageStaff: useCan('manageStaff'),
+  } as Partial<Record<Permission, boolean>>;
+  const visible = (i: NavItem) => !i.need || can[i.need];
+
+  return (
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-brand-900 text-white lg:flex" aria-label="Main navigation">
+      <div className="flex items-center gap-3 px-5 pb-6 pt-6">
+        <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent-400 text-lg font-black text-brand-900 shadow-lift">S</span>
+        <div className="min-w-0">
+          <p className="truncate text-[15px] font-bold leading-tight">{session?.business.name}</p>
+          <p className="text-xs text-brand-100/70">Stock · inventory</p>
+        </div>
+      </div>
+
+      <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-6">
+        {NAV.map((group) => {
+          const items = group.items.filter(visible);
+          if (!items.length) return null;
+          return (
+            <div key={group.title}>
+              <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-100/50">{group.title}</p>
+              <ul className="space-y-0.5">
+                {items.map(({ href, label, icon: Icon }) => {
+                  const active = isActive(path, href);
+                  return (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        aria-current={active ? 'page' : undefined}
+                        className={cx(
+                          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                          active ? 'bg-white/10 text-white' : 'text-brand-100/80 hover:bg-white/5 hover:text-white',
+                        )}
+                      >
+                        {active && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-accent-400" aria-hidden />}
+                        <Icon width={19} height={19} className={active ? 'text-accent-400' : 'text-brand-100/60 group-hover:text-white'} />
+                        {label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </nav>
+
+      <AccountCard />
+    </aside>
+  );
+}
+
+/** Desktop account card. Sign-out uses the same sheet as More (unsent changes: keep or throw away, FE-04.5). */
+function AccountCard() {
+  const session = useSession();
+  const [signingOut, setSigningOut] = useState(false);
+  if (!session) return null;
+  return (
+    <div className="m-3 flex items-center gap-3 rounded-xl2 bg-white/5 p-3">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-500 text-sm font-bold">
+        {session.user.name.trim().charAt(0).toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold">{session.user.name}</p>
+        <p className="text-xs capitalize text-brand-100/60">{session.user.role}</p>
+      </div>
+      <button onClick={() => setSigningOut(true)} className="grid h-9 w-9 place-items-center rounded-lg text-brand-100/70 hover:bg-white/10 hover:text-white" aria-label="Sign out" title="Sign out">
+        <IconLogout width={18} height={18} />
+      </button>
+      <SignOutSheet open={signingOut} onClose={() => setSigningOut(false)} />
+    </div>
+  );
+}
+
+function DesktopTopBar() {
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return (
+    <header className="sticky top-0 z-30 hidden h-[60px] items-center gap-4 border-b border-line bg-surface/80 px-8 backdrop-blur-md lg:flex xl:px-10">
+      <p className="flex-1 text-sm font-medium text-ink-soft">{today}</p>
+      <AlertsBell light />
+      <SyncPill light />
+    </header>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// mobile
+// ---------------------------------------------------------------------------------------------
+
+function MobileTopBar() {
   const session = useSession();
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-3 bg-brand-700 px-4 py-2.5 text-white">
+    <header className="sticky top-0 z-30 flex items-center gap-3 bg-brand-700 px-4 py-2.5 text-white lg:hidden">
       <div className="min-w-0 flex-1">
         <p className="truncate text-base font-bold leading-tight">{session?.business.name}</p>
         <p className="truncate text-xs text-brand-100">{session?.user.name} · {session?.user.role}</p>
@@ -111,18 +275,23 @@ function TopBar() {
 }
 
 /** FE-15.1: alerts bell with the unread count (worked out on the phone, so it works offline). */
-function AlertsBell() {
+function AlertsBell({ light = false }: { light?: boolean }) {
   const unread = useLive(() => unreadAlertCount()) ?? 0;
   return (
-    <Link href="/alerts/" className="relative grid min-h-[40px] min-w-[40px] place-items-center rounded-full hover:bg-white/10" aria-label={unread ? `Alerts: ${unread} new` : 'Alerts'} data-testid="alerts-bell">
+    <Link
+      href="/alerts/"
+      className={cx('relative grid min-h-[40px] min-w-[40px] place-items-center rounded-full', light ? 'text-ink-soft hover:bg-surface-sunk' : 'hover:bg-white/10')}
+      aria-label={unread ? `Alerts: ${unread} new` : 'Alerts'}
+      data-testid={light ? 'alerts-bell-desktop' : 'alerts-bell'}
+    >
       <IconBell width={20} height={20} />
-      {unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-accent-400 px-1 text-center text-[11px] font-bold leading-[18px] text-ink" data-testid="alerts-bell-count">{unread > 99 ? '99+' : unread}</span>}
+      {unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-accent-400 px-1 text-center text-[11px] font-bold leading-[18px] text-ink" data-testid={light ? 'alerts-bell-count-desktop' : 'alerts-bell-count'}>{unread > 99 ? '99+' : unread}</span>}
     </Link>
   );
 }
 
-/** FE-17: always-visible sync state. Tap for details. */
-export function SyncPill() {
+/** FE-17: always-visible sync state. Tap for details. `light` = on a light background (desktop). */
+export function SyncPill({ light = false }: { light?: boolean }) {
   const online = useOnline();
   const status = useSyncStatus();
   const counts = useOutboxCounts();
@@ -133,17 +302,17 @@ export function SyncPill() {
     syncedText: status.lastSyncAt ? `Synced ${relativeTime(status.lastSyncAt)}` : 'Synced',
   });
 
-  let tone = 'bg-white/15 text-white';
+  let tone = light ? 'bg-brand-50 text-brand-700 ring-1 ring-brand-100' : 'bg-white/15 text-white';
   let icon = <IconCheck width={16} height={16} />;
   if (kind === 'expired') { tone = 'bg-accent-400 text-ink'; icon = <IconAlert width={16} height={16} />; }
   else if (kind === 'problems') { tone = 'bg-danger-600 text-white'; icon = <IconAlert width={16} height={16} />; }
-  else if (kind === 'offline') { tone = 'bg-ink/40 text-white'; icon = <IconCloudOff width={16} height={16} />; }
+  else if (kind === 'offline') { tone = light ? 'bg-surface-sunk text-ink-soft ring-1 ring-line' : 'bg-ink/40 text-white'; icon = <IconCloudOff width={16} height={16} />; }
   else if (kind === 'syncing') { icon = <IconSync width={16} height={16} className="animate-spin" />; }
   else if (kind === 'waiting') { tone = 'bg-accent-400 text-ink'; icon = <IconSync width={16} height={16} />; }
 
   return (
-    <Link href="/sync/" className={cx('flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold', tone)} aria-label={`Sync status: ${text}`} data-testid="sync-pill">
-      {icon}<span className="max-w-[150px] truncate">{text}</span>
+    <Link href="/sync/" className={cx('flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold', tone)} aria-label={`Sync status: ${text}`} data-testid={light ? 'sync-pill-desktop' : 'sync-pill'}>
+      {icon}<span className="max-w-[180px] truncate">{text}</span>
     </Link>
   );
 }
@@ -159,10 +328,10 @@ function BottomNav() {
     { href: '/more/', label: 'More', icon: IconMore },
   ];
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
       <ul className="mx-auto flex max-w-2xl">
         {items.map(({ href, label, icon: Icon }) => {
-          const active = href === '/' ? path === '/' : path?.startsWith(href.replace(/\/$/, ''));
+          const active = isActive(path, href);
           return (
             <li key={href} className="flex-1">
               <Link href={href} className={cx('flex min-h-[60px] flex-col items-center justify-center gap-0.5 text-xs font-semibold', active ? 'text-brand-600' : 'text-ink-faint')} aria-current={active ? 'page' : undefined}>

@@ -26,6 +26,10 @@ const config: Config = {
       minHeight: { tap: '48px' },
       minWidth: { tap: '48px' },
       borderRadius: { xl2: '1.25rem' },
+      boxShadow: {
+        card: '0 1px 2px rgba(29,26,22,0.04), 0 1px 3px rgba(29,26,22,0.05)',
+        lift: '0 10px 30px -12px rgba(17,77,46,0.25), 0 4px 10px -4px rgba(29,26,22,0.08)',
+      },
     },
   },
   plugins: [],

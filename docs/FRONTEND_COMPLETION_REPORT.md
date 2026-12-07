@@ -5,14 +5,14 @@
 | Scope | Frontend completion only: implemented and tested with local tools and mock services. Server-dependent behaviour is in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). **Mock results are not server results.** |
 | Plan | [`FRONTEND_REMEDIATION_PLAN.md`](FRONTEND_REMEDIATION_PLAN.md) revision 2 |
 | Tracker | [`FRONTEND_PLAN.md`](FRONTEND_PLAN.md) → Task status |
-| State | **Interim: after Batch 3 of 6 and its review follow-up** (plus the separate DEF-024 change). Batch 4 not started. The final assessment comes after Batch 6. |
+| State | **Interim: after Batch 3 of 6, its review follow-up and the merge with `origin/main`** (plus the separate DEF-024 change). Batch 4 not started. The final assessment comes after Batch 6. |
 
-## Current status (after Batch 3)
+## Current status (after the merge with `origin/main`)
 
 | Status | Count | Tasks |
 |---|---|---|
-| VERIFIED (LOCAL) | 5 | FE-03, FE-04, FE-05, FE-09, FE-15 (frontend part) |
-| IMPLEMENTED | 10 | FE-06, 07, 08, 10, 11, 12, 13, 14, 16, 17 |
+| VERIFIED (LOCAL) | 3 | FE-04, FE-05, FE-15 (frontend part) |
+| IMPLEMENTED | 12 | FE-03, 06, 07, 08, 09, 10, 11, 12, 13, 14, 16, 17 |
 | IN PROGRESS | 4 | FE-02, 19, 20, 21 |
 | NOT STARTED | 1 | FE-18 |
 | BLOCKED | 1 | FE-01 (design) |
@@ -23,6 +23,7 @@ History:
 - **After the DEF-024 change:** FE-03 and FE-09 → VERIFIED (LOCAL).
 - **After Batch 2:** FE-05 → VERIFIED (LOCAL); FE-10 → IMPLEMENTED.
 - **After Batch 3:** FE-15 → VERIFIED (LOCAL), frontend part only. Real push delivery is external (IT-17).
+- **After the merge:** FE-03 and FE-09 → back to IMPLEMENTED, because the owner rated DEF-027 **High** (7 Dec 2026). They return only after its fix and 12 consecutive clean full runs.
 
 Until Batch 3, this section also kept four older status tables that had lost their header rows. They were removed because the history list above already records the same changes.
 
@@ -636,3 +637,70 @@ Two consecutive clean runs, as reported for earlier batches, would not be meanin
 ### Remaining defects after the follow-up
 
 As after Batch 3, plus **DEF-027** (Medium, proposed; open).
+
+---
+
+## Merge with `origin/main` (7 Dec 2026)
+
+A `git pull` (with `pull.rebase=true`) began rebasing the 8 local commits (audit record, Batches 0–3 and the follow-up) onto two commits from Chris on `origin/main`. It stopped with conflicts on commit 2 of 8. With the owner's agreement, the rebase was **aborted**, so no work was lost and all commit IDs cited in this report stay valid, and `origin/main` was **merged once**.
+
+### What came in
+
+| Commit | Content |
+|---|---|
+| `e310c82` | First connection to the **real Nest.js backend**: login / register (operator registration code) / accept-invite, then `GET /me` with permissions; single-use refresh; phone numbers normalised to E.164; AuthScreen (sign in, join, new business, password reset); Staff & invites screen (deactivate, role change, reset codes); permissions from the backend **D-012** matrix; **desktop layout** (sidebar, desktop top bar, redesigned Home, Products, Reports, Attention); an opt-in real-backend test |
+| `1b2b670` | Production builds use the real API unless `NEXT_PUBLIC_API_MODE=mock`; a production build without `NEXT_PUBLIC_API_URL` shows "not connected"; a demo session left in the browser is discarded on start |
+
+### Owner's decisions and how each was applied
+
+| Decision | Applied as |
+|---|---|
+| Abort the rebase, merge once | `git rebase --abort`, then `git merge --no-ff origin/main` |
+| Where the two sides conflict, **ours for safety, Chris's for the API** | Kept: memory-only access token and the refresh-store adapter; bounded single-flight renewal; shared-phone isolation (unsent changes are **never** wiped; Chris's `startSession`, which deleted the whole local database, including the outbox, on a change of shop, was not taken); mock isolation and the build guard; the sign-out sheet instead of `confirm()`. Taken from Chris: the real endpoint shapes (`RegisterInput`, `AcceptInviteInput`, `StaffMember`, `StaffInvite`, tokens + `/me`), the D-012 permissions (kept in the saved profile, which holds no secrets), phone normalisation, 429 handling, error details, the "not connected" screen and his API-mode rule (written inline so the mock still can't reach production), the desktop layout |
+| Sign-in UI: **Chris's AuthScreen** | AuthScreen renders on the existing public routes (`/welcome/` and `/login/` open "Sign in", `/join/`, `/signup/` "New business"), so the route guard, offline precache and demo-only sign-in buttons keep working. It now calls `api()` (mock or real) and signs in through `signIn()`, so the shared-phone rules apply. The Batch 2 sign-up/sign-in/join forms were removed |
+
+Also decided during the merge, under "ours for safety, his for the API":
+- **Staff screen:** Chris's (deactivate, role change, reset codes), connected to `api()` so it also works on the mock.
+- **Mock backend:** now uses the **real API shapes**:
+  - login with email or phone;
+  - register with a registration code (the mock accepts any non-empty code and says so);
+  - accept-invite by code plus email or phone (invites are no longer tied to a phone number);
+  - reset codes, deactivate/reactivate, and role changes (owner only);
+  - D-012: it refuses attendant deliveries and count confirmations.
+
+### Found during the merge (not fixed; for decision)
+
+| Defect | Severity | Detail |
+|---|---|---|
+| **DEF-028** | **High (proposed)** | An attendant's stock count can never be confirmed. Under D-012 only owners and managers confirm counts, and Chris's count screen tells the attendant to ask one to "sign in here and confirm it". But since Batch 2 counts are kept **per person**, so the owner or manager who signs in on that phone doesn't see the attendant's count. Each rule is reasonable on its own; together they block attendant counts. A product decision is needed on who may see and confirm another person's count |
+| Role changes apply at the next sign-in | Note (readiness report §3) | `POST /auth/refresh` returns tokens only, so after the owner changes someone's role, the phone keeps the old role and permissions until that person signs in again. The server still enforces the new role. Same behaviour in Chris's client |
+
+### Tests changed (assertions kept or made stricter; none removed without replacement)
+
+- **Accounts (unit):** AUD-ACCT-01…05 and AUD-ROLE-01…03 rewritten for the real shapes. Two are new:
+  - **AUD-ACCT-06:** a reset code sets a new password, once.
+  - **AUD-ROLE-04:** D-012 on the phone and the mock server.
+- **Form rules (unit):** reduced to the phone rules; Chris's `toInternationalPhone` moved to `src/lib/domain/auth.ts` and is now tested.
+- **Renewal tests:** the refresh stubs return the backend's token pair instead of a whole Session; assertions unchanged.
+- **Pending endpoints:** auth and staff endpoints are no longer pending, and the readiness report marks them "Built against the backend" (rows 1–8, 28, 29), never "Confirmed".
+- **E2E account suite:** rewritten for AuthScreen and the new staff screen, plus a new "deactivated person can't sign in" test. The production smoke test now checks AuthScreen.
+- **E2E locators** adjusted for the desktop redesign: Home's spoilage link is now "Throw away"; product rows are buttons; Products is reached through More on mobile; shop names are matched on visible text. The desktop copies of the sync pill and alerts bell got their own test ids.
+- **Chris's opt-in backend test** (`tests/http-backend.test.ts`) was adapted to the memory-only token model. It is **skipped** unless `E2E_API_URL` and `E2E_REGISTRATION_CODE` are set, and **was not run**: there is no backend here.
+
+### Results
+
+Evidence: `remediation-evidence/merge-origin-main/`.
+
+| Check | Result |
+|---|---|
+| Lint / typecheck | 0 / 0 |
+| Unit and integration | **209 passed + 1 expected failure** (DEF-011) **+ 1 skipped** (the opt-in real-backend test) |
+| Production build | Built with a placeholder `NEXT_PUBLIC_API_URL` on the reserved `.invalid` domain (otherwise it shows "not connected"). Guard passes: no mock code or demo data |
+| Demo build | Guard control markers present |
+| Browser suite | **39 tests**; see `e2e-run1.txt`. The **12-run requirement belongs to the DEF-027 fix** that follows this merge, not to the merge itself |
+
+### Not verified
+
+- Any call against the real backend. The shapes come from Chris's working connection, but this repository has not run them against a server.
+- The "not connected" screen in a browser (it would need a production build without an API address).
+- The desktop layout at desktop widths. The E2E suite uses a phone viewport (Pixel 5).

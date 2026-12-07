@@ -35,7 +35,9 @@ export function Button({ variant = 'primary', size = 'md', className, block, ...
 }
 
 export function Card({ children, className, as: As = 'div' }: { children: ReactNode; className?: string; as?: 'div' | 'section' | 'li' }) {
-  return <As className={cx('rounded-xl2 border border-line bg-white p-4', className)}>{children}</As>;
+  // edge-to-edge cards (className "p-0", e.g. lists) keep no padding at every size
+  const flush = /(^|\s)p-0(\s|$)/.test(className ?? '');
+  return <As className={cx('rounded-xl2 border border-line bg-white shadow-card', !flush && 'p-4 lg:p-5', className)}>{children}</As>;
 }
 
 export function Badge({ tone = 'neutral', children, className }: { tone?: 'neutral' | 'ok' | 'warn' | 'danger' | 'brand'; children: ReactNode; className?: string }) {
@@ -69,15 +71,15 @@ export function Chip({ active, children, className, ...rest }: ButtonHTMLAttribu
 
 export function PageHeader({ title, back, action, sub }: { title: string; back?: string; action?: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="mb-4 flex items-start gap-2">
+    <div className="mb-4 flex items-start gap-2 lg:mb-7">
       {back && (
         <Link href={back} className="-ml-2 grid min-h-tap min-w-tap place-items-center rounded-full text-ink-soft hover:bg-surface-sunk" aria-label="Back">
           <IconBack />
         </Link>
       )}
       <div className="min-w-0 flex-1 pt-1.5">
-        <h1 className="text-xl font-bold leading-tight text-ink">{title}</h1>
-        {sub && <p className="mt-0.5 text-sm text-ink-soft">{sub}</p>}
+        <h1 className="text-xl font-bold leading-tight text-ink lg:text-[1.75rem]">{title}</h1>
+        {sub && <p className="mt-0.5 text-sm text-ink-soft lg:mt-1 lg:text-base">{sub}</p>}
       </div>
       {action}
     </div>
@@ -96,9 +98,9 @@ export function EmptyState({ title, body, action }: { title: string; body?: stri
 
 export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 'ok' | 'warn' | 'danger' }) {
   return (
-    <div className="rounded-xl2 border border-line bg-white p-3.5">
+    <div className="rounded-xl2 border border-line bg-white p-3.5 shadow-card lg:p-5">
       <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">{label}</p>
-      <p className={cx('mt-1 text-2xl font-bold tabular-nums', tone === 'danger' ? 'text-danger-600' : tone === 'warn' ? 'text-warn-600' : 'text-ink')}>{value}</p>
+      <p className={cx('mt-1 text-2xl font-bold tabular-nums lg:mt-2 lg:text-3xl', tone === 'danger' ? 'text-danger-600' : tone === 'warn' ? 'text-warn-600' : 'text-ink')}>{value}</p>
       {sub && <p className="mt-0.5 text-xs text-ink-soft">{sub}</p>}
     </div>
   );
@@ -150,7 +152,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[84px] z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[84px] z-[60] lg:bottom-8 lg:left-64 flex flex-col items-center gap-2 px-4" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={cx('pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg', t.tone === 'danger' ? 'bg-danger-600' : 'bg-ink')}>
             <span className="flex-1">{t.text}</span>
@@ -163,6 +165,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         ))}
       </div>
     </ToastCtx.Provider>
+  );
+}
+
+/**
+ * Sticky action bar for a form's main buttons: above the bottom tabs on phones, along the bottom
+ * edge beside the sidebar on desktop (buttons right-aligned).
+ */
+export function ActionBar({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-64 lg:px-8">
+      <div className={cx('mx-auto max-w-2xl lg:mr-0 lg:max-w-md', className)}>{children}</div>
+    </div>
   );
 }
 

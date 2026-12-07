@@ -13,11 +13,11 @@ import type {
   ReportSummary,
   Session,
   Role,
-  SignupRequest,
-  AcceptInviteRequest,
+  RegisterInput,
+  AcceptInviteInput,
   StaffMember,
-  CreateInviteRequest,
-  Invite,
+  StaffInvite,
+  StaffUpdate,
   PushSubscriptionRequest,
   PushUnsubscribeRequest,
 } from './contract';
@@ -31,22 +31,27 @@ import type { SessionProfile } from '../auth/session';
  * Both must throw `NetworkError` for connectivity problems and `ApiError` for 4xx.
  */
 export interface ApiClient {
-  // auth (FE-05)
-  login(phoneOrEmail: string, password: string): Promise<Session>;
-  /** @pending POST /auth/signup (readiness report §2 row 3) */
-  signup(req: SignupRequest): Promise<Session>;
-  /** @pending POST /auth/logout (row 4). Best effort: revokes the refresh credential on the server. */
+  // auth (FE-05). Shapes of the real API (see contract.ts "ACCOUNTS AND STAFF").
+  /** POST /auth/login with an email or a phone number (E.164), then GET /me. */
+  login(identifier: string, password: string): Promise<Session>;
+  /** POST /auth/register (needs an operator registration code), then GET /me. */
+  register(input: RegisterInput): Promise<Session>;
+  /** POST /auth/accept-invite, then GET /me. */
+  acceptInvite(input: AcceptInviteInput): Promise<Session>;
+  /** POST /auth/reset-password with a one-time code from an owner or manager. */
+  resetPassword(code: string, newPassword: string): Promise<void>;
+  /** POST /auth/logout. Best effort: revokes the refresh credential on the server. */
   logout(): Promise<void>;
-  /** @pending POST /auth/accept-invite (row 8) */
-  acceptInvite(req: AcceptInviteRequest): Promise<Session>;
 
-  // staff (FE-05.3)
-  /** @pending GET /staff (row 5) */
+  // staff (FE-05.3): owner / manager
   listStaff(): Promise<StaffMember[]>;
-  /** @pending POST /staff/invites (row 6) */
-  createInvite(req: CreateInviteRequest): Promise<Invite>;
-  /** @pending DELETE /staff/:id (row 7): revoke an invite or remove a person */
-  revokeStaff(id: string): Promise<void>;
+  listInvites(): Promise<StaffInvite[]>;
+  /** The returned code is shown once. */
+  createInvite(role: 'manager' | 'attendant', inviteeName?: string): Promise<StaffInvite & { code: string }>;
+  revokeInvite(id: string): Promise<void>;
+  updateStaff(id: string, patch: StaffUpdate): Promise<StaffMember>;
+  /** A one-time password reset code for a member of staff. */
+  issueResetCode(id: string): Promise<{ code: string; expiresAt: string }>;
   /** Renew the server session (single flight, bounded). Throws SessionExpiredError if refused. */
   refresh(): Promise<void>;
 

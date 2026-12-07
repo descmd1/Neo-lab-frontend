@@ -7,5 +7,7 @@ const nextConfig = {
   images: { unoptimized: true },
   reactStrictMode: true,
   poweredByHeader: false,
+  // lets a second dev server (e.g. a demo-mode preview) use its own cache folder
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
 };
 export default nextConfig;

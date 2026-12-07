@@ -10,3 +10,4 @@ out-demo
 playwright-report
 blob-report
 out.production-kept
+.next-preview

@@ -95,7 +95,7 @@ test('a change the server refuses is shown as "failed" under "Needs checking"', 
   await setDemoNetwork(page, { refuseWrites: true });
   await page.reload();
   await expect(page.getByTestId('product-list')).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('product-list').getByRole('link').first().click();
+  await page.getByTestId('product-list').getByRole('button').first().click(); // rows are buttons since the desktop redesign
   await expect(page.getByTestId('save-product')).toBeVisible();
   await page.getByRole('button', { name: /Show on the Sell screen favourites/ }).click();
   await page.getByTestId('save-product').click();
@@ -109,10 +109,11 @@ test('a change the server refuses is shown as "failed" under "Needs checking"', 
 // regression test; the full route matrix is in e2e/offline-navigation.demo.spec.ts.
 test('[DEF-024] offline, tapping into a screen not opened before still opens it', async ({ page, context }) => {
   await page.goto('/');
-  await expect(page.getByText('Mama Ngozi Foods')).toBeVisible();
+  await expect(page.getByText('Mama Ngozi Foods').filter({ visible: true }).first()).toBeVisible();
   await waitOfflineReady(page); // the app finished installing for offline use
   await context.setOffline(true);
-  await page.getByRole('link', { name: 'Products' }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'More', exact: true }).click(); // Home has no Products link since the desktop redesign
+  await page.getByRole('main').getByRole('link', { name: 'Products', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Products', level: 1 })).toBeVisible({ timeout: 8_000 });
   expect(new URL(page.url()).pathname).toBe('/products/');
 });

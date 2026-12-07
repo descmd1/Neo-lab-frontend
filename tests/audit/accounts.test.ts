@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'; // must load before Dexie
 import { describe, expect, it } from 'vitest';
-import { SessionExpiredError, type StockEvent } from '@/lib/api/contract';
+import { SessionExpiredError, type RegisterInput, type StockEvent } from '@/lib/api/contract';
 import { mockAuth } from '@/lib/api/mock/auth';
 import { mockServerFor } from '@/lib/api/mock/server';
-import { getAuthState, getSession, setSession } from '@/lib/auth/session';
+import { can, getAuthState, getSession, setSession } from '@/lib/auth/session';
 import { signIn } from '@/lib/auth/account';
 import { localDate } from '@/lib/domain/dates';
 import { pullChanges } from '@/lib/sync/engine';
@@ -12,15 +12,25 @@ import { acct, loginAs, phone, registerAccountSetup, signInAs, uid } from './acc
 
 registerAccountSetup();
 
-const signupReq = (over: Partial<Parameters<ReturnType<typeof mockAuth>['signup']>[0]> = {}) => ({
-  ownerName: 'Ada', phone: phone(), password: 'correct horse', businessName: `Ada's Afro Shop ${uid('s')}`, currency: 'GBP' as const, ...over,
+const email = () => `${uid('owner')}@example.test`;
+const registerReq = (over: Partial<RegisterInput> = {}): RegisterInput => ({
+  registrationCode: 'PILOT-CODE', businessName: `Ada's Afro Shop ${uid('s')}`, currency: 'GBP', timezone: 'Europe/London',
+  ownerName: 'Ada', email: email(), password: 'correct horse', ...over,
 });
+/** Owner invites an attendant; the person joins with the code. Returns their session and sign-in details. */
+async function inviteAndJoin(displayName: string, password = `${displayName.toLowerCase()}-password`) {
+  const invite = await acct.client.createInvite('attendant', displayName);
+  const p = phone();
+  const s = await acct.client.acceptInvite({ code: invite.code, displayName, phone: p, password });
+  return { invite, s, phone: p, password };
+}
 
-describe('sign-up, sign-in and invites (FE-05, mock implementation of PENDING endpoints)', () => {
-  it('AUD-ACCT-01 sign-up creates a new shop with its own empty data and chosen currency', async () => {
-    const s = await acct.client.signup(signupReq());
+describe('register, sign-in and invites (FE-05; mock with the real API shapes)', () => {
+  it('AUD-ACCT-01 registering creates a new shop with its own empty data and chosen currency', async () => {
+    const s = await acct.client.register(registerReq());
     expect(s.user.role).toBe('owner');
     expect(s.business.currency).toBe('GBP');
+    expect(s.timezone).toBe('Europe/London');
     await signIn(s);
     const pull = await pullChanges();
     expect(pull.products).toEqual([]); // nothing from the demo shop
@@ -28,85 +38,119 @@ describe('sign-up, sign-in and invites (FE-05, mock implementation of PENDING en
     expect(pull.users.map((u) => u.name)).toEqual(['Ada']);
   });
 
-  it('AUD-ACCT-02 sign-up refuses a phone number already in use, and bad input', async () => {
-    const req = signupReq();
-    await acct.client.signup(req);
-    await expect(acct.client.signup({ ...req, businessName: 'Other' })).rejects.toMatchObject({ status: 409, code: 'phone_in_use' });
-    await expect(acct.client.signup(signupReq({ phone: '0801 234 5678' }))).rejects.toMatchObject({ status: 400, code: 'invalid_phone' });
-    await expect(acct.client.signup(signupReq({ password: 'short' }))).rejects.toMatchObject({ status: 400, code: 'weak_password' });
+  it('AUD-ACCT-02 registering refuses an email already in use, a missing registration code, and bad input', async () => {
+    const req = registerReq();
+    await acct.client.register(req);
+    await expect(acct.client.register({ ...req, businessName: 'Other' })).rejects.toMatchObject({ status: 409, code: 'email_in_use' });
+    await expect(acct.client.register(registerReq({ registrationCode: ' ' }))).rejects.toMatchObject({ status: 400, code: 'registration_code_required' });
+    await expect(acct.client.register(registerReq({ email: 'not-an-email' }))).rejects.toMatchObject({ status: 400, code: 'invalid_email' });
+    await expect(acct.client.register(registerReq({ password: 'short' }))).rejects.toMatchObject({ status: 400, code: 'weak_password' });
   });
 
-  it('AUD-ACCT-03 sign-in checks the password and accepts the phone number in any common format', async () => {
+  it('AUD-ACCT-03 sign-in checks the password and accepts an email, or a phone number in any common format', async () => {
     await expect(acct.client.login('+2348000000001', 'wrong-password')).rejects.toMatchObject({ status: 401, code: 'invalid_credentials' });
-    const s = await acct.client.login('+234 800 000 0001', 'demo1234');
-    expect(s.user.name).toBe('Ngozi');
+    expect((await acct.client.login('+234 800 000 0001', 'demo1234')).user.name).toBe('Ngozi');
+    const req = registerReq();
+    await acct.client.register(req);
+    expect((await acct.client.login(req.email.toUpperCase(), req.password)).user.name).toBe('Ada');
   });
 
-  it('AUD-ACCT-04 owner invites an attendant; the code + phone create their account in the same shop, once', async () => {
+  it('AUD-ACCT-04 owner invites an attendant; the code creates their account in the same shop, once', async () => {
     await signInAs('owner');
-    const p = phone();
-    const invite = await acct.client.createInvite({ name: 'Kemi', phone: p, role: 'attendant' });
+    const invite = await acct.client.createInvite('attendant', 'Kemi');
     expect(invite.code).toMatch(/^\d{6}$/);
-    expect((await acct.client.listStaff()).find((x) => x.id === invite.id)?.status).toBe('invited');
-    const s = await acct.client.acceptInvite({ code: invite.code, phone: p, password: 'kemi-password' });
-    expect(s.user).toMatchObject({ name: 'Kemi', role: 'attendant' });
+    expect((await acct.client.listInvites()).find((x) => x.id === invite.id)?.status).toBe('pending');
+    const p = phone();
+    const s = await acct.client.acceptInvite({ code: invite.code, displayName: 'Kemi', phone: p, password: 'kemi-password' });
+    expect(s.user).toMatchObject({ name: 'Kemi', role: 'attendant', phone: p });
     expect(s.business.id).toBe(getSession()!.business.id);
-    expect((await acct.client.listStaff()).some((x) => x.name === 'Kemi' && x.status === 'active')).toBe(true);
-    await expect(acct.client.acceptInvite({ code: invite.code, phone: p, password: 'again-again' })).rejects.toMatchObject({ status: 400, code: 'invalid_code' });
+    expect((await acct.client.listStaff()).some((x) => x.displayName === 'Kemi' && x.status === 'active')).toBe(true);
+    expect((await acct.client.listInvites()).find((x) => x.id === invite.id)?.status).toBe('accepted');
+    await expect(acct.client.acceptInvite({ code: invite.code, displayName: 'Again', phone: phone(), password: 'again-again' })).rejects.toMatchObject({ status: 400, code: 'invalid_code' });
   });
 
-  it('AUD-ACCT-05 an expired code or the wrong phone number is refused', async () => {
+  it('AUD-ACCT-05 an expired or revoked code is refused, and joining needs a phone or an email', async () => {
     await signInAs('owner');
-    const p = phone();
-    const invite = await acct.client.createInvite({ name: 'Late', phone: p, role: 'attendant' });
-    await expect(acct.client.acceptInvite({ code: invite.code, phone: phone(), password: 'whatever1' })).rejects.toMatchObject({ code: 'invalid_code' });
+    const invite = await acct.client.createInvite('attendant', 'Late');
+    await expect(acct.client.acceptInvite({ code: invite.code, displayName: 'Late', password: 'whatever12' })).rejects.toMatchObject({ code: 'missing_contact' });
     await mockAuth().__expireInvite(invite.id);
-    await expect(acct.client.acceptInvite({ code: invite.code, phone: p, password: 'whatever1' })).rejects.toMatchObject({ status: 410, code: 'code_expired' });
+    await expect(acct.client.acceptInvite({ code: invite.code, displayName: 'Late', phone: phone(), password: 'whatever12' })).rejects.toMatchObject({ status: 410, code: 'code_expired' });
+    const other = await acct.client.createInvite('attendant');
+    await acct.client.revokeInvite(other.id);
+    await expect(acct.client.acceptInvite({ code: other.code, displayName: 'X', phone: phone(), password: 'whatever12' })).rejects.toMatchObject({ code: 'invalid_code' });
+  });
+
+  it('AUD-ACCT-06 a reset code from the owner sets a new password, once', async () => {
+    await signInAs('owner');
+    const { s, phone: p } = await inviteAndJoin('Bisi');
+    const { code } = await acct.client.issueResetCode(s.user.id);
+    await acct.client.resetPassword(code, 'brand-new-password');
+    expect((await acct.client.login(p, 'brand-new-password')).user.id).toBe(s.user.id);
+    await expect(acct.client.login(p, 'bisi-password')).rejects.toMatchObject({ status: 401 });
+    await expect(acct.client.resetPassword(code, 'another-password')).rejects.toMatchObject({ code: 'invalid_code' });
   });
 });
 
-describe('role restrictions enforced by the mock service (FE-10 / BE-05)', () => {
-  it('AUD-ROLE-01 staff rules: attendants none; managers attendants only; nobody removes the owner or themselves', async () => {
+describe('role restrictions enforced by the mock service (FE-10 / BE-05, D-012)', () => {
+  it('AUD-ROLE-01 staff rules: attendants none; managers attendants only; nobody changes the owner or themselves', async () => {
     await signInAs('attendant');
     await expect(acct.client.listStaff()).rejects.toMatchObject({ status: 403 });
-    await expect(acct.client.createInvite({ name: 'X', phone: phone(), role: 'attendant' })).rejects.toMatchObject({ status: 403 });
+    await expect(acct.client.createInvite('attendant')).rejects.toMatchObject({ status: 403 });
     await signInAs('manager');
-    await expect(acct.client.createInvite({ name: 'Y', phone: phone(), role: 'manager' })).rejects.toMatchObject({ status: 403 });
-    await expect(acct.client.createInvite({ name: 'Z', phone: phone(), role: 'attendant' })).resolves.toMatchObject({ role: 'attendant' });
+    await expect(acct.client.createInvite('manager')).rejects.toMatchObject({ status: 403 });
+    await expect(acct.client.createInvite('attendant', 'Z')).resolves.toMatchObject({ role: 'attendant' });
     const staff = await acct.client.listStaff();
     const owner = staff.find((x) => x.role === 'owner')!;
-    const otherManager = staff.find((x) => x.role === 'manager' && x.id !== getSession()!.user.id);
-    await expect(acct.client.revokeStaff(owner.id)).rejects.toMatchObject({ status: 403 });
-    await expect(acct.client.revokeStaff(getSession()!.user.id)).rejects.toMatchObject({ status: 403 });
-    if (otherManager) await expect(acct.client.revokeStaff(otherManager.id)).rejects.toMatchObject({ status: 403 });
+    const attendant = staff.find((x) => x.role === 'attendant')!;
+    await expect(acct.client.updateStaff(owner.id, { status: 'deactivated' })).rejects.toMatchObject({ status: 403 });
+    await expect(acct.client.updateStaff(getSession()!.user.id, { status: 'deactivated' })).rejects.toMatchObject({ status: 403 });
+    await expect(acct.client.updateStaff(attendant.id, { role: 'manager' })).rejects.toMatchObject({ status: 403 }); // owner only
+    await expect(acct.client.issueResetCode(owner.id)).rejects.toMatchObject({ status: 403 });
   });
 
   it('AUD-ROLE-02 the role comes from the mock registry, not from what the phone claims', async () => {
     const att = await loginAs('attendant');
-    // A tampered phone: profile says "owner" for the attendant's account.
-    setSession({ ...att, user: { ...att.user, role: 'owner' } });
+    // A tampered phone: profile says "owner" (with owner permissions) for the attendant's account.
+    setSession({ ...att, user: { ...att.user, role: 'owner' }, permissions: ['cost.view', 'report.view', 'staff.manage_attendants'] });
     await expect(acct.client.getReportSummary({ from: localDate(), to: localDate() })).rejects.toMatchObject({ status: 403 });
     const pull = await acct.client.pull(null);
     expect(JSON.stringify(pull)).not.toContain('"costPerBaseMinor"');
     await expect(acct.client.listStaff()).rejects.toMatchObject({ status: 403 });
   });
 
-  it('AUD-ROLE-03 a removed person loses access at once: their calls end the session, and they cannot sign in', async () => {
+  it('AUD-ROLE-03 a deactivated person loses access at once: their calls end the session, and they cannot sign in until reactivated', async () => {
     await signInAs('owner');
-    const p = phone();
-    const inv = await acct.client.createInvite({ name: 'Temp', phone: p, role: 'attendant' });
-    const temp = await acct.client.acceptInvite({ code: inv.code, phone: p, password: 'temp-password' });
-    await acct.client.revokeStaff(temp.user.id); // still the owner signed in
+    const { s: temp, phone: p, password } = await inviteAndJoin('Temp');
+    await acct.client.updateStaff(temp.user.id, { status: 'deactivated' }); // still the owner signed in
+    expect((await acct.client.listStaff()).find((x) => x.id === temp.user.id)?.status).toBe('deactivated');
     await signIn(temp);
     await expect(acct.client.listAlerts()).rejects.toBeInstanceOf(SessionExpiredError);
     expect(getAuthState()).toBe('expired');
-    await expect(acct.client.login(p, 'temp-password')).rejects.toMatchObject({ status: 403, code: 'removed' });
+    await expect(acct.client.login(p, password)).rejects.toMatchObject({ status: 403, code: 'deactivated' });
+    await signInAs('owner');
+    await acct.client.updateStaff(temp.user.id, { status: 'active' });
+    expect((await acct.client.login(p, password)).user.id).toBe(temp.user.id);
+  });
+
+  it('AUD-ROLE-04 D-012: attendants cannot record deliveries or confirm counts, on the phone or on the server', async () => {
+    const att = await signInAs('attendant');
+    expect(can('attendant', 'recordDelivery')).toBe(false);
+    expect(can('attendant', 'submitCount')).toBe(false);
+    expect(can('owner', 'submitCount')).toBe(true);
+    await pullChanges();
+    const p = (await loadLocalView()).products[0];
+    const base = { businessId: att.business.id, productId: p.id, deviceId: 'x', userId: att.user.id, occurredAt: new Date().toISOString() };
+    const res = await acct.client.pushEvents({ deviceId: 'x', events: [
+      { ...base, id: uid('evt'), type: 'stock_in', payload: { batchId: uid('batch'), unitId: p.units[0].id, qty: 1, qtyBase: 1 } } as StockEvent,
+      { ...base, id: uid('evt'), type: 'count', payload: { countSessionId: uid('count'), expectedBase: 1, countedBase: 1, unitId: p.units[0].id, countedQty: 1 } } as StockEvent,
+    ] });
+    expect(res.rejected.map((r) => r.code)).toEqual(['forbidden', 'forbidden']);
   });
 });
 
 describe('cross-user and cross-shop access on the mock server (FE-10.2 / readiness A9)', () => {
   it('AUD-ISO-01 a shop never sees or receives another shop\'s data', async () => {
-    const b = await acct.client.signup(signupReq());
+    const b = await acct.client.register(registerReq());
     await signInAs('owner'); // demo shop A
     await pullChanges();
     const aProduct = (await loadLocalView()).products[0];

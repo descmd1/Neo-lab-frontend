@@ -38,7 +38,7 @@ export default function SalePage() {
   return (
     <div>
       <PageHeader title="Sell" />
-      <div className="sticky top-[60px] z-20 -mx-4 bg-surface px-4 pb-2 pt-1">
+      <div className="sticky top-[60px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 bg-surface px-4 pb-2 pt-1">
         <label className="relative block">
           <IconSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" width={20} height={20} />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search products" className={cx(inputCls, 'pl-10')} aria-label="Search products" />
@@ -55,11 +55,11 @@ export default function SalePage() {
       </div>
 
       {!view ? (
-        <div className="mt-2 grid grid-cols-2 gap-2.5 min-[400px]:grid-cols-3">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-[104px]" />)}</div>
+        <div className="mt-2 grid grid-cols-2 gap-2.5 min-[400px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 lg:gap-3">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-[104px]" />)}</div>
       ) : products.length === 0 ? (
         <div className="mt-4"><EmptyState title={query ? `Nothing called "${query}"` : 'No products here yet'} body={query ? 'Check the spelling, or add it in Products.' : 'Star products you sell most to keep them here.'} /></div>
       ) : (
-        <ul className="mt-2 grid grid-cols-2 gap-2.5 min-[400px]:grid-cols-3" data-testid="sale-grid">
+        <ul className="mt-2 grid grid-cols-2 gap-2.5 min-[400px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 lg:gap-3" data-testid="sale-grid">
           {products.map((p) => {
             const unit = defaultSaleUnit(p.units)!;
             const qty = view.levels.get(p.id)?.qtyOnHandBase ?? 0;

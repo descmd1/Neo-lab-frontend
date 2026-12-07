@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type { ApiClient, ClientContext } from '../client';
 import {
   ApiError, NetworkError, SessionExpiredError,
-  type AcceptInviteRequest, type Business, type CreateInviteRequest, type DeviceAuditRecord, type SignupRequest,
+  type AcceptInviteInput, type Business, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
@@ -170,6 +170,10 @@ export class MockServer {
     if (!e.occurredAt || Number.isNaN(Date.parse(e.occurredAt))) return { code: 'bad_timestamp', message: 'Missing or invalid time.' };
     if (role === 'attendant') {
       if (e.type === 'adjustment') return { code: 'forbidden', message: 'Attendants cannot adjust stock.' };
+      // Backend D-012 matrix: attendants have neither stock.in nor count.submit (they sell, record spoilage, and count
+      // for an owner or manager to confirm).
+      if (e.type === 'stock_in') return { code: 'forbidden', message: 'Attendants cannot record deliveries.' };
+      if (e.type === 'count') return { code: 'forbidden', message: 'Attendants cannot confirm stock counts.' };
       if (e.type === 'sale_void') {
         const sale = this.events.find((x) => x.id === e.payload.saleEventId);
         const recent = sale && Date.parse(e.occurredAt) - Date.parse(sale.occurredAt) < 10 * 60_000;
@@ -467,20 +471,25 @@ export class MockApiClient implements ApiClient {
     const u = id ? await this.auth.user(id) : undefined;
     if (!u || u.status !== 'active') {
       if (id) markSessionExpired();
-      throw new SessionExpiredError(u ? 'You were removed from this shop. Ask the owner.' : undefined);
+      throw new SessionExpiredError(u ? 'Your account was deactivated. Ask the shop owner or manager.' : undefined);
     }
     const business = (await this.auth.business(u.businessId)) ?? DEMO_BUSINESS;
     return { u, server: this.fixedServer && business.id === this.fixedServer.business.id ? this.fixedServer : mockServerFor(business) };
   }
 
-  login(phoneOrEmail: string, password: string) { return this.net(() => this.auth.login(phoneOrEmail, password)); }
-  signup(req: SignupRequest) { return this.net(() => this.auth.signup(req)); }
-  acceptInvite(req: AcceptInviteRequest) { return this.net(() => this.auth.acceptInvite(req)); }
+  // Same shapes as the real API (contract.ts "ACCOUNTS AND STAFF").
+  login(identifier: string, password: string) { return this.net(() => this.auth.login(identifier, password)); }
+  register(input: RegisterInput) { return this.net(() => this.auth.register(input)); }
+  acceptInvite(input: AcceptInviteInput) { return this.net(() => this.auth.acceptInvite(input)); }
+  resetPassword(code: string, newPassword: string) { return this.net(() => this.auth.resetPassword(code, newPassword)); }
   /** The mock keeps no server-side refresh state; logging out only needs the (simulated) network. */
   logout() { return this.net(async () => undefined); }
   listStaff() { return this.net(async () => { const { u } = await this.who(); return this.auth.listStaff(u); }); }
-  createInvite(req: CreateInviteRequest) { return this.net(async () => { const { u } = await this.who(); return this.auth.createInvite(u, req); }); }
-  revokeStaff(id: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.revoke(u, id); }); }
+  listInvites() { return this.net(async () => { const { u } = await this.who(); return this.auth.listInvites(u); }); }
+  createInvite(role: 'manager' | 'attendant', inviteeName?: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.createInvite(u, role, inviteeName); }); }
+  revokeInvite(id: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.revokeInvite(u, id); }); }
+  updateStaff(id: string, patch: StaffUpdate) { return this.net(async () => { const { u } = await this.who(); return this.auth.updateStaff(u, id, patch); }); }
+  issueResetCode(id: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.issueResetCode(u, id); }); }
 
   /** The mock server never expires sessions on its own; renewal checks the person still exists. */
   async refresh(): Promise<void> { await this.net(async () => { await this.who(); }); }

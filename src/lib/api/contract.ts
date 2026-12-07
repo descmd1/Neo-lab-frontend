@@ -45,6 +45,12 @@ export interface Session {
   expiresAt: number;
   user: User;
   business: Business;
+  /** Real backend only: the server's id for this device (sent again on the next sign-in). */
+  deviceId?: string;
+  /** Real backend only: the business's IANA time zone. */
+  timezone?: string;
+  /** Real backend only: what this role may do (GET /me), e.g. 'cost.view'. */
+  permissions?: string[];
 }
 
 // ---------- Catalogue (BE-07 / BE-08 / BE-09) ----------
@@ -356,65 +362,67 @@ export interface CostHistoryPoint {
   costPerBaseMinor: number;
 }
 
-// ---------- PENDING BACKEND CONFIRMATION (FE-05, FE-04.5) ----------
-// Everything in this section is a FRONTEND PROPOSAL. The backend has not confirmed these endpoints or
-// shapes. Rows refer to BACKEND_INTEGRATION_READINESS_REPORT.md §2. Do not describe them as existing
-// backend features. The mock backend implements them so the screens can be built and tested.
+// ---------- ACCOUNTS AND STAFF (FE-05): shapes of the Nest.js API (Neo-lab-backend) ----------
+// Taken from the frontend's first connection to the real backend (commit e310c82). These endpoints exist
+// in the backend; they have not yet been checked by this repository's integration tests against a staging
+// server (readiness report §2 and §7). The mock backend implements the same shapes for demos and tests.
 
-/** @pending Backend has not confirmed this endpoint (readiness report §2 row 3): POST /auth/signup → Session */
-export interface SignupRequest {
-  ownerName: string;
-  /** E.164, e.g. +2348012345678 */
-  phone: string;
-  password: string;
+/** POST /auth/register (invite-only: needs a registration code from the platform operator) */
+export interface RegisterInput {
+  registrationCode: string;
   businessName: string;
   currency: CurrencyCode;
-}
-
-/** @pending Body shape not confirmed (readiness report §2 row 1): POST /auth/login → Session */
-export interface LoginRequest {
-  /** phone (E.164) or email */
-  login: string;
+  /** IANA time zone, e.g. Africa/Lagos */
+  timezone: string;
+  ownerName: string;
+  /** The owner signs in with email. */
+  email: string;
   password: string;
 }
 
-/** @pending Backend has not confirmed this endpoint (readiness report §2 row 5): GET /staff → StaffMember[] */
-export interface StaffMember {
-  /** user id for active/removed people; invite id for pending invites */
-  id: UUID;
-  name: string;
+/** POST /auth/accept-invite: a staff invite code plus email or phone (E.164) to sign in with. */
+export interface AcceptInviteInput {
+  code: string;
+  displayName: string;
+  email?: string;
   phone?: string;
-  role: Role;
-  status: 'active' | 'invited' | 'removed';
-  /** invites only */
-  expiresAt?: ISODateTime;
-}
-
-/** @pending Backend has not confirmed this endpoint (readiness report §2 row 6): POST /staff/invites → Invite */
-export interface CreateInviteRequest {
-  name: string;
-  phone: string;
-  role: Exclude<Role, 'owner'>;
-}
-
-/** @pending (readiness report §2 row 6) */
-export interface Invite {
-  id: UUID;
-  name: string;
-  phone: string;
-  role: Exclude<Role, 'owner'>;
-  /** 6 digits, shared with the person by the owner (SMS / WhatsApp / spoken) */
-  code: string;
-  expiresAt: ISODateTime;
-}
-
-/** @pending Backend has not confirmed this endpoint (readiness report §2 row 8): POST /auth/accept-invite → Session */
-export interface AcceptInviteRequest {
-  code: string;
-  phone: string;
-  name?: string;
   password: string;
 }
+
+/** GET /staff */
+export interface StaffMember {
+  id: UUID;
+  displayName: string;
+  email: string | null;
+  phone: string | null;
+  role: Role;
+  status: 'active' | 'deactivated';
+  createdAt: ISODateTime;
+  deactivatedAt: ISODateTime | null;
+}
+
+/** GET /staff/invites; POST /staff/invites returns one with its `code` (shown once). */
+export interface StaffInvite {
+  id: UUID;
+  role: 'manager' | 'attendant';
+  inviteeName: string | null;
+  expiresAt: ISODateTime;
+  acceptedAt?: ISODateTime | null;
+  revokedAt?: ISODateTime | null;
+  status?: 'pending' | 'accepted' | 'revoked' | 'expired' | string;
+}
+
+/** PATCH /staff/:id */
+export interface StaffUpdate {
+  status?: 'active' | 'deactivated';
+  role?: 'manager' | 'attendant';
+  displayName?: string;
+}
+
+// ---------- PENDING BACKEND CONFIRMATION (FE-04.5, FE-15) ----------
+// Everything below is a FRONTEND PROPOSAL. The backend has not confirmed these endpoints or shapes.
+// Rows refer to BACKEND_INTEGRATION_READINESS_REPORT.md §2. Do not describe them as existing backend
+// features. The mock backend implements them so the screens can be built and tested.
 
 /**
  * @pending Backend has not confirmed this endpoint (readiness report §2 row 27): POST /audit/device-records.

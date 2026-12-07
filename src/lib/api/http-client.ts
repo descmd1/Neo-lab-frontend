@@ -1,34 +1,35 @@
 import type { ApiClient } from './client';
 import { createRenewer, type Renewer } from '../auth/renewal';
-import { getAccessToken, getAuthState, getRefreshStore, markSessionExpired, setSession } from '../auth/session';
+import { getAccessToken, getAuthState, getRefreshStore, getSession, markSessionExpired, setSession } from '../auth/session';
 import {
   ApiError, NetworkError, SessionExpiredError,
-  type Alert, type CatalogueTemplate, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
-  type Mutation, type PullResponse, type PushEventsRequest, type PushEventsResponse, type ReportQuery, type ReportSummary,
-  type Session, type SignupRequest, type LoginRequest, type AcceptInviteRequest, type StaffMember,
-  type CreateInviteRequest, type Invite, type PushSubscriptionRequest, type PushUnsubscribeRequest,
+  type AcceptInviteInput, type Alert, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
+  type CostHistoryPoint, type CsvExportKind, type CurrencyCode, type Mutation, type PullResponse, type PushEventsRequest,
+  type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type RegisterInput, type ReportQuery,
+  type ReportSummary, type Role, type Session, type StaffInvite, type StaffMember, type StaffUpdate,
 } from './contract';
 
 /**
- * REAL BACKEND CLIENT — the only file that knows endpoint paths.
- * When BE-03's generated client is ready, either keep this thin wrapper (and call the generated
- * functions inside each method) or point these paths at the spec. Screens don't change.
+ * REAL BACKEND CLIENT: the only file that knows endpoint paths (Nest.js API, Neo-lab-backend).
  *
- *  POST   /auth/login                      → Session
- *  POST   /auth/refresh                    → Session
+ * Account and staff calls follow the backend's real shapes, from the first connection to it (e310c82):
+ *  POST   /auth/login                      { identifier, password, deviceId?, deviceLabel? } → tokens; then GET /me
+ *  POST   /auth/register                   RegisterInput (+ device) → tokens; then GET /me   (invite-only: operator code)
+ *  POST   /auth/accept-invite              AcceptInviteInput (+ device) → tokens; then GET /me
+ *  POST   /auth/refresh                    { refreshToken } → tokens (refresh tokens are SINGLE USE)
+ *  POST   /auth/reset-password             { code, newPassword } → 204
+ *  POST   /auth/logout                     { refreshToken } → 204
+ *  GET    /me                              → user, business, permissions
+ *  GET    /staff | GET/POST /staff/invites | DELETE /staff/invites/:id | PATCH /staff/:id | POST /staff/:id/reset-code
+ *
+ * Data:
  *  POST   /sync/events                     PushEventsRequest → PushEventsResponse   (Idempotent by event id)
  *  GET    /sync/pull?cursor=               → PullResponse
  *  POST   /sync/conflicts/:id/resolve      ConflictResolution → Conflict
  *  PUT    /products/:id/units              Unit[]                                    (Idempotency-Key header)
  *  PATCH  /products/:id                    Partial<Product>                          (Idempotency-Key header)
- *  POST   /products                        ProductWithUnits (client id)              (Idempotency-Key header) PROPOSED
- *  DELETE /products/:id                    soft delete                               (Idempotency-Key header) PROPOSED
- *  POST   /auth/signup                     SignupRequest → Session                                         PENDING
- *  POST   /auth/logout                     { refreshToken } (or cookie) → 204                              PENDING
- *  POST   /auth/accept-invite              AcceptInviteRequest → Session                                   PENDING
- *  GET    /staff                           → StaffMember[]                                                 PENDING
- *  POST   /staff/invites                   CreateInviteRequest → Invite                                    PENDING
- *  DELETE /staff/:id                       revoke invite / remove person → 204                             PENDING
+ *  POST   /products                        ProductWithUnits (client id)              (Idempotency-Key header) PENDING
+ *  DELETE /products/:id                    soft delete                               (Idempotency-Key header) PENDING
  *  POST   /audit/device-records            DeviceAuditRecord (Idempotency-Key header) → 204                PENDING
  *  POST   /push/subscriptions              PushSubscriptionRequest → 204 (upsert by endpoint)              PENDING
  *  DELETE /push/subscriptions              { endpoint } → 204                                              PENDING
@@ -40,8 +41,10 @@ import {
  *  GET    /reports/export.csv?kind&from&to → text/csv
  *  GET    /suppliers/cost-history?productId&supplierId → CostHistoryPoint[]
  *
- * Auth (FE-04.1): access token from memory; renewal is single-flight and bounded (src/lib/auth/renewal.ts).
- * Refresh credential: request body (TEMPORARY storage store) or HttpOnly cookie (credentials: 'include').
+ * Tokens (FE-04.1, docs/SESSION_SECURITY.md): the access token is kept in MEMORY only; the refresh token goes
+ * to the refresh store (temporary localStorage store, or an HttpOnly cookie when the backend supports it).
+ * Renewal is single-flight and bounded (src/lib/auth/renewal.ts), which also matters because the backend's
+ * refresh tokens are single use: two parallel refreshes would revoke the session.
  */
 
 /**
@@ -49,18 +52,41 @@ import {
  * tests/pending-endpoints.test.ts checks this list against the report, so neither can drift silently.
  */
 export const PENDING_ENDPOINTS = [
-  'POST /auth/signup',
-  'POST /auth/logout',
-  'POST /auth/accept-invite',
-  'GET /staff',
-  'POST /staff/invites',
-  'DELETE /staff/:id',
   'POST /audit/device-records',
   'POST /products',
   'DELETE /products/:id',
   'POST /push/subscriptions',
   'DELETE /push/subscriptions',
 ] as const;
+
+/** Backend token response (register, login, accept-invite, refresh). */
+interface TokensDto {
+  accessToken: string;
+  accessTokenExpiresAt: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+  deviceId: string;
+  user?: { id: string; displayName: string; role: Role };
+}
+
+interface MeDto {
+  user: { id: string; displayName: string; email: string | null; phone: string | null; role: Role };
+  business: { id: string; name: string; currency: string; timezone: string };
+  permissions: string[];
+}
+
+/** The backend's device id is remembered per browser so the same phone keeps one device record (not a secret). */
+const DEVICE_KEY = 'afroinv.serverDeviceId';
+function storedDeviceId(): string | undefined {
+  try { return globalThis.localStorage?.getItem(DEVICE_KEY) ?? undefined; } catch { return undefined; }
+}
+function storeDeviceId(id: string) {
+  try { globalThis.localStorage?.setItem(DEVICE_KEY, id); } catch { /* ignore */ }
+}
+function deviceLabel(): string | undefined {
+  if (typeof navigator === 'undefined') return undefined;
+  return navigator.userAgent.replace(/\s+/g, ' ').slice(0, 100) || undefined;
+}
 
 interface RequestOpts { idempotencyKey?: string; raw?: boolean; auth?: boolean; timeoutMs?: number; withCookies?: boolean }
 export class HttpApiClient implements ApiClient {
@@ -124,11 +150,20 @@ export class HttpApiClient implements ApiClient {
   }
 
   private async parse<T>(res: Response, opts: RequestOpts): Promise<T> {
-    if (res.status >= 500 || res.status === 408 || res.status === 429) throw new NetworkError(`Server ${res.status}`);
+    if (res.status >= 500 || res.status === 408) throw new NetworkError(`Server ${res.status}`);
     if (!res.ok) {
-      let code = 'error';
-      let message = res.statusText;
-      try { const j = await res.json(); code = j.code ?? code; message = j.message ?? message; } catch { /* not json */ }
+      let code = res.status === 429 ? 'rate_limited' : 'error';
+      let message = res.status === 429 ? 'Too many attempts. Wait a little and try again.' : res.statusText;
+      try {
+        const j = await res.json();
+        code = j.code ?? code;
+        message = j.message ?? message;
+        // validation errors carry the specific reason per field (e.g. phone format, weak password)
+        const details = Array.isArray(j.details) ? (j.details as Array<{ message?: string }>).map((d) => d.message).filter(Boolean) : [];
+        if (details.length) message = [...new Set(details)].join(' ');
+      } catch { /* not json */ }
+      // 429 on data calls is temporary: let the sync engine back off and retry. On sign-in it is shown.
+      if (res.status === 429 && opts.auth !== false) throw new NetworkError(message);
       throw new ApiError(res.status, code, message);
     }
     if (opts.raw) return (await res.blob()) as T;
@@ -136,45 +171,87 @@ export class HttpApiClient implements ApiClient {
     return (await res.json()) as T;
   }
 
-  /** Calls POST /auth/refresh once and stores the new session. Used only through the renewer. */
+  /** Turns a fresh token pair into a full Session by asking /me who and where we are. */
+  private async complete(t: TokensDto): Promise<Session> {
+    storeDeviceId(t.deviceId);
+    const res = await this.send('GET', '/me', undefined, {}, t.accessToken);
+    if (!res.ok) throw new ApiError(res.status, 'error', 'Could not load your account.');
+    const me = (await res.json()) as MeDto;
+    const business: Business = { id: me.business.id, name: me.business.name, currency: me.business.currency as CurrencyCode, createdAt: '' };
+    return {
+      accessToken: t.accessToken,
+      refreshToken: t.refreshToken,
+      expiresAt: Date.parse(t.accessTokenExpiresAt),
+      deviceId: t.deviceId,
+      user: { id: me.user.id, name: me.user.displayName, role: me.user.role, email: me.user.email ?? undefined, phone: me.user.phone ?? undefined },
+      business,
+      timezone: me.business.timezone,
+      permissions: me.permissions,
+    };
+  }
+
+  /** Unauthenticated token call (login, register, accept-invite). Cookie mode lets the server set the refresh cookie. */
+  private async tokens(path: string, body: Record<string, unknown>): Promise<TokensDto> {
+    const res = await this.send('POST', path, { ...body, deviceId: storedDeviceId(), deviceLabel: deviceLabel() }, { auth: false, withCookies: getRefreshStore().kind === 'cookie' }, null);
+    return this.parse<TokensDto>(res, { auth: false });
+  }
+
+  /**
+   * Calls POST /auth/refresh ONCE and stores the new tokens. Used only through the renewer (single flight):
+   * the backend's refresh tokens are single use, so a second parallel refresh would revoke the session.
+   */
   private async refreshOnce(): Promise<void> {
     const store = getRefreshStore();
     const refreshToken = store.get();
     if (store.kind === 'storage' && !refreshToken) throw new ApiError(401, 'no_refresh_token', 'Not signed in on the server');
-    const res = await this.send('POST', '/auth/refresh', store.kind === 'storage' ? { refreshToken } : {}, { withCookies: store.kind === 'cookie' }, null);
-    const session = await this.parse<Session>(res, {});
-    setSession(session);
+    const res = await this.send('POST', '/auth/refresh', store.kind === 'storage' ? { refreshToken } : {}, { auth: false, withCookies: store.kind === 'cookie' }, null);
+    const t = await this.parse<TokensDto>(res, { auth: false });
+    const p = getSession();
+    if (!p) { setSession(await this.complete(t)); return; }
+    setSession({
+      accessToken: t.accessToken, refreshToken: t.refreshToken, expiresAt: Date.parse(t.accessTokenExpiresAt), deviceId: t.deviceId,
+      user: p.user, business: p.business, timezone: p.timezone, permissions: p.permissions,
+    });
   }
 
-  async login(phoneOrEmail: string, password: string) {
-    const body: LoginRequest = { login: phoneOrEmail, password };
-    return this.authCall('/auth/login', body);
+  async login(identifier: string, password: string): Promise<Session> {
+    return this.complete(await this.tokens('/auth/login', { identifier: identifier.trim(), password }));
   }
-  /** @pending POST /auth/signup */
-  signup(req: SignupRequest) { return this.authCall('/auth/signup', req); }
-  /** @pending POST /auth/accept-invite */
-  acceptInvite(req: AcceptInviteRequest) { return this.authCall('/auth/accept-invite', req); }
-  /** @pending POST /auth/logout. Best effort: a failure here never blocks signing out on the phone. */
-  async logout() {
+  async register(input: RegisterInput): Promise<Session> {
+    return this.complete(await this.tokens('/auth/register', { ...input }));
+  }
+  async acceptInvite(input: AcceptInviteInput): Promise<Session> {
+    const body: Record<string, unknown> = { code: input.code.trim(), displayName: input.displayName, password: input.password };
+    if (input.email) body.email = input.email;
+    if (input.phone) body.phone = input.phone;
+    return this.complete(await this.tokens('/auth/accept-invite', body));
+  }
+  async resetPassword(code: string, newPassword: string): Promise<void> {
+    const res = await this.send('POST', '/auth/reset-password', { code: code.trim(), newPassword }, { auth: false }, null);
+    await this.parse<void>(res, { auth: false });
+  }
+  /** Best effort: a failure here never blocks signing out on the phone. */
+  async logout(): Promise<void> {
     const store = getRefreshStore();
-    const res = await this.send('POST', '/auth/logout', store.kind === 'storage' ? { refreshToken: store.get() } : {}, { withCookies: store.kind === 'cookie' }, getAccessToken());
-    if (!res.ok && res.status !== 401) await this.parse<void>(res, {});
+    const res = await this.send('POST', '/auth/logout', store.kind === 'storage' ? { refreshToken: store.get() } : {}, { auth: false, withCookies: store.kind === 'cookie', timeoutMs: 5_000 }, getAccessToken());
+    if (!res.ok && res.status !== 401) await this.parse<void>(res, { auth: false });
   }
-  /** Unauthenticated auth endpoints (login, signup, accept-invite). Cookie mode lets the server set the refresh cookie. */
-  private async authCall(path: string, body: unknown): Promise<Session> {
-    const res = await this.send('POST', path, body, { withCookies: getRefreshStore().kind === 'cookie' }, null);
-    return this.parse<Session>(res, {});
-  }
-  /** @pending GET /staff */
-  listStaff() { return this.request<StaffMember[]>('GET', '/staff'); }
-  /** @pending POST /staff/invites */
-  createInvite(req: CreateInviteRequest) { return this.request<Invite>('POST', '/staff/invites', req); }
-  /** @pending DELETE /staff/:id */
-  revokeStaff(id: string) { return this.request<void>('DELETE', `/staff/${encodeURIComponent(id)}`); }
   /** Renew the server session now (shares any renewal already in progress). */
   refresh(): Promise<void> {
     return this.renewer.renew();
   }
+
+  // ---------- staff (owner / manager) ----------
+  listStaff() { return this.request<StaffMember[]>('GET', '/staff'); }
+  listInvites() { return this.request<StaffInvite[]>('GET', '/staff/invites'); }
+  createInvite(role: 'manager' | 'attendant', inviteeName?: string) {
+    return this.request<StaffInvite & { code: string }>('POST', '/staff/invites', inviteeName ? { role, inviteeName } : { role });
+  }
+  revokeInvite(id: string) { return this.request<void>('DELETE', `/staff/invites/${encodeURIComponent(id)}`); }
+  updateStaff(id: string, patch: StaffUpdate) { return this.request<StaffMember>('PATCH', `/staff/${encodeURIComponent(id)}`, patch); }
+  issueResetCode(id: string) { return this.request<{ code: string; expiresAt: string }>('POST', `/staff/${encodeURIComponent(id)}/reset-code`); }
+
+  // ---------- sync ----------
   pushEvents(req: PushEventsRequest) {
     return this.request<PushEventsResponse>('POST', '/sync/events', req, { timeoutMs: 30_000 });
   }
@@ -183,8 +260,8 @@ export class HttpApiClient implements ApiClient {
     switch (m.kind) {
       case 'units.replace': return this.request<void>('PUT', `/products/${m.productId}/units`, m.units, k);
       case 'product.update': return this.request<void>('PATCH', `/products/${m.productId}`, m.patch, k);
-      case 'product.create': return this.request<void>('POST', '/products', m.product, k);
-      case 'product.delete': return this.request<void>('DELETE', `/products/${m.productId}`, undefined, k);
+      case 'product.create': return this.request<void>('POST', '/products', { ...m.product, id: m.productId }, k); // @pending
+      case 'product.delete': return this.request<void>('DELETE', `/products/${m.productId}`, undefined, k); // @pending
       case 'audit.record': return this.request<void>('POST', '/audit/device-records', m.record, k); // @pending
       case 'supplier.upsert': return this.request<void>('PUT', `/suppliers/${m.supplier.id}`, m.supplier, k);
       case 'po.upsert': return this.request<void>('PUT', `/purchase-orders/${m.purchaseOrder.id}`, m.purchaseOrder, k);

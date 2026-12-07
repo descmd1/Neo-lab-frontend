@@ -207,16 +207,15 @@ describe('identity, shop membership and roles', () => {
     expect(owner.user.id).not.toBe(managerSession.user.id);
   });
 
-  it('AUD-PUSH-11 a removed person\'s subscriptions are deleted on the server', async () => {
+  it('AUD-PUSH-11 a deactivated person\'s subscriptions are deleted on the server', async () => {
     await signInAs('owner');
-    const p = phone();
-    const inv = await acct.client.createInvite({ name: 'Short stay', phone: p, role: 'attendant' });
-    const temp = await acct.client.acceptInvite({ code: inv.code, phone: p, password: 'temp-password' });
+    const inv = await acct.client.createInvite('attendant', 'Short stay');
+    const temp = await acct.client.acceptInvite({ code: inv.code, displayName: 'Short stay', phone: phone(), password: 'temp-password' });
     await signIn(temp);
     await enableNotifications();
     expect(await subsFor(temp.user.id)).toHaveLength(1);
     await signIn(await loginAs('owner'));
-    await acct.client.revokeStaff(temp.user.id);
+    await acct.client.updateStaff(temp.user.id, { status: 'deactivated' });
     expect(await subsFor(temp.user.id)).toEqual([]);
   });
 });

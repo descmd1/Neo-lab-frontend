@@ -60,7 +60,7 @@ function StartCount({ view, preselect }: { view: LocalView; preselect: string | 
   return (
     <div className="space-y-5">
       <PageHeader title="Count stock" sub="Count what is on the shelf. Works with no internet." />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {(['full', 'partial'] as const).map((s) => (
           <button key={s} onClick={() => setScope(s)} className={cx('rounded-xl2 border-2 p-4 text-left', scope === s ? 'border-brand-600 bg-brand-50' : 'border-line bg-white')} aria-pressed={scope === s}>
             <p className="font-bold">{s === 'full' ? 'Everything' : 'Some items'}</p>
@@ -134,7 +134,7 @@ function ActiveCount({ session, view }: { session: CountSession; view: LocalView
       <PageHeader title={session.label} sub={`Started ${relativeTime(session.startedAt)}`} action={
         <Button variant="ghost" size="sm" onClick={async () => { if (confirmCancel()) await db().counts.update(session.id, { status: 'cancelled' }); }}>Stop</Button>
       } />
-      <div className="sticky top-[60px] z-20 -mx-4 space-y-2 bg-surface px-4 pb-2 pt-1">
+      <div className="sticky top-[60px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 space-y-2 bg-surface px-4 pb-2 pt-1">
         <div>
           <div className="flex justify-between text-sm"><span className="font-semibold">{counted} of {products.length} counted</span><span className="text-ink-soft">{pct}%</span></div>
           <div className="mt-1 h-2 overflow-hidden rounded-full bg-surface-sunk"><div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${pct}%` }} /></div>
@@ -150,15 +150,15 @@ function ActiveCount({ session, view }: { session: CountSession; view: LocalView
         </div>
       </div>
 
-      <ul className="mt-2 space-y-2" data-testid="count-list">
+      <ul className="mt-2 grid gap-2 lg:grid-cols-2 lg:gap-3" data-testid="count-list">
         {visible.map((p) => <CountRow key={p.id} product={p} session={session} expectedBase={view.levels.get(p.id)?.qtyOnHandBase ?? 0} />)}
         {!visible.length && (
           <li><EmptyState title={show === 'todo' ? 'All counted' : 'Nothing here'} body={show === 'todo' ? 'Review the differences, then confirm.' : undefined} /></li>
         )}
       </ul>
 
-      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur">
-        <div className="mx-auto max-w-2xl">
+      <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-64 lg:px-8 xl:px-10">
+        <div className="mx-auto max-w-2xl lg:mr-0 lg:max-w-md">
           <Button block size="lg" disabled={!counted} onClick={() => setStep('review')} data-testid="review-count">Review {counted} counted</Button>
         </div>
       </div>
@@ -227,6 +227,7 @@ function CountRow({ product, session, expectedBase }: { product: ProductWithUnit
 function Review({ session, products, view, done, onBack, onDone }: { session: CountSession; products: ProductWithUnits[]; view: LocalView; done: boolean; onBack: () => void; onDone: () => void }) {
   const toast = useToast();
   const canCost = useCan('viewCost');
+  const canSubmit = useCan('submitCount');
   const currency: CurrencyCode = useSession()?.business.currency ?? 'NGN';
   const [busy, setBusy] = useState(false);
   const lines = Object.values(session.lines);
@@ -250,9 +251,9 @@ function Review({ session, products, view, done, onBack, onDone }: { session: Co
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-w-4xl">
       <PageHeader title={done ? 'Count saved' : 'Check the differences'} sub={session.label} />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <Stat label="Counted" value={lines.length} sub={uncounted ? `${uncounted} not counted — left as they are` : 'Every item'} />
         <Stat label="Different" value={different.length} tone={different.length ? 'warn' : undefined} sub={`${lines.length - different.length} matched`} />
         {canCost && <Stat label="Missing" value={formatMoney(-missing, currency)} tone={missing < 0 ? 'danger' : undefined} sub="at cost price" />}
@@ -288,9 +289,10 @@ function Review({ session, products, view, done, onBack, onDone }: { session: Co
       ) : (
         <div className="flex gap-3">
           <Button variant="secondary" size="lg" onClick={onBack} className="flex-1">Keep counting</Button>
-          <Button size="lg" onClick={confirm} disabled={busy} className="flex-[2]" data-testid="confirm-count">Confirm count</Button>
+          <Button size="lg" onClick={confirm} disabled={busy || !canSubmit} className="flex-[2]" data-testid="confirm-count">Confirm count</Button>
         </div>
       )}
+      {!done && !canSubmit && <p className="text-center text-sm font-medium text-warn-600">Only an owner or manager can confirm a count. Your count is saved on this phone: ask them to sign in here and confirm it.</p>}
       {!done && <p className="text-center text-xs text-ink-faint">Confirming sets stock to what you counted. Sales made after you counted an item still count.</p>}
     </div>
   );

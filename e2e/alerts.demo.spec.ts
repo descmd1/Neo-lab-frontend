@@ -223,15 +223,13 @@ test.describe('identity and shop isolation', () => {
   test('a newly created shop sees no alerts from the demo shop', async ({ page }) => {
     await installPushStub(page);
     await page.goto('/signup/');
-    await page.getByTestId('signup-name').fill('Kofi');
-    await page.getByTestId('signup-phone').fill(`+4477008${String(Date.now()).slice(-6)}`);
-    await page.getByTestId('signup-password').fill('kofi-password');
-    await page.getByTestId('signup-confirm').fill('kofi-password');
-    await page.getByTestId('signup-next').click();
-    await page.getByTestId('signup-shop').fill('Kofi Provisions');
-    await page.getByTestId('signup-next').click();
-    await page.getByTestId('currency-GHS').click();
-    await page.getByTestId('signup-next').click();
+    await page.getByTestId('register-code').fill('PILOT-CODE');
+    await page.getByTestId('register-business').fill('Kofi Provisions');
+    await page.getByTestId('register-currency').selectOption('GHS');
+    await page.getByTestId('register-owner').fill('Kofi');
+    await page.getByTestId('register-email').fill(`kofi-${Date.now()}@example.test`);
+    await page.getByTestId('register-password').fill('kofi-password');
+    await page.getByTestId('auth-submit').click();
     await expect(page.getByRole('link', { name: 'Record a sale' })).toBeVisible({ timeout: 20_000 });
     await page.goto('/alerts/');
     await expect(page.getByText('Nothing needs attention')).toBeVisible();

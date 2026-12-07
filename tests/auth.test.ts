@@ -36,6 +36,10 @@ const ls = new MemoryStorage();
 
 const base = demoSession('owner');
 const session = (accessToken: string, refreshToken = 'refresh-1', ttlMs = 15 * 60_000): Session => ({ ...base, accessToken, refreshToken, expiresAt: Date.now() + ttlMs });
+/** What the real backend's POST /auth/refresh returns: a new token pair (refresh tokens are single use). */
+const tokens = (accessToken: string, refreshToken: string, ttlMs = 15 * 60_000) => ({
+  accessToken, accessTokenExpiresAt: new Date(Date.now() + ttlMs).toISOString(), refreshToken, refreshTokenExpiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), deviceId: 'device-1',
+});
 
 type Route = (init: RequestInit & { headers: Record<string, string> }) => Promise<Response> | Response;
 let routes: Record<string, Route>;
@@ -67,7 +71,7 @@ describe('token renewal is single-flight and bounded (DEF-023)', () => {
   it('AUD-AUTH-01 five parallel requests that get 401 share exactly one renewal', async () => {
     setSession(session('old-token'));
     routes['/alerts'] = (init) => (authOf(init) === 'Bearer new-token' ? json(200, []) : json(401, { code: 'unauthorized', message: 'expired' }));
-    routes['/auth/refresh'] = async () => { await new Promise((r) => setTimeout(r, 20)); return json(200, session('new-token', 'refresh-2')); };
+    routes['/auth/refresh'] = async () => { await new Promise((r) => setTimeout(r, 20)); return json(200, tokens('new-token', 'refresh-2')); };
     const c = client();
     const results = await Promise.all(Array.from({ length: 5 }, () => c.listAlerts()));
     expect(results).toEqual([[], [], [], [], []]);
@@ -78,7 +82,7 @@ describe('token renewal is single-flight and bounded (DEF-023)', () => {
   it('AUD-AUTH-02 a server that always answers 401 gets 1 renewal + 1 retry, then the session expires (no loop)', async () => {
     setSession(session('old-token'));
     routes['/alerts'] = () => json(401, { code: 'unauthorized', message: 'nope' });
-    routes['/auth/refresh'] = () => json(200, session('new-token', 'refresh-2'));
+    routes['/auth/refresh'] = () => json(200, tokens('new-token', 'refresh-2'));
     const c = client();
     await expect(c.listAlerts()).rejects.toBeInstanceOf(SessionExpiredError);
     expect(count('/auth/refresh')).toBe(1);
@@ -171,7 +175,7 @@ describe('session expiry keeps data on the phone (DEF-022)', () => {
     setSession(session('old-token', 'refresh-1'));
     __simulateRestartForTests();
     expect(getAuthState()).toBe('unconfirmed');
-    routes['/auth/refresh'] = (init) => (JSON.parse(String(init.body)).refreshToken === 'refresh-1' ? json(200, session('fresh', 'refresh-2')) : json(401, {}));
+    routes['/auth/refresh'] = (init) => (JSON.parse(String(init.body)).refreshToken === 'refresh-1' ? json(200, tokens('fresh', 'refresh-2')) : json(401, {}));
     routes['/alerts'] = (init) => (authOf(init) === 'Bearer fresh' ? json(200, []) : json(401, {}));
     await expect(client().listAlerts()).resolves.toEqual([]);
     expect(calls.map((c) => c.path)).toEqual(['/auth/refresh', '/alerts']);
@@ -191,7 +195,7 @@ describe('token storage (DEF-015 frontend part)', () => {
 
     setSession(session('secret-access-A', 'refresh-A'));
     routes['/alerts'] = (init) => (authOf(init) === 'Bearer secret-access-B' ? json(200, []) : json(401, {}));
-    routes['/auth/refresh'] = () => json(200, session('secret-access-B', 'refresh-B'));
+    routes['/auth/refresh'] = () => json(200, tokens('secret-access-B', 'refresh-B'));
     await client().listAlerts();
 
     setDb(new LocalDb(`auth-dev5-${Date.now()}`));
@@ -208,7 +212,7 @@ describe('token storage (DEF-015 frontend part)', () => {
     setSession(session('a1', 'should-not-be-stored'));
     expect(JSON.stringify(ls.dump())).not.toContain('should-not-be-stored');
     __simulateRestartForTests();
-    routes['/auth/refresh'] = (init) => (init.credentials === 'include' ? json(200, session('a2', '')) : json(401, {}));
+    routes['/auth/refresh'] = (init) => (init.credentials === 'include' ? json(200, tokens('a2', '')) : json(401, {}));
     routes['/alerts'] = (init) => (authOf(init) === 'Bearer a2' ? json(200, []) : json(401, {}));
     await expect(client().listAlerts()).resolves.toEqual([]);
     const refreshCall = calls.find((c) => c.path === '/auth/refresh')!;

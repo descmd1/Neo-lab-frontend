@@ -22,6 +22,12 @@ import type { Business, Role, Session, User } from '../api/contract';
 export interface SessionProfile {
   user: User;
   business: Business;
+  /** Real backend: what this person may do (GET /me, backend names such as 'cost.view'). Not a secret. */
+  permissions?: string[];
+  /** Real backend: the business's IANA time zone. */
+  timezone?: string;
+  /** Real backend: the server's id for this device. */
+  deviceId?: string;
 }
 
 export type AuthState = 'signed-out' | 'active' | 'unconfirmed' | 'expired';
@@ -148,7 +154,7 @@ export function setSession(s: Session | null): void {
     emit();
     return;
   }
-  const p: SessionProfile = { user: s.user, business: s.business };
+  const p: SessionProfile = { user: s.user, business: s.business, permissions: s.permissions, timezone: s.timezone, deviceId: s.deviceId };
   profile = p;
   access = s.accessToken ? { token: s.accessToken, expiresAt: s.expiresAt } : null;
   if (s.refreshToken) refreshStore.set(s.refreshToken);
@@ -199,7 +205,7 @@ export function __simulateRestartForTests(): void {
   expired = undefined;
 }
 
-// ---------- permissions (mirror of BE-05; UI hides, server enforces) ----------
+// ---------- permissions (mirror of the backend's D-012 matrix; UI hides, server enforces) ----------
 
 export type Permission =
   | 'viewCost' // cost price, stock value, margin
@@ -209,14 +215,34 @@ export type Permission =
   | 'manageSuppliers'
   | 'deleteRecords' // void any sale, delete
   | 'recordDelivery'
-  | 'manageStaff'; // see staff, invite, remove (FE-05.3)
+  | 'submitCount' // confirm a stock count (sets stock)
+  | 'manageStaff'; // see staff, invite, deactivate (FE-05.3); managers: attendants only
 
+/** UI permission → backend permission (GET /me returns the backend names). */
+const SERVER_PERMISSION: Record<Permission, string> = {
+  viewCost: 'cost.view',
+  viewReports: 'report.view',
+  adjustStock: 'stock.adjust',
+  editProducts: 'catalogue.write',
+  manageSuppliers: 'catalogue.write',
+  deleteRecords: 'record.archive',
+  recordDelivery: 'stock.in',
+  submitCount: 'count.submit',
+  manageStaff: 'staff.manage_attendants',
+};
+
+const ALL: Permission[] = ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery', 'submitCount', 'manageStaff'];
+
+/** Fallback when the server's list is not known (mock mode). Attendants: sell, record spoilage, count. */
 const MATRIX: Record<Role, Permission[]> = {
-  owner: ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery', 'manageStaff'],
-  manager: ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery', 'manageStaff'],
-  attendant: ['recordDelivery'],
+  owner: ALL,
+  manager: ALL,
+  attendant: [],
 };
 
 export function can(role: Role | undefined, p: Permission): boolean {
-  return !!role && MATRIX[role].includes(p);
+  if (!role) return false;
+  const s = getSession();
+  if (s?.permissions && s.user.role === role) return s.permissions.includes(SERVER_PERMISSION[p]);
+  return MATRIX[role].includes(p);
 }

@@ -6,7 +6,7 @@ import { loadAlerts, localAlerts, markAlertsRead, savedAlerts, unreadAlertCount 
 import { pullChanges } from '@/lib/sync/engine';
 import { recordSale } from '@/lib/sync/actions';
 import { loadLocalView } from '@/lib/sync/local-stock';
-import { acct, phone, registerAccountSetup, signInAs, uid } from './account-helpers';
+import { acct, registerAccountSetup, signInAs, uid } from './account-helpers';
 
 /** FE-15.1 regression tests: alerts centre online/offline, isolation, roles. Mock backend only. */
 registerAccountSetup();
@@ -79,7 +79,7 @@ describe('isolation and roles', () => {
     await signInAs('owner');
     await pullChanges();
     expect((await loadAlerts()).alerts.length).toBeGreaterThan(0);
-    const b = await acct.client.signup({ ownerName: 'Bisi', phone: phone(), password: 'bisi-password', businessName: `Bisi ${uid('s')}`, currency: 'NGN' });
+    const b = await acct.client.register({ registrationCode: 'PILOT-CODE', ownerName: 'Bisi', email: `${uid('bisi')}@example.test`, password: 'bisi-password', businessName: `Bisi ${uid('s')}`, currency: 'NGN', timezone: 'Africa/Lagos' });
     await signIn(b);
     await pullChanges();
     expect(await loadAlerts()).toMatchObject({ source: 'current', alerts: [] });
