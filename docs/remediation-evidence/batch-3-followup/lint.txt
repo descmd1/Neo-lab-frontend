@@ -1,0 +1,5 @@
+﻿
+> afro-inventory-pwa@0.1.0 lint
+> eslint .
+
+lint exit=0

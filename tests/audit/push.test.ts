@@ -220,3 +220,47 @@ describe('identity, shop membership and roles', () => {
     expect(await subsFor(temp.user.id)).toEqual([]);
   });
 });
+
+/**
+ * Batch 3 review follow-up. The REAL browser adapter (not the fake platform above), with browser globals
+ * stubbed so that the service worker is still installing: `navigator.serviceWorker.ready` never settles.
+ * Found in Batch 3: reading the state used to await `ready`, so on a first visit (worker still installing,
+ * e.g. slow 3G) the settings card stayed empty until the worker finished.
+ */
+describe('reading the notification state never waits for the service worker (Batch 3 fix)', () => {
+  const NEVER = new Promise<never>(() => undefined);
+  const saved = new Map<string, PropertyDescriptor | undefined>();
+  const stubGlobal = (k: string, value: unknown) => {
+    if (!saved.has(k)) saved.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
+    Object.defineProperty(globalThis, k, { value, configurable: true, writable: true, enumerable: true });
+  };
+  const fakeSub = { endpoint: 'https://push.example/already', toJSON: () => ({ endpoint: 'https://push.example/already' }), unsubscribe: async () => true };
+  const browser = (registration: unknown) => {
+    stubGlobal('window', globalThis);
+    stubGlobal('PushManager', class {});
+    stubGlobal('Notification', { permission: 'default', requestPermission: async () => 'default' });
+    stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 14)', serviceWorker: { ready: NEVER, getRegistration: async () => registration } });
+    __setPushPlatformForTests(null, KEY); // the real browser adapter
+  };
+  afterEach(() => {
+    for (const [k, d] of saved) { if (d) Object.defineProperty(globalThis, k, d); else delete (globalThis as Record<string, unknown>)[k]; }
+    saved.clear();
+  });
+  const within = <T,>(p: Promise<T>, ms = 1000) => Promise.race([p, new Promise<'timed out'>((r) => setTimeout(() => r('timed out'), ms))]);
+
+  it('AUD-PUSH-12 first visit, worker still installing (no registration yet): the state is read at once as "off"', async () => {
+    await signInAs('owner');
+    browser(undefined);
+    const env = await within(readPushEnv());
+    expect(env).not.toBe('timed out');
+    expect(notificationState(env as PushEnv)).toBe('off');
+  });
+
+  it('AUD-PUSH-12b registered but not yet active (ready still pending): an existing subscription is still read at once', async () => {
+    await signInAs('owner');
+    browser({ pushManager: { getSubscription: async () => fakeSub } });
+    const env = await within(readPushEnv());
+    expect(env).not.toBe('timed out');
+    expect((env as PushEnv).subscribed).toBe(true);
+  });
+});

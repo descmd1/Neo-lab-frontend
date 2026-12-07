@@ -397,7 +397,8 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 | DEF-024 change (separate, approved after Batch 1) | **Complete.** DEF-024 and DEF-025 fixed; DEF-026 recorded | 6 Dec 2026 | [Frontend completion report → DEF-024 change](FRONTEND_COMPLETION_REPORT.md#def-024-change-offline-navigation-and-service-worker-caching-complete-6-dec-2026) |
 | 2: Authentication, onboarding, staff, shared phones, data isolation | **Complete.** All completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 2](FRONTEND_COMPLETION_REPORT.md#batch-2-authentication-onboarding-staff-shared-phones-data-isolation-complete-6-dec-2026) |
 | 3: Push permission, subscription and alerts centre | **Complete.** All completion criteria passed; real push delivery is external (IT-17) | 7 Dec 2026 | [Frontend completion report → Batch 3](FRONTEND_COMPLETION_REPORT.md#batch-3-push-permission-subscription-and-alerts-centre-complete-7-dec-2026) |
-| 4–6 | Not started (awaiting review of Batch 3) | — | — |
+| 3 review follow-up | **Complete.** Regression tests added (before-fix runs fail). The intermittent E2E failure was reproduced (6 of 12 full runs, retries off) and traced to one cause, **DEF-027** (open, fix proposed) | 7 Dec 2026 | [Frontend completion report → Batch 3 review follow-up](FRONTEND_COMPLETION_REPORT.md#batch-3-review-follow-up-7-dec-2026) |
+| 4–6 | Not started (awaiting review of the Batch 3 follow-up) | — | — |
 
 **Batch 0 deviations from this plan (for review):**
 1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.

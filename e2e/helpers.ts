@@ -10,7 +10,10 @@ export async function waitOfflineReady(page: Page) {
   // offline while the worker was still installing on the very first visit.)
   await expect.poll(() => page.evaluate(async () => {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (!navigator.serviceWorker?.controller || reg?.active?.state !== 'activated') return 'not active yet';
+    if (!navigator.serviceWorker?.controller || reg?.active?.state !== 'activated') {
+      // Say exactly which part is missing, so an intermittent failure can be diagnosed from the log alone.
+      return `not active yet (registration ${reg ? 'yes' : 'no'}; installing ${reg?.installing?.state ?? '-'}; waiting ${reg?.waiting?.state ?? '-'}; active ${reg?.active?.state ?? '-'}; page controlled ${navigator.serviceWorker?.controller ? 'yes' : 'no'})`;
+    }
     const sw = await (await fetch('/sw.js')).text();
     const pre: string[] = JSON.parse(sw.match(/const PRECACHE = (\[[^\]]*\]);/)![1]);
     const name = (await caches.keys()).find((k) => k.startsWith('afroinv-'));

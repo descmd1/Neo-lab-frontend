@@ -5,7 +5,7 @@
 | Scope | Frontend completion only: implemented and tested with local tools and mock services. Server-dependent behaviour is in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). **Mock results are not server results.** |
 | Plan | [`FRONTEND_REMEDIATION_PLAN.md`](FRONTEND_REMEDIATION_PLAN.md) revision 2 |
 | Tracker | [`FRONTEND_PLAN.md`](FRONTEND_PLAN.md) → Task status |
-| State | **Interim: after Batch 3 of 6** (plus the separate DEF-024 change). Batch 4 not started. The final assessment comes after Batch 6. |
+| State | **Interim: after Batch 3 of 6 and its review follow-up** (plus the separate DEF-024 change). Batch 4 not started. The final assessment comes after Batch 6. |
 
 ## Current status (after Batch 3)
 
@@ -536,6 +536,8 @@ Sizes use 1 MB = 1,048,576 bytes, the unit the build guard reports.
 
 ### Residual risk: an intermittent E2E failure
 
+> **Superseded by the [review follow-up](#batch-3-review-follow-up-7-dec-2026):** reproduced (6 of 12 full runs, retries off) and traced to one cause, DEF-027 (service-worker `clients.claim()` race). The text below is kept as written at the time.
+
 During Batch 3 development, about one test per full suite run failed, a different test each time. None of them failed when repeated on their own (6/6, 8/8, 10/10 and 30/30 runs). The root cause is **unknown**. An earlier note blamed CPU load; that was not shown and has been withdrawn. The two recorded runs above passed in full. This is not hidden with retries: local runs use `retries: 0`. CI is configured with `retries: 1`, which could mask it there. It's carried into Batch 6 (FE-21) for investigation.
 
 ### Remaining defects after Batch 3
@@ -547,3 +549,90 @@ During Batch 3 development, about one test per full suite run failed, a differen
 | Medium | DEF-011, DEF-013, DEF-014 (Batch 5); DEF-015 (production storage decision) |
 | Low | DEF-012 (backend rule only), DEF-018, DEF-020 (Batch 5), DEF-026 |
 | Fixed in Batch 3 | DEF-006 |
+
+---
+
+## Batch 3 review follow-up (7 Dec 2026)
+
+Requested after the Batch 3 review: dedicated regression tests for two Batch 3 fixes, an investigation of the intermittent E2E failure, and a full re-run. **No application code changed in this follow-up.** Only tests, the E2E readiness helper's diagnostics and documents changed. Batch 4 hasn't started. Evidence is in `remediation-evidence/batch-3-followup/`.
+
+### 1. Push-state read no longer waits for the service worker: regression tests
+
+| Test | Level | What it does | Before the fix | After |
+|---|---|---|---|---|
+| **AUD-PUSH-12** | Unit, real browser adapter | Browser globals stubbed so that `navigator.serviceWorker.ready` never settles and there is no registration yet (first visit, worker installing). Reading the state must finish within 1 s and give "off" | ❌ timed out | ✅ |
+| **AUD-PUSH-12b** | Unit, real browser adapter | A registration exists but `ready` is still pending; an existing subscription must still be read at once | ❌ timed out | ✅ |
+| **E2E "service worker not installed yet"** (`alerts.demo.spec.ts`) | Browser | The context blocks service workers (Playwright `serviceWorkers: 'block'`), so none ever installs. The card must show "off" and the explanation; the test also checks there really is no registration | ❌ card never rendered (`element(s) not found`) | ✅ |
+
+### 2. Settings card applies only the latest read: regression test
+
+| Test | Level | What it does | Before the fix | After |
+|---|---|---|---|---|
+| **E2E "a slow state read that started before turning on cannot land afterwards"** (`alerts.demo.spec.ts`) | Browser | The push stub can delay a state read and returns what the phone had when the read **started**. A tap that's dismissed starts a slow (15 s) read of "not subscribed"; a second tap turns notifications on. The test checks that the slow read was still in flight when "on" appeared, waits for it to land, then checks that the card still says "on" | ❌ `Expected "on", Received "off"` at the final check, after the stale read landed | ✅ |
+
+**About the before-fix runs.** Neither old version was ever committed, so each was **reconstructed** from the fix it replaced, on top of `205df0a`, one fix at a time:
+- push read: `getSubscription` awaits `navigator.serviceWorker.ready`;
+- settings card: every read is applied, whatever order it finishes in.
+
+The exact diffs are at the top of `before-fix-push-read.txt` and `before-fix-latest-read.txt`. The E2E before-fix runs used demo builds of the reconstructed code (`E2E_DEMO_DIR`). The stub change behind the slow-read test (an optional delay) defaults to off, so the other tests are unaffected.
+
+### 3. Intermittent E2E failure: investigation
+
+**Logs available from Batch 3.** Only two earlier runs with failures survive, as summary lines; their full logs and traces were overwritten:
+- **6 Dec 23:27:** one failure, "explains first and never asks the browser on page load", where `toHaveAttribute` failed after 44.9 s.
+- **7 Dec 09:32:** 8 failures over 14.7 minutes. That's the run that overlapped another E2E run and was invalidated, so it isn't counted.
+
+No other failing run was preserved. The Batch 3 statement "about one test per full run, a different test each time" therefore can't be checked against logs.
+
+**Reproduction.** Twelve complete suite runs, one after the other, with retries off (`--retries=0`), each keeping its own traces:
+
+| Runs | Helper | Result |
+|---|---|---|
+| `e2e-run1…8` | Unchanged | 4 of 8 runs had **one** failure each, all different tests: `offline-navigation` ×2, `alerts` ×2. Runs 3–6 passed 38/38 |
+| `diag-run1…4` | Reports the worker's exact state | 2 of 4 runs had one failure each (`offline-navigation` ×2); runs 3–4 passed 38/38 |
+
+**All six failures are the same failure.** Every one is the readiness helper (`waitOfflineReady`) timing out after 30 s, in different tests. The diagnostic runs show the state precisely: `registration yes; installing -; waiting -; active activated; page controlled no`. The worker is installed and **activated**, but the page isn't **controlled** by it. The trace of run 1 shows that all 91 precache files downloaded with status 200 within 2 s, so the install did not stall.
+
+**Root cause, reproduced deterministically** (`race-experiment.txt`). The failing tests sign in and then load `/` while the worker is still installing. If that page load starts before the worker activates but its document is created after the worker's `clients.claim()`, the claim misses it. The page then stays **uncontrolled for its whole life**, and nothing claims it again. A throwaway spec delayed the `/` response by 6 s so the load spans activation: **3/3 uncontrolled**. A control that loads `/` after activation: **3/3 controlled**. The throwaway spec was not kept in `e2e/`; its source is in the evidence file.
+
+**It's in the app, not only the tests.** Any tab whose page load overlaps the first activation stays uncontrolled until the next full page load. In that tab, requests (including in-app navigation data) aren't served from the worker's cache. Whether offline use in such a tab still recovers through Next.js's fallback to a full navigation **hasn't been tested**. Recorded as a new open defect:
+
+| Defect | Severity (proposed) | Task | Status |
+|---|---|---|---|
+| **DEF-027**: a page loaded while the service worker is first activating can stay uncontrolled until the next full load (`clients.claim()` race). Causes about one E2E failure in every two full runs | **Medium (proposed; for your decision).** If you rate it High, FE-03 and FE-09 go back to IMPLEMENTED under the status rules | FE-03 (service worker); affects FE-21 reliability | **Open, not fixed.** Out of scope for this follow-up |
+
+**Proposed fix (not implemented; needs approval):**
+- When the app loads and finds an active worker but no controller, it asks the worker to claim it (a `postMessage` to the worker, which calls `clients.claim()`).
+- The experiment above becomes the regression test: it fails now and should pass after the fix.
+- The E2E helper should **not** be changed to reload or retry around this, because that would hide the defect.
+
+**The 6 Dec 23:27 failure is not explained by DEF-027.** In the DEF-027 state the worker is active, so `ready` settles and the old push read would not have hung. That failure's symptom, a settings card that never rendered, matches the push-read bug that the new tests above now cover. Without the original log, its cause can't be established further.
+
+### 4. Retries
+
+Every run above used `--retries=0`; **no retry results exist and none are counted**. A failed run is reported as failed. CI's configured `retries: 1` would likely turn most DEF-027 failures into passes, so CI retries must not be read as evidence that this is resolved.
+
+### 5. Full re-run (final code)
+
+| Check | Result |
+|---|---|
+| Lint / typecheck | 0 / 0 |
+| Unit and integration | **211 passed + 1 expected failure** (DEF-011; was 209 + 1; +AUD-PUSH-12, 12b) |
+| Production build | 1.500 MB, guard passing; bundle inspection identical to Batch 3 |
+| Demo build | 1.543 MB; control markers present |
+| Browser suite (38 tests: 36 + 2 new) | **Retries off: 6 of 12 complete runs passed 38/38; 6 runs had exactly one failure each, all DEF-027.** No other test failed in any run. The two new browser regression tests passed in all 12 runs |
+
+Two consecutive clean runs, as reported for earlier batches, would not be meaningful evidence here: with DEF-027 open, about half of all full runs fail on the readiness wait.
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `tests/audit/push.test.ts` | AUD-PUSH-12, 12b |
+| `e2e/alerts.demo.spec.ts` | Push stub: optional delayed reads (off by default). Two new tests (above) |
+| `e2e/helpers.ts` | `waitOfflineReady` reports *which* part is missing (registration, installing, waiting, active, page controlled). Same condition and timeout; diagnostic text only |
+| Docs | This section; the tracker (`FRONTEND_PLAN.md`); plan §9 |
+
+### Remaining defects after the follow-up
+
+As after Batch 3, plus **DEF-027** (Medium, proposed; open).

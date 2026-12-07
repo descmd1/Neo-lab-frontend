@@ -1,0 +1,133 @@
+Before-fix: reading the notification state waited for the service worker (Batch 3 fix).
+Base: 205df0a (Batch 3 committed). The old code was never committed, so it is RECONSTRUCTED from the fix it replaced:
+
+diff --git a/src/lib/push/push.ts b/src/lib/push/push.ts
+index 3056f6e..bdefbcc 100644
+--- a/src/lib/push/push.ts
++++ b/src/lib/push/push.ts
+@@ -76,7 +76,7 @@ const browserPlatform: PushPlatform = {
+   requestPermission: () => Notification.requestPermission(),
+   // Reading must not wait for the worker to finish installing (first visit, slow 3G): no registration yet
+   // simply means "not subscribed". Only subscribe() needs the active worker.
+-  getSubscription: async () => { const reg = await navigator.serviceWorker.getRegistration(); return reg ? reg.pushManager.getSubscription() : null; },
++  getSubscription: async () => (await navigator.serviceWorker.ready).pushManager.getSubscription(), // BEFORE-FIX (reconstructed): waits for the worker
+   subscribe: async (key) => (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(key) as BufferSource }),
+ };
+ 
+
+== Unit: AUD-PUSH-12 / 12b on the reconstructed code (expected: both fail)
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.mts:4:41). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 C:/Users/joelo/AppData/Local/Temp/claude/s/023271235695/scratchpad/wt-before-A
+
+ ↓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-01 state rules
+ ↓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-02 reading the state never asks the browser for permission
+ ↓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-03 granted → subscribed and registered for this person and shop
+ ↓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-04 dismissed and denied: no subscription is created
+ ↓ tests/audit/push.test.ts > notification states (granted / denied / dismissed / unsupported) > AUD-PUSH-04b unsupported browser: turning on is refused with a plain message
+ ↓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-05 repeated and simultaneous attempts create ONE browser subscription and ONE server record
+ ↓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-06 preferences: kinds are updated on the server; choosing none turns notifications off
+ ↓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-07 turning off: browser subscription removed at once; server told now, or later when back online
+ ↓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-07c if the app is not ready to subscribe, turning on gives up with a plain message (never stuck busy)
+ ↓ tests/audit/push.test.ts > subscription creation, repeats, preferences and cancellation > AUD-PUSH-07b turning on offline fails clearly and leaves no half-registered record
+ ↓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-08 sign-out turns the person's notifications off (browser and server)
+ ↓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-09 someone else signing in releases the previous person's subscription; the new person must opt in
+ ↓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-09b cleanup queued for a person is never sent while someone else is signed in
+ ↓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-10 the mock: same endpoint re-registered by another person moves to them; nobody can remove another person's subscription
+ ↓ tests/audit/push.test.ts > identity, shop membership and roles > AUD-PUSH-11 a removed person's subscriptions are deleted on the server
+ × tests/audit/push.test.ts > reading the notification state never waits for the service worker (Batch 3 fix) > AUD-PUSH-12 first visit, worker still installing (no registration yet): the state is read at once as "off" 1041ms
+   → expected 'timed out' not to be 'timed out' // Object.is equality
+ × tests/audit/push.test.ts > reading the notification state never waits for the service worker (Batch 3 fix) > AUD-PUSH-12b registered but not yet active (ready still pending): an existing subscription is still read at once 1026ms
+   → expected 'timed out' not to be 'timed out' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/audit/push.test.ts > reading the notification state never waits for the service worker (Batch 3 fix) > AUD-PUSH-12 first visit, worker still installing (no registration yet): the state is read at once as "off"
+AssertionError: expected 'timed out' not to be 'timed out' // Object.is equality
+ ❯ tests/audit/push.test.ts:255:21
+    253|     browser(undefined);
+    254|     const env = await within(readPushEnv());
+    255|     expect(env).not.toBe('timed out');
+       |                     ^
+    256|     expect(notificationState(env as PushEnv)).toBe('off');
+    257|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/audit/push.test.ts > reading the notification state never waits for the service worker (Batch 3 fix) > AUD-PUSH-12b registered but not yet active (ready still pending): an existing subscription is still read at once
+AssertionError: expected 'timed out' not to be 'timed out' // Object.is equality
+ ❯ tests/audit/push.test.ts:263:21
+    261|     browser({ pushManager: { getSubscription: async () => fakeSub } });
+    262|     const env = await within(readPushEnv());
+    263|     expect(env).not.toBe('timed out');
+       |                     ^
+    264|     expect((env as PushEnv).subscribed).toBe(true);
+    265|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 15 skipped (17)
+   Start at  10:52:22
+   Duration  2.85s (tests 79%, transform 15%, import 5%)
+
+exit=1
+
+== E2E: 'service worker not installed yet' on a demo build of the reconstructed code (expected: fail)
+node.exe : [WebServer] (node:28284) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WebServer] (no... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:30840) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:3896) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [demo] › e2e\alerts.demo.spec.ts:158:3 › service worker not installed yet › the notification card shows its state at once (reading it does not wait for the service worker) (11.6s)
+
+
+  1) [demo] › e2e\alerts.demo.spec.ts:158:3 › service worker not installed yet › the notification card shows its state at once (reading it does not wait for the service worker) 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator: getByTestId('notification-settings')
+    Expected: "off"
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('notification-settings') with timeout 10000ms
+      - waiting for getByTestId('notification-settings')
+
+
+      160 |     await signInDemo(page);
+      161 |     await page.goto('/alerts/');
+    > 162 |     await expect(settings(page)).toHaveAttribute('data-state', 'off');
+          |                                  ^
+      163 |     await expect(page.getByTestId('notification-explainer')).toBeVisible();
+      164 |     expect(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()))).toBe(false); // really no worker
+      165 |   });
+        at C:\project\personal\Neo-lab-frontend\e2e\alerts.demo.spec.ts:162:34
+
+    Error Context: ..\..\..\Users\joelo\AppData\Local\Temp\claude\s\023271235695\scratchpad\pw-before-A\alerts.demo-service-worker-f83d5-ait-for-the-service-worker--demo\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\..\Users\joelo\AppData\Local\Temp\claude\s\023271235695\scratchpad\pw-before-A\alerts.demo-service-worker-f83d5-ait-for-the-service-worker--demo\trace.zip
+    Usage:
+
+        npx playwright show-trace ..\..\..\Users\joelo\AppData\Local\Temp\claude\s\023271235695\scratchpad\pw-before-A\alerts.demo-service-worker-f83d5-ait-for-the-service-worker--demo\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [demo] › e2e\alerts.demo.spec.ts:158:3 › service worker not installed yet › the notification card shows its state at once (reading it does not wait for the service worker) 
+exit=1

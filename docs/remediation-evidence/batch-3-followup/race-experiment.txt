@@ -1,0 +1,63 @@
+﻿Investigation experiment (throwaway spec, not kept in e2e/). Source:
+// TEMPORARY investigation spec (not committed): does a page load that starts during the service worker's
+// install and finishes after activation stay uncontrolled?
+import { expect, test } from '@playwright/test';
+
+const state = () => (async () => {
+  const reg = await navigator.serviceWorker.getRegistration();
+  return `active ${reg?.active?.state ?? '-'}; controlled ${navigator.serviceWorker.controller ? 'yes' : 'no'}`;
+})();
+
+test('experiment: page load in flight across activation', async ({ page }) => {
+  await page.goto('/welcome/'); // registers the worker; install starts
+  let delayed = 0;
+  await page.route((u) => u.pathname === '/', async (route) => { delayed += 1; await new Promise((r) => setTimeout(r, 6000)); await route.continue(); });
+  await page.goto('/'); // starts while installing, document arrives ~6 s later
+  expect(delayed).toBeGreaterThan(0); // the load really went to the network (no active worker yet)
+  await page.waitForTimeout(10_000);
+  console.log('EXPERIMENT:', await page.evaluate(state));
+});
+
+test('control: page load after activation', async ({ page }) => {
+  await page.goto('/welcome/');
+  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state), { timeout: 30_000 }).toBe('activated');
+  await page.goto('/');
+  await page.waitForTimeout(3000);
+  console.log('CONTROL:', await page.evaluate(state));
+});
+
+== Run (--repeat-each=3 --workers=1 --retries=0)
+node.exe : [WebServer] (node:19064) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WebServer] (no... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:20936) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 6 tests using 1 worker
+
+(node:24608) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+EXPERIMENT: active activated; controlled no
+  ok 1 [demo] › e2e\zz-scratch-race.demo.spec.ts:10:1 › experiment: page load in flight across activation (16.8s)
+CONTROL: active activated; controlled yes
+  ok 2 [demo] › e2e\zz-scratch-race.demo.spec.ts:20:1 › control: page load after activation (3.9s)
+(node:24676) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+EXPERIMENT: active activated; controlled no
+  ok 3 [demo] › e2e\zz-scratch-race.demo.spec.ts:10:1 › experiment: page load in flight across activation (16.9s)
+CONTROL: active activated; controlled yes
+  ok 4 [demo] › e2e\zz-scratch-race.demo.spec.ts:20:1 › control: page load after activation (3.9s)
+(node:25096) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+EXPERIMENT: active activated; controlled no
+  ok 5 [demo] › e2e\zz-scratch-race.demo.spec.ts:10:1 › experiment: page load in flight across activation (16.8s)
+CONTROL: active activated; controlled yes
+  ok 6 [demo] › e2e\zz-scratch-race.demo.spec.ts:20:1 › control: page load after activation (3.9s)
+
+  6 passed (1.1m)
+exit=0

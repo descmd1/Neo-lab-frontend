@@ -1,0 +1,77 @@
+Before-fix: the settings card applied every state read, in whatever order they finished (Batch 3 fix).
+Base: 205df0a. The old code was never committed, so it is RECONSTRUCTED from the fix it replaced:
+
+diff --git a/src/components/NotificationSettings.tsx b/src/components/NotificationSettings.tsx
+index 4eb82cb..8611b69 100644
+--- a/src/components/NotificationSettings.tsx
++++ b/src/components/NotificationSettings.tsx
+@@ -37,9 +37,8 @@ export function NotificationSettings() {
+   // so a read that started before turning on can't land afterwards and show "off" again.
+   const seq = useRef(0);
+   const refresh = useCallback(async () => {
+-    const mine = ++seq.current;
+-    const next = await readPushEnv();
+-    if (mine === seq.current) setEnv(next);
++    void seq; // BEFORE-FIX (reconstructed): every read is applied, whatever order it finishes in
++    setEnv(await readPushEnv());
+   }, []);
+   useEffect(() => { void refresh(); }, [refresh, version, session?.user.id]);
+ 
+
+== E2E: 'a slow state read that started before turning on…' on a demo build of the reconstructed code (expected: fail at line 126)
+node.exe : [WebServer] (node:24196) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WebServer] (no... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:30864) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:30516) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [demo] › e2e\alerts.demo.spec.ts:110:3 › notification permission and subscription (FE-15.2) › a slow state read that started before turning on cannot land afterwards and show "off" again (27.9s)
+
+
+  1) [demo] › e2e\alerts.demo.spec.ts:110:3 › notification permission and subscription (FE-15.2) › a slow state read that started before turning on cannot land afterwards and show "off" again 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('notification-settings')
+    Expected: "on"
+    Received: "off"
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('notification-settings') with timeout 10000ms
+      - waiting for getByTestId('notification-settings')
+        23 × locator resolved to <div data-state="off" data-testid="notification-settings">…</div>
+           - unexpected value "off"
+
+
+      124 |     await expect.poll(async () => (await stub(page)).slowLanded, { timeout: 30_000 }).toBe(1);
+      125 |     await page.waitForTimeout(500); // give React a moment to apply it, if it were going to
+    > 126 |     await expect(settings(page)).toHaveAttribute('data-state', 'on'); // the stale "off" was ignored
+          |                                  ^
+      127 |     expect((await stub(page)).subscribes).toBe(1);
+      128 |   });
+      129 |
+        at C:\project\personal\Neo-lab-frontend\e2e\alerts.demo.spec.ts:126:34
+
+    Error Context: ..\..\..\Users\joelo\AppData\Local\Temp\claude\s\023271235695\scratchpad\pw-before-B\alerts.demo-notification-p-c8e3e-terwards-and-show-off-again-demo\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\..\Users\joelo\AppData\Local\Temp\claude\s\023271235695\scratchpad\pw-before-B\alerts.demo-notification-p-c8e3e-terwards-and-show-off-again-demo\trace.zip
+    Usage:
+
+        npx playwright show-trace ..\..\..\Users\joelo\AppData\Local\Temp\claude\s\023271235695\scratchpad\pw-before-B\alerts.demo-notification-p-c8e3e-terwards-and-show-off-again-demo\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [demo] › e2e\alerts.demo.spec.ts:110:3 › notification permission and subscription (FE-15.2) › a slow state read that started before turning on cannot land afterwards and show "off" again 
+exit=1

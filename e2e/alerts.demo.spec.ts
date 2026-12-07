@@ -7,12 +7,18 @@ import { signInDemo, waitOfflineReady } from './helpers';
  * subscriptions and cancellations. Nothing here delivers or receives a real push: delivery needs the real
  * backend (BE-18) and a push service, and stays an external check.
  */
-interface StubState { permission: NotificationPermission; answer: NotificationPermission | 'dismiss'; requests: number; subscribes: number; unsubscribes: number; endpoint: string | null; supported: boolean }
+interface StubState {
+  permission: NotificationPermission; answer: NotificationPermission | 'dismiss'; requests: number; subscribes: number; unsubscribes: number; endpoint: string | null; supported: boolean;
+  /** delays (ms) for the next getSubscription() calls; a delayed call returns what the phone had when it STARTED */
+  delays: number[];
+  /** how many delayed calls have finished */
+  slowLanded: number;
+}
 
 async function installPushStub(page: Page, init: Partial<StubState> = {}) {
   await page.addInitScript((initial) => {
     const K = '__pushStub';
-    if (!sessionStorage.getItem(K)) sessionStorage.setItem(K, JSON.stringify({ permission: 'default', answer: 'granted', requests: 0, subscribes: 0, unsubscribes: 0, endpoint: null, supported: true, ...initial }));
+    if (!sessionStorage.getItem(K)) sessionStorage.setItem(K, JSON.stringify({ permission: 'default', answer: 'granted', requests: 0, subscribes: 0, unsubscribes: 0, endpoint: null, supported: true, delays: [], slowLanded: 0, ...initial }));
     const load = () => JSON.parse(sessionStorage.getItem(K)!);
     const save = (s: unknown) => sessionStorage.setItem(K, JSON.stringify(s));
     if (!load().supported) { delete (window as unknown as Record<string, unknown>).PushManager; return; }
@@ -29,7 +35,11 @@ async function installPushStub(page: Page, init: Partial<StubState> = {}) {
       unsubscribe: async () => { const s = load(); s.unsubscribes += 1; s.endpoint = null; save(s); return true; },
     });
     const pm = {
-      getSubscription: async () => { const s = load(); return s.endpoint ? sub(s.endpoint) : null; },
+      getSubscription: async () => {
+        const s = load(); const endpoint = s.endpoint; const delay = s.delays.shift(); save(s);
+        if (delay) { await new Promise((r) => setTimeout(r, delay)); const t = load(); t.slowLanded += 1; save(t); }
+        return endpoint ? sub(endpoint) : null;
+      },
       subscribe: async () => { await new Promise((r) => setTimeout(r, 150)); const s = load(); s.subscribes += 1; s.endpoint = `https://push.example/e2e/${Date.now()}`; save(s); return sub(s.endpoint); },
     };
     Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', { get: () => pm, configurable: true });
@@ -37,6 +47,9 @@ async function installPushStub(page: Page, init: Partial<StubState> = {}) {
 }
 
 const stub = (page: Page): Promise<StubState> => page.evaluate(() => JSON.parse(sessionStorage.getItem('__pushStub')!));
+const setStub = (page: Page, change: Partial<StubState>) => page.evaluate((c) => {
+  sessionStorage.setItem('__pushStub', JSON.stringify({ ...JSON.parse(sessionStorage.getItem('__pushStub')!), ...c }));
+}, change);
 
 /** Push subscriptions the mock server has registered (its IndexedDB). */
 async function serverSubs(page: Page): Promise<Array<{ userId: string; kinds: string[] }>> {
@@ -93,6 +106,27 @@ test.describe('notification permission and subscription (FE-15.2)', () => {
     expect((await stub(page)).subscribes).toBe(0);
   });
 
+  // Batch 3 review follow-up: regression test for a fix made during Batch 3.
+  test('a slow state read that started before turning on cannot land afterwards and show "off" again', async ({ page }) => {
+    await installPushStub(page, { answer: 'dismiss' });
+    await signInDemo(page);
+    await page.goto('/alerts/');
+    await waitOfflineReady(page); // the app's service worker is installed (needed to subscribe)
+    await expect(settings(page)).toHaveAttribute('data-state', 'off');
+    // The card re-reads the state after each tap. Make the next read slow: it sees the phone as it is NOW (not subscribed).
+    await setStub(page, { delays: [15_000] });
+    await page.getByTestId('notifications-on').click(); // dismissed: nothing changes, and the slow read starts
+    await expect(page.getByTestId('notification-note')).toContainText('closed the question');
+    await setStub(page, { answer: 'granted' });
+    await page.getByTestId('notifications-on').click();
+    await expect(settings(page)).toHaveAttribute('data-state', 'on');
+    expect((await stub(page)).slowLanded).toBe(0); // the stale read is still in flight, so the race really happens
+    await expect.poll(async () => (await stub(page)).slowLanded, { timeout: 30_000 }).toBe(1);
+    await page.waitForTimeout(500); // give React a moment to apply it, if it were going to
+    await expect(settings(page)).toHaveAttribute('data-state', 'on'); // the stale "off" was ignored
+    expect((await stub(page)).subscribes).toBe(1);
+  });
+
   test('unsupported browser: says so, and the alerts list still works', async ({ page }) => {
     await installPushStub(page, { supported: false });
     await signInDemo(page);
@@ -114,6 +148,20 @@ test.describe('notification permission and subscription (FE-15.2)', () => {
     await expect(settings(page)).toHaveAttribute('data-state', 'off');
     expect((await stub(page)).unsubscribes).toBe(1);
     expect(await serverSubs(page)).toEqual([]);
+  });
+});
+
+// Batch 3 review follow-up: the service worker is BLOCKED for the whole browser context (Playwright option),
+// so it never installs and navigator.serviceWorker.ready never settles, as on a first visit before installation.
+test.describe('service worker not installed yet', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('the notification card shows its state at once (reading it does not wait for the service worker)', async ({ page }) => {
+    await installPushStub(page);
+    await signInDemo(page);
+    await page.goto('/alerts/');
+    await expect(settings(page)).toHaveAttribute('data-state', 'off');
+    await expect(page.getByTestId('notification-explainer')).toBeVisible();
+    expect(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()))).toBe(false); // really no worker
   });
 });
 
