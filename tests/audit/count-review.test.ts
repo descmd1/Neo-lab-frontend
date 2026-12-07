@@ -9,7 +9,7 @@ import { db, deviceId } from '@/lib/db/local-db';
 import { submitCount } from '@/lib/sync/actions';
 import { pullChanges, syncNow } from '@/lib/sync/engine';
 import { loadLocalView } from '@/lib/sync/local-stock';
-import { acct, loginAs, registerAccountSetup, signInAs, uid } from './account-helpers';
+import { acct, loginAs, phone, registerAccountSetup, signInAs, uid } from './account-helpers';
 
 /**
  * DEF-028 (High): stock count review and confirmation. Owner's decision, 7 Dec 2026:
@@ -17,7 +17,8 @@ import { acct, loginAs, registerAccountSetup, signInAs, uid } from './account-he
  *  - attendants create and view their own counts, and cannot view or confirm anyone else's;
  *  - the counter's and the confirmer's identity are both kept;
  *  - permissions are enforced in the service layer and on the server, not only in the UI;
- *  - unsent changes are never submitted under another person's identity;
+ *  - unsent changes are never submitted under another person's identity (shared-phone rule corrected 7 Dec 2026:
+ *    a held count is visible to its counter and to owners/managers of the shop, never to another attendant or shop);
  *  - pending-sync and confirmation states are explicit.
  *
  * EXPECTED FAILURES (it.fails) until the approved implementation: the contract is defined (contract.ts,
@@ -121,25 +122,110 @@ describe('DEF-028 owners and managers: view and confirm others\' counts in the s
   });
 });
 
-describe('DEF-028 shared phone and identity: nothing is submitted under someone else\'s identity', () => {
-  it.fails('AUD-COUNT-06 an attendant\'s count still on the phone is "held" for a manager signed in next: visible, not confirmable, never sent by them', async () => {
-    const amaka = await signInAs('attendant');
-    const c = await finishedCount(5);
-    setNetworkSim({ offline: true });
-    await sendCountForReview(c.id);
-    await signOut('keep');
-    setNetworkSim({ offline: false });
-    await signInAs('manager');
-    expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'held', countedBy: { id: amaka.user.id }, canConfirm: false });
-    await expect(confirmCount(c.id)).rejects.toBeInstanceOf(CountPermissionError);
+/** Amaka (attendant) counts and sends for review while offline, then signs out keeping it: the count is HELD on the phone. */
+async function heldCountFromAmaka(countedQty = 5) {
+  const amaka = await signInAs('attendant');
+  const c = await finishedCount(countedQty);
+  setNetworkSim({ offline: true });
+  await sendCountForReview(c.id);
+  await signOut('keep');
+  setNetworkSim({ offline: false });
+  return { ...c, amaka };
+}
+
+/** A second attendant of the demo shop (invited by the owner), not signed in. */
+async function secondAttendant() {
+  await signInAs('owner');
+  const invite = await acct.client.createInvite('attendant', 'Kemi');
+  const kemi = await acct.client.acceptInvite({ code: invite.code, displayName: 'Kemi', phone: phone(), password: 'kemi-password' });
+  await signOut('keep');
+  return kemi;
+}
+
+/** The queued review entries on this phone for a count (whoever is signed in). */
+const queuedReviews = async (countId: string) =>
+  (await db().outbox.toArray()).filter((o) => o.mutation?.kind === 'count.submit_for_review' && o.mutation.review.id === countId);
+
+/** Is the count on the server? Asked as the demo shop's owner (who may see all of the shop's counts). */
+async function onServer(countId: string) {
+  const owner = await loginAs('owner');
+  const before = getSession();
+  await signIn(owner);
+  const found = (await acct.client.listCountReviews()).find((r) => r.id === countId);
+  if (before) await signIn(await loginAs(before.user.role)); // put the phone back as it was (demo people only)
+  return found;
+}
+
+describe('DEF-028 shared phone: a held (unsent) count, owner\'s correction of 7 Dec 2026', () => {
+  it.fails('AUD-COUNT-06a the attendant who counted sees their own held count when they sign in again, and it is sent under their own identity', async () => {
+    const c = await heldCountFromAmaka();
+    await signIn(await loginAs('attendant')); // Amaka again
+    expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'waiting_to_send', countedBy: { id: c.amaka.user.id }, canConfirm: false });
+    await sendCountForReview(c.id); // already queued: sending again is harmless, never a second copy
+    expect(await queuedReviews(c.id)).toHaveLength(1);
     await syncNow();
-    expect((await acct.client.listCountReviews()).some((r) => r.id === c.id)).toBe(false); // not sent under the manager
-    await signIn(await loginAs('attendant'));
-    await syncNow();
-    await signInAs('manager');
-    expect((await acct.client.listCountReviews()).find((r) => r.id === c.id)).toMatchObject({ countedBy: { id: amaka.user.id }, status: 'awaiting_confirmation' });
+    expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'awaiting_confirmation', countedBy: { id: c.amaka.user.id } });
   });
 
+  it.fails('AUD-COUNT-06b a different attendant of the same shop cannot see the held count, nor send or confirm it', async () => {
+    const kemi = await secondAttendant();
+    const c = await heldCountFromAmaka();
+    await signIn(kemi);
+    expect((await listCounts()).some((x) => x.id === c.id)).toBe(false); // not listed at all
+    await expect(sendCountForReview(c.id)).rejects.toBeInstanceOf(CountPermissionError);
+    await expect(confirmCount(c.id)).rejects.toBeInstanceOf(CountPermissionError);
+    await syncNow();
+    expect(await onServer(c.id)).toBeUndefined();
+  });
+
+  it.fails.each(['manager', 'owner'] as const)('AUD-COUNT-06c a %s of the same shop sees that the count is held (and by whom), but cannot send or confirm it until the attendant submits it', async (role) => {
+    const c = await heldCountFromAmaka();
+    await signInAs(role);
+    expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'held', countedBy: { id: c.amaka.user.id, name: 'Amaka' }, canConfirm: false });
+    await expect(sendCountForReview(c.id)).rejects.toBeInstanceOf(CountPermissionError);
+    await expect(confirmCount(c.id)).rejects.toBeInstanceOf(CountPermissionError);
+    await syncNow(); // the manager's own sync does not carry it
+    expect((await acct.client.listCountReviews()).some((r) => r.id === c.id)).toBe(false);
+    // Once Amaka has submitted it, it can be confirmed.
+    await signIn(await loginAs('attendant'));
+    await syncNow();
+    await signInAs(role);
+    expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'awaiting_confirmation', canConfirm: true });
+  });
+
+  it.fails('AUD-COUNT-06d someone from another shop, signed in on that phone, cannot see or act on the held count; nothing reaches either shop\'s server', async () => {
+    const c = await heldCountFromAmaka();
+    const bola = await acct.client.register({ registrationCode: 'PILOT-CODE', ownerName: 'Bola', email: `${uid('bola')}@example.test`, password: 'bola-password', businessName: `Bola ${uid('b')}`, currency: 'NGN', timezone: 'Africa/Lagos' });
+    await signIn(bola);
+    expect(await listCounts()).toEqual([]);
+    await expect(sendCountForReview(c.id)).rejects.toBeInstanceOf(CountPermissionError);
+    await expect(confirmCount(c.id)).rejects.toBeInstanceOf(CountPermissionError);
+    await syncNow();
+    expect(await acct.client.listCountReviews()).toEqual([]); // Bola's shop
+    expect(await onServer(c.id)).toBeUndefined(); // and not in the demo shop either
+  });
+
+  it.fails('AUD-COUNT-06e authorship is never transferred: the queued entry keeps the counter, and the server shows the attendant as the counter', async () => {
+    const kemi = await secondAttendant();
+    const c = await heldCountFromAmaka();
+    const author = async () => (await queuedReviews(c.id)).map((o) => [o.userId, o.mutation?.kind === 'count.submit_for_review' ? o.mutation.review.countedByUserId : null]);
+    expect(await author()).toEqual([[c.amaka.user.id, c.amaka.user.id]]);
+    for (const next of [() => signInAs('manager'), () => signIn(kemi), () => signInAs('owner')]) {
+      await next();
+      await sendCountForReview(c.id).catch(() => undefined); // refused for everyone but Amaka
+      await syncNow();
+      expect(await author()).toEqual([[c.amaka.user.id, c.amaka.user.id]]); // unchanged, never re-queued under them
+    }
+    await signIn(await loginAs('attendant'));
+    await syncNow();
+    expect(await onServer(c.id)).toMatchObject({ countedBy: { id: c.amaka.user.id } });
+    await signInAs('manager');
+    const review = await confirmCount(c.id);
+    expect(review).toMatchObject({ countedBy: { id: c.amaka.user.id }, confirmedBy: { name: 'Tunde' } });
+  });
+});
+
+describe('DEF-028 identity on the server', () => {
   it.fails('AUD-COUNT-07 the server refuses a count for review sent by someone other than the counter', async () => {
     const amaka = await loginAs('attendant');
     const tunde = await signInAs('manager');

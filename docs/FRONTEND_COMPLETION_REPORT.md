@@ -765,13 +765,13 @@ The owner approved the decisions on DEF-028 (now **High**) and on role changes. 
 | API contract (`@pending`): `CountReviewRequest`, `CountReview`, `CountConfirmRequest`, `CountReturnRequest`, the `count.submit_for_review` mutation, `countedByUserId` on count events | `src/lib/api/contract.ts`; readiness report rows 30–33 |
 | Requests to the backend team (role and permissions on renewal; count review; `countedByUserId`; reviews only from the counter) | Readiness report §4.3 (R1–R4); integration tests IT-24, IT-25 |
 | Service-layer interface (stub) and explicit states (`draft`, `waiting_to_send`, `held`, `awaiting_confirmation`, `confirmed`, `returned`) | `src/lib/counts/review.ts` |
-| Acceptance tests, written now as **expected failures** | `tests/audit/count-review.test.ts` (AUD-COUNT-01…08, AUD-COUNT-04 for both manager and owner), `tests/auth.test.ts` (AUD-ROLE-05) |
+| Acceptance tests, written now as **expected failures** | `tests/audit/count-review.test.ts` (AUD-COUNT-01…05, 06a–06e, 07, 08; 04 and 06c run for both manager and owner: 14 tests), `tests/auth.test.ts` (AUD-ROLE-05) |
 
 What the tests cover, as asked:
 - **Permissions:** attendant (A1–A3), manager and owner (A4, A5).
 - **Same shop, across users:** A4–A6.
 - **Shop isolation:** A8.
-- **Identity:** A6 and A7 (nothing sent under someone else's identity).
+- **Identity and held counts on a shared phone** (owner's correction, 7 Dec 2026): A6.1–A6.5. The counter sees and sends their own held count under their own identity; another attendant can't see it; an owner or manager sees that it is held but can't send or confirm it; another shop can't see it; authorship is never transferred. A7: the server refuses a review sent by anyone but the counter.
 - **Role change at renewal:** A9.
 
 How the expected failures fail today:

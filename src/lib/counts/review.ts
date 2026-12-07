@@ -9,7 +9,9 @@ import type { CountReview, CountReviewLine } from '../api/contract';
  *    (nor confirm their own: D-012 gives them no count.submit).
  *  - The counter's identity and the confirmer's identity are both kept.
  *  - Unsent changes are never submitted under another person's identity: a count sent for review is queued
- *    under the person who counted, and is HELD on a shared phone while someone else is signed in.
+ *    under the person who counted, and is HELD on a shared phone while someone else is signed in. Only the counter
+ *    can send it. A held count is shown to the counter (as waiting_to_send) and to an owner or manager of the
+ *    same shop (as held, read-only); never to another attendant or to anyone from another shop.
  *  - Every state is explicit (CountReviewState below).
  *
  * The approach and acceptance criteria are in docs/FRONTEND_REMEDIATION_PLAN.md (DEF-028). The regression tests
@@ -19,8 +21,9 @@ import type { CountReview, CountReviewLine } from '../api/contract';
 /**
  * What the signed-in person sees for a count:
  *  - draft                 being counted on this phone (local only)
- *  - waiting_to_send       sent for review by the person signed in, still in this phone's outbox
- *  - held                  sent for review by SOMEONE ELSE on this phone, not yet sent: only they can send it
+ *  - waiting_to_send       sent for review by the person signed in, still in this phone's outbox; they can send it
+ *  - held                  (owner/manager view only) sent for review by someone else of this shop on this phone,
+ *                          not yet sent: only that person can send it; nobody can confirm it yet
  *  - awaiting_confirmation on the server, waiting for an owner or manager
  *  - confirmed             confirmed (who and when are shown); stock was set
  *  - returned              sent back by an owner or manager, with a reason; stock unchanged
@@ -48,7 +51,10 @@ class NotBuiltError extends Error {
   constructor() { super('Stock count review (DEF-028) is not built yet.'); }
 }
 
-/** Queue the signed-in person's finished count for review (any role). Stock is not changed. */
+/**
+ * Queue the signed-in person's OWN finished count for review (any role), or send their own held one. Stock is not
+ * changed. Anyone else's count is refused (CountPermissionError): authorship is never transferred.
+ */
 export async function sendCountForReview(countSessionId: string): Promise<void> {
   void countSessionId;
   throw new NotBuiltError();

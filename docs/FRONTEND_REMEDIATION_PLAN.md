@@ -458,7 +458,7 @@ Status: **documented, not built.** The contract is in `contract.ts` (`@pending`)
 | Who | Step | Where | State shown |
 |---|---|---|---|
 | Anyone | Count on the phone | Local `counts` table (unchanged) | **Draft** |
-| Attendant (or anyone who wants a second check) | "Send for review" queues `count.submit_for_review` in the outbox **under the counter**; stock is not changed | Outbox → `POST /counts` | **Waiting to send** (own); **Held** if someone else is signed in on that phone |
+| Attendant (or anyone who wants a second check) | "Send for review" queues `count.submit_for_review` in the outbox **under the counter**; stock is not changed | Outbox → `POST /counts` | **Waiting to send** (shown to the counter only); **Held** (shown to an owner or manager of the same shop only) while it hasn't been sent |
 | Server | Stores the review for the counter's shop | `GET /counts` | **Awaiting confirmation** |
 | Owner / manager of that shop | Confirm: the server writes one count event per line, author = confirmer, `countedByUserId` = counter, `occurredAt` = when each line was counted (sales after that still apply) | `POST /counts/:id/confirm` | **Confirmed by X at T** |
 | Owner / manager | Or return it with a reason; stock is not changed | `POST /counts/:id/return` | **Returned by X: reason** |
@@ -468,15 +468,26 @@ Status: **documented, not built.** The contract is in `contract.ts` (`@pending`)
 1. **Screens** hide what the role can't do.
 2. **Service layer** (`src/lib/counts/review.ts`, plus a check added to `submitCount`) refuses with `CountPermissionError` before any network call:
    - attendants confirming anything;
-   - anyone acting on a count that isn't on the server yet;
-   - attendants viewing others' counts.
+   - anyone but the counter sending a count for review;
+   - anyone confirming or returning a count that isn't on the server yet;
+   - attendants viewing anyone else's count, held or not;
+   - anyone viewing another shop's count.
 3. **Server (and the mock, as the server's stand-in):**
    - 403 when the counter isn't the token's user (`user_mismatch`) or the shop isn't the token's shop (`wrong_business`);
    - 403 when an attendant confirms or returns;
    - 404 for another shop's count, and for an attendant asking for someone else's;
    - confirm is idempotent; a returned count can't be confirmed (409).
 
-**Shared phones:** sending for review goes through the outbox, so the existing rule applies. Only the signed-in person's own entries are sent; anyone else's are **held**. A manager signed in after an attendant sees the attendant's unsent count as **Held, not yet sent by Amaka** and cannot confirm it until Amaka's phone session has sent it.
+**Shared phones: unsent (held) counts.** Sending for review goes through the outbox, so only the signed-in person's own entries are ever sent; anyone else's stay **held** on the phone. Who sees a held count (owner's correction, 7 Dec 2026):
+
+| Person signed in on the phone | Sees the held count? | Can send it? | Can confirm it? |
+|---|---|---|---|
+| **The attendant who counted** | Yes, as their own **Waiting to send** | **Yes**, under their own identity (it is sent when they are online) | No (attendants confirm nothing) |
+| **Another attendant** of the same shop | **No**: it is not listed at all | No | No |
+| **An owner or manager** of the same shop | Yes, as **Held: not yet sent by Amaka** | **No** | **No**, not until the attendant has sent it and it is on the server |
+| **Anyone from another shop** | **No** | No | No |
+
+Authorship is never transferred: the queued entry keeps the counter's `userId` whoever is signed in, and nothing unsent is ever submitted under another person's identity.
 
 **Role changes:** when the renewal response carries `user.role` and `permissions`, `HttpApiClient.refreshOnce` stores them in the profile at once. The existing ownership check (`ensureDataBelongsTo`) then sees a role change, wipes the cached shop data, and re-pulls with the new role's filtering (cost removed for roles without `cost.view`). Screens re-render from `useCan`, so newly restricted functions disappear immediately.
 
@@ -485,15 +496,19 @@ Status: **documented, not built.** The contract is in `contract.ts` (`@pending`)
 | # | Criterion | Test |
 |---|---|---|
 | A1 | An attendant sends their count for review; it shows **Waiting to send** offline, then **Awaiting confirmation**; stock is unchanged | AUD-COUNT-01 |
-| A2 | An attendant cannot view or confirm anyone else's count: service layer (`CountPermissionError`) and server (404 / 403) | AUD-COUNT-02 |
+| A2 | An attendant cannot view or confirm anyone else's count, on the server or held on the phone: service layer (`CountPermissionError`) and server (404 / 403) | AUD-COUNT-02, 06b |
 | A3 | An attendant cannot confirm their own count either, and `submitCount` refuses them in the service layer | AUD-COUNT-03 |
 | A4 | A manager, and an owner, see the attendant's count (counter's name shown) and confirm it: stock is set; the count event's author is the confirmer and `countedByUserId` the counter; the review shows both | AUD-COUNT-04 (manager, owner) |
 | A5 | Confirming twice writes stock once; a returned count can't be confirmed (409) and leaves stock alone; the counter sees **Returned** with the reason | AUD-COUNT-05 |
-| A6 | On a shared phone, an attendant's unsent count is **Held** for the manager signed in next: visible, not confirmable, never sent under the manager; it is sent when the attendant signs in again | AUD-COUNT-06 |
+| A6.1 | The attendant who counted sees their own held count (as **Waiting to send**) when they sign in again, and it is sent under their own identity | AUD-COUNT-06a |
+| A6.2 | A different attendant of the same shop, signed in on that phone, cannot see the held count, nor send or confirm it | AUD-COUNT-06b |
+| A6.3 | An owner and a manager of the same shop, signed in on that phone, see that the count is **Held** (and by whom), but cannot send or confirm it until the attendant has submitted it; it stays off the server meanwhile | AUD-COUNT-06c (manager, owner) |
+| A6.4 | Someone from another shop, signed in on that phone, cannot see or act on the held count, and nothing reaches either shop's server | AUD-COUNT-06d |
+| A6.5 | Authorship is never transferred: through all of the above, the queued entry keeps the counter's identity, and the review and the count events on the server show the attendant as the counter | AUD-COUNT-06e |
 | A7 | The server refuses a count for review sent by anyone but the counter (`user_mismatch`) | AUD-COUNT-07 |
 | A8 | Another shop's owner can neither see nor confirm this shop's counts | AUD-COUNT-08 |
 | A9 | A renewal reporting a lower role and fewer permissions updates the phone at once (role, permissions, `can()`) | AUD-ROLE-05 |
-| A10 | Browser: attendant counts and sends for review → manager sees it and confirms → stock and both names shown; attendant sees no Confirm button and nobody else's counts | E2E, written during implementation |
+| A10 | Browser: attendant counts and sends for review → manager sees it and confirms → stock and both names shown; attendant sees no Confirm button and nobody else's counts. On a shared phone: the held count appears for the counter and as **Held** for a manager (no Send or Confirm), and not at all for another attendant | E2E, written during implementation |
 | A11 | The usual gates: lint, typecheck, unit, both builds, **12 consecutive clean full browser runs, retries off** | Evidence |
 
 Each `it.fails` above becomes a normal `it`, **unchanged**, when DEF-028 is built. FE-13 stays IMPLEMENTED until A1–A11 pass.
