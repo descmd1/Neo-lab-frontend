@@ -1,7 +1,8 @@
 import type {
   AdjustmentReason, Mutation, ProductPatch, ProductWithUnits, PurchaseOrder, SaleEvent, SpoilageReason, StockEvent, Supplier, Unit,
 } from '../api/contract';
-import { getSession } from '../auth/session';
+import { can, getSession } from '../auth/session';
+import { CountPermissionError } from '../counts/errors';
 import { db, deviceId, type CountSession } from '../db/local-db';
 import { uuid } from '../domain/ids';
 import { round4, toBase } from '../domain/units';
@@ -112,8 +113,16 @@ export async function recordAdjustment(productId: string, qtyBaseDelta: number, 
   return e;
 }
 
-/** FE-13: one `count` event per counted product, timed when that line was counted. */
+/**
+ * FE-13: one `count` event per counted product, timed when that line was counted. This direct path sets stock, so
+ * (DEF-028) it is for an owner or manager confirming THEIR OWN count only: attendants send theirs for review
+ * (src/lib/counts/review.ts), and nobody confirms someone else's count here. Refused before anything is queued.
+ */
 export async function submitCount(session: CountSession): Promise<number> {
+  const s = getSession();
+  if (!s) throw new Error('Not signed in');
+  if (!can(s.user.role, 'submitCount')) throw new CountPermissionError('Only an owner or manager can confirm a count. Send it for review instead.');
+  if (session.userId !== s.user.id) throw new CountPermissionError("This count was made by someone else. It can only be confirmed after they send it for review.");
   const events = Object.values(session.lines).map((l) =>
     envelope({ type: 'count', productId: l.productId, occurredAt: l.countedAt, payload: { countSessionId: session.id, expectedBase: l.expectedBase, countedBase: l.countedBase, unitId: l.unitId, countedQty: l.qty } }),
   );
