@@ -215,7 +215,8 @@ export type Permission =
   | 'manageSuppliers'
   | 'deleteRecords' // void any sale, delete
   | 'recordDelivery'
-  | 'submitCount' // confirm a stock count (sets stock)
+  | 'submitCount' // confirm or return a stock count (sets stock)
+  | 'requestCountReview' // DEF-028: send your own count for an owner or manager to confirm (all roles)
   | 'manageStaff'; // see staff, invite, deactivate (FE-05.3); managers: attendants only
 
 /** UI permission → backend permission (GET /me returns the backend names). */
@@ -228,16 +229,17 @@ const SERVER_PERMISSION: Record<Permission, string> = {
   deleteRecords: 'record.archive',
   recordDelivery: 'stock.in',
   submitCount: 'count.submit',
+  requestCountReview: 'count.request_review',
   manageStaff: 'staff.manage_attendants',
 };
 
-const ALL: Permission[] = ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery', 'submitCount', 'manageStaff'];
+const ALL: Permission[] = ['viewCost', 'viewReports', 'adjustStock', 'editProducts', 'manageSuppliers', 'deleteRecords', 'recordDelivery', 'submitCount', 'requestCountReview', 'manageStaff'];
 
-/** Fallback when the server's list is not known (mock mode). Attendants: sell, record spoilage, count. */
+/** Fallback when the server's list is not known (mock mode). Attendants: sell, record spoilage, count, send counts for review. */
 const MATRIX: Record<Role, Permission[]> = {
   owner: ALL,
   manager: ALL,
-  attendant: [],
+  attendant: ['requestCountReview'],
 };
 
 export function can(role: Role | undefined, p: Permission): boolean {

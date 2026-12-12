@@ -1,0 +1,19 @@
+== npx vitest run (full unit suite)
+     × POST /stock/counts is in the readiness report as not confirmed 28ms
+     × GET /stock/counts is in the readiness report as not confirmed 4ms
+     × POST /stock/counts/:id/confirm is in the readiness report as not confirmed 4ms
+     × POST /stock/counts/:id/return is in the readiness report as not confirmed 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  1 failed | 24 passed | 3 skipped (28)
+      Tests  4 failed | 241 passed | 1 expected fail | 9 skipped (255)
+== DEF-028 acceptance tests
+      Tests  19 passed | 10 skipped (29)
+== tsc --noEmit
+PASS
+
+== after correcting the readiness-report wording (pending-endpoints test)
+      Tests  11 passed (11)
+== npx vitest run (full unit suite, re-run)
+ Test Files  25 passed | 3 skipped (28)
+      Tests  245 passed | 1 expected fail | 9 skipped (255)
+== npm run lint: passed (exit 0)

@@ -81,7 +81,7 @@ describe('sync engine (FE-04 done-when: offline events reach server once, no dup
     await switchToDevice(A);
     const ugu = (await loadLocalView()).products.find((p) => p.name === 'Ugu leaves')!;
     const bunch = ugu.units[0];
-    await submitCount({ id: 'cs1', scope: 'partial', status: 'counting', startedAt: new Date().toISOString(), userId: 'u', productIds: [ugu.id], label: '', lines: { [ugu.id]: { productId: ugu.id, unitId: bunch.id, qty: 5, countedBase: 5, countedAt: new Date(Date.now() - 60_000).toISOString(), expectedBase: 0 } } });
+    await submitCount({ id: 'cs1', scope: 'partial', status: 'counting', startedAt: new Date().toISOString(), userId: demoSession('owner').user.id, productIds: [ugu.id], label: '', lines: { [ugu.id]: { productId: ugu.id, unitId: bunch.id, qty: 5, countedBase: 5, countedAt: new Date(Date.now() - 60_000).toISOString(), expectedBase: 0 } } });
     await syncNow();
     await switchToDevice(B); await syncNow();
     expect((await loadLocalView()).levels.get(ugu.id)!.qtyOnHandBase).toBe(5);

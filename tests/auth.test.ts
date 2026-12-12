@@ -229,7 +229,7 @@ describe('token storage (DEF-015 frontend part)', () => {
  * EXPECTED FAILURE until that change is built (HttpApiClient.refreshOnce keeps the role from sign-in today).
  */
 describe('role change applied at renewal (requested backend change; expected failure until built)', () => {
-  it.fails('AUD-ROLE-05 a renewal that reports a lower role and fewer permissions updates the phone at once', async () => {
+  it('AUD-ROLE-05 a renewal that reports a lower role and fewer permissions updates the phone at once', async () => {
     const owner = { ...session('old-token'), permissions: ['cost.view', 'report.view', 'count.submit', 'staff.manage_attendants'] };
     setSession(owner);
     expect(can('owner', 'viewCost')).toBe(true);

@@ -1,0 +1,19 @@
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.mts:4:41). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 C:/project/personal/Neo-lab-frontend
+
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > B1: refresh returns the current user and permissions; a demotion shows at the next refresh 127ms
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > attendant sends for review; quantities stay exact decimal strings; stock unchanged until confirmed 68ms
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > authorization failures: identity mismatch, attendants confirming, other attendants and other shops 182ms
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > manager confirms: counter and confirmer kept; times kept apart; a repeated or concurrent confirmation posts once 158ms
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > a returned count cannot be confirmed; the attendant sees it returned with the reason 123ms
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > stale: a sale after counting is reported separately; confirmation needs the explicit acknowledgement 192ms
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > stale by age alone is reported as its own reason 96ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  00:26:27
+   Duration  2.78s (tests 93%, import 5%, transform 2%)
+

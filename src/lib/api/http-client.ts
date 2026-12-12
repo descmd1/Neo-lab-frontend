@@ -34,10 +34,11 @@ import {
  *  POST   /audit/device-records            DeviceAuditRecord (Idempotency-Key header) → 204                PENDING
  *  POST   /push/subscriptions              PushSubscriptionRequest → 204 (upsert by endpoint)              PENDING
  *  DELETE /push/subscriptions              { endpoint } → 204                                              PENDING
- *  POST   /stock/counts                    CountReviewRequest (Idempotency-Key) → CountReview               PENDING (DEF-028)
- *  GET    /stock/counts?status= | /stock/counts/:id → CountReview[] | CountReview                        PENDING (DEF-028)
- *  POST   /stock/counts/:id/confirm | /return  CountConfirmRequest | CountReturnRequest → CountReview      PENDING (DEF-028)
- *  (quantities in these routes are decimal strings, backend D-055)
+ *  POST   /stock/counts                    CountReviewRequest (Idempotency-Key) → CountReview               DEF-028
+ *  GET    /stock/counts?status= | /stock/counts/:id → CountReview[] | CountReview                        DEF-028
+ *  POST   /stock/counts/:id/confirm | /return  CountConfirmRequest | CountReturnRequest → CountReview      DEF-028
+ *  (quantities in these routes are decimal strings, backend D-055; the DEF-028 routes are on backend `main` at
+ *  404a45b and verified against a local controlled backend only, not on a deployed one)
  *  PUT    /suppliers/:id                   Supplier                                  (Idempotency-Key header)
  *  PUT    /purchase-orders/:id             PurchaseOrder                             (Idempotency-Key header)
  *  GET    /catalogue/templates             → CatalogueTemplate[]
@@ -62,10 +63,6 @@ export const PENDING_ENDPOINTS = [
   'DELETE /products/:id',
   'POST /push/subscriptions',
   'DELETE /push/subscriptions',
-  'POST /stock/counts',
-  'GET /stock/counts',
-  'POST /stock/counts/:id/confirm',
-  'POST /stock/counts/:id/return',
 ] as const;
 
 /** Backend token response (register, login, accept-invite, refresh). */
@@ -76,6 +73,8 @@ interface TokensDto {
   refreshTokenExpiresAt: string;
   deviceId: string;
   user?: { id: string; displayName: string; role: Role };
+  /** Requested backend change (DEF-028 B1): the renewal response also carries the current permissions. */
+  permissions?: string[];
 }
 
 interface MeDto {
@@ -217,9 +216,16 @@ export class HttpApiClient implements ApiClient {
     const t = await this.parse<TokensDto>(res, { auth: false });
     const p = getSession();
     if (!p) { setSession(await this.complete(t)); return; }
+    // Role changes (owner's decision, 7 Dec 2026): when the renewal reports this person's current role and
+    // permissions, apply them at once. The ownership check before the next pull then sees the new role and wipes
+    // the cached shop data; screens re-render from can(). The backend stays the final authority.
+    const same = t.user?.id === p.user.id;
+    const roleChanged = same && t.user!.role !== p.user.role;
+    const user = same ? { ...p.user, role: t.user!.role, name: t.user!.displayName || p.user.name } : p.user;
+    const permissions = same && t.permissions ? t.permissions : roleChanged ? undefined : p.permissions;
     setSession({
       accessToken: t.accessToken, refreshToken: t.refreshToken, expiresAt: Date.parse(t.accessTokenExpiresAt), deviceId: t.deviceId,
-      user: p.user, business: p.business, timezone: p.timezone, permissions: p.permissions,
+      user, business: p.business, timezone: p.timezone, permissions,
     });
   }
 
@@ -272,7 +278,7 @@ export class HttpApiClient implements ApiClient {
       case 'product.create': return this.request<void>('POST', '/products', { ...m.product, id: m.productId }, k); // @pending
       case 'product.delete': return this.request<void>('DELETE', `/products/${m.productId}`, undefined, k); // @pending
       case 'audit.record': return this.request<void>('POST', '/audit/device-records', m.record, k); // @pending
-      case 'count.submit_for_review': return this.request<void>('POST', '/stock/counts', m.review, k); // @pending DEF-028
+      case 'count.submit_for_review': return this.request<void>('POST', '/stock/counts', m.review, k); // DEF-028
       case 'supplier.upsert': return this.request<void>('PUT', `/suppliers/${m.supplier.id}`, m.supplier, k);
       case 'po.upsert': return this.request<void>('PUT', `/purchase-orders/${m.purchaseOrder.id}`, m.purchaseOrder, k);
     }
@@ -289,7 +295,7 @@ export class HttpApiClient implements ApiClient {
   subscribePush(req: PushSubscriptionRequest) { return this.request<void>('POST', '/push/subscriptions', req); }
   /** @pending DELETE /push/subscriptions */
   unsubscribePush(req: PushUnsubscribeRequest) { return this.request<void>('DELETE', '/push/subscriptions', req); }
-  // ---------- stock count review (DEF-028) @pending ----------
+  // ---------- stock count review (DEF-028) ----------
   listCountReviews(q: { status?: CountReviewStatus } = {}) {
     return this.request<CountReview[]>('GET', `/stock/counts${q.status ? `?status=${q.status}` : ''}`);
   }
