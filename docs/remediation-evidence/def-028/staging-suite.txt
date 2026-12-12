@@ -1,0 +1,64 @@
+DEF-028 A17: real-backend acceptance evidence
+==============================================
+
+ENVIRONMENT: LOCAL AND CONTROLLED. This is NOT staging and NOT production. Approved by the owner
+(12 Dec 2026) as the controlled test environment for A17.
+
+Run date            2026-12-11 23:26-23:35 UTC (12 Dec 2026 local)
+Backend             descmd1/Neo-lab-backend main at 404a45ba8a58e207b0c47bef6bc6c458140ac31a
+                    (merge of PR #5; tree identical to bd084473; CI "verify" passed on bd084473).
+                    Built from a temporary detached worktree; run with node dist/src/main.js on
+                    127.0.0.1:3100, APP_ENV=development, no .env file, random per-process JWT secret.
+Database            PostgreSQL 17.12 in a fresh Docker container (no volume, discarded after the run),
+                    127.0.0.1:55433, database afro_def028_it. Runtime role afro_app: not superuser,
+                    no BYPASSRLS. No shared, staging or production database was used.
+Migrations          backend migrator (dist/scripts/migrate.js up) as the owner role, then runtime-role
+                    grants: 0001..0009_count_review applied, none pending; /ready reported
+                    database up, migrations current, databaseRole ok (env-setup.log).
+Test shops          "DEF028 TEST A" (product "DEF028 TEST Garri", base unit kg) and "DEF028 TEST B",
+                    each with one owner. Registration codes issued by a test operator inserted directly
+                    (as the backend's own integration harness does), then registered through the real
+                    POST /auth/register; the product through the real POST /products
+                    (provision-local-test-shops.mjs). Credentials were random, held only in a temporary
+                    file for the run, and deleted; variables are listed here by name only:
+                    STAGING_API_URL=http://127.0.0.1:3100, STAGING_DEF028_CONFIRM,
+                    STAGING_SHOP_A_OWNER_EMAIL, STAGING_SHOP_A_OWNER_PASSWORD,
+                    STAGING_SHOP_B_OWNER_EMAIL, STAGING_SHOP_B_OWNER_PASSWORD,
+                    STAGING_TEST_EMAIL_DOMAIN=example.test
+Frontend            working tree on main at f4b993f plus the uncommitted DEF-028 implementation;
+                    real HttpApiClient (no mocks).
+
+COMMANDS
+  npx vitest run tests/staging/def028.staging.test.ts --reporter=verbose
+  npx vitest run tests/staging/def028-outbox.staging.test.ts --reporter=verbose
+
+RESULTS
+  def028.staging.test.ts (committed suite, session-switching fix applied)   7 passed, 0 skipped, 0 failed
+  def028-outbox.staging.test.ts (held count via the real outbox and sync)   1 passed, 0 skipped, 0 failed
+  Database checks (A17-db-checks.txt): the outbox count was stored once, counted by the original
+  attendant and confirmed by the manager; its count event has author = confirmer and
+  countedByUserId = counter; at most 1 count event per review line overall; shop B has no reviews.
+  Backend request log: 98 requests, no 5xx. 4xx outside the asserted ones: none.
+
+BEFORE THE FIX (A17-before-harness-fix.txt): the unfixed committed suite gave 4 passed, 3 failed.
+  Cause: the suite restored a spent refresh token when switching back to a person; the backend
+  correctly treated it as token reuse (audit: session.refresh_reuse_detected) and ended that
+  session. Test-harness defect, not a product defect; fixed in the suite only.
+
+REGRESSION
+  frontend-regression.txt     frontend unit suite, DEF-028 tests (19/19), typecheck. The four
+                              pending-endpoint failures it shows came from a readiness-report wording
+                              change made the previous day; corrected, then 245 passed, 0 failed,
+                              1 expected failure (DEF-011), 9 skipped. Lint passes.
+  backend-regression.txt      at 404a45b: unit 467/467; integration first run 726/727 (one intermittent
+                              failure in the pre-existing sync test "voids the sale and adjusts the
+                              count by appending events"; passed 3/3 alone); full re-run 727/727.
+  browser-prod-realbackend.txt  production build pointed at the local backend: production browser
+                              project 1 passed. The DEF-028 browser test (A10) uses the demo build's
+                              sign-in and does not run against a real backend.
+
+NOT COVERED HERE: staging or production deployment; 12 consecutive clean browser runs (plan §10.3 item 3).
+
+Backend response status tally (backend.log, whole A17 run): 200x69, 201x14, 204x5, 403x3, 404x4, 409x3; no 5xx.
+Each 4xx is an asserted case: 403 user_mismatch, attendant confirm and return; 404 other attendant and other
+shop (get x2, confirm), manager get of a held count; 409 returned count, stale by movement and by age without acknowledgement.

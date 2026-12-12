@@ -1,0 +1,18 @@
+# DEF-028 A17 local controlled environment, 2026-12-11T23:26:00Z
+backend commit: 404a45ba8a58e207b0c47bef6bc6c458140ac31a
+postgres: postgres (PostgreSQL) 17.12, container afro-pg-it, no volume, 127.0.0.1:55433
+CREATE ROLE
+CREATE DATABASE
+GRANT
+--- migrate up (backend migrator, owner role; then runtime role grants)
+Applied: 0001_tenancy_identity, 0002_catalogue_inventory, 0003_identity_access, 0004_operator_access, 0005_sync_api, 0006_operator_identity, 0007_unit_immutability, 0008_sync_changes, 0009_count_review
+Granted runtime privileges to role afro_app.
+--- migrate status
+Applied: 0001_tenancy_identity, 0002_catalogue_inventory, 0003_identity_access, 0004_operator_access, 0005_sync_api, 0006_operator_identity, 0007_unit_immutability, 0008_sync_changes, 0009_count_review
+Pending: -
+--- runtime role
+afro_app|f|f
+--- /ready: {"status":"ok","checks":{"database":"up","migrations":"current","databaseRole":"ok"}}
+provisioned: DEF028 TEST A, DEF028 TEST B, product DEF028 TEST Garri in A
+DEF028 TEST A|1|DEF028 TEST Garri
+DEF028 TEST B|1|

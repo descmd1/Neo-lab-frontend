@@ -1,0 +1,34 @@
+DEF-028 completion item 3 (plan §10.3): 12 consecutive clean runs of the complete browser suite, retries off
+==========================================================================================================
+
+STATUS: OUTSTANDING. Not met. The criterion does not specify a worker count; it is not redefined here.
+
+Common to all runs: frontend working tree on feat/def-028-count-review (base main f4b993f, DEF-028 changes);
+production build with NEXT_PUBLIC_API_URL=https://api.example.invalid; demo build; complete suite = 44 tests
+(42 from the DEF-027 runs + the 2 DEF-028 count-review tests); installed Microsoft Edge (PW_CHANNEL=msedge);
+--retries=0. Builds, code, tests and configuration were identical across all runs below (12 Dec 2026).
+
+1. ONE WORKER: 5 consecutive complete runs, all clean (browser-w1-run1..5.txt)
+   command: npx playwright test --retries=0 --workers=1
+   run1 44/44  run2 44/44  run3 44/44  run4 44/44  run5 44/44   (10:34-10:59, no sleep gap)
+   This is 5 consecutive clean runs, not 12.
+
+2. FOUR WORKERS (the configured default on this machine): instability, kept separate
+   command: npx playwright test --retries=0   (4 workers)
+   10 valid complete runs: 2 clean (44/44); 8 with 1-3 failures each. A further run was invalid (the machine
+   slept mid-run) and one was cut off. No DEF-028 test failed in any run. Failing tests and counts (of 10):
+     alerts.demo push-permission tests (lines 82, 110, 138)   5 runs
+     sw-control.demo first-activation test (line 24)         4 runs
+     account.demo staff deactivation (line 110)               2 runs
+     offline-navigation.demo product-page refresh (line 79)   1 run
+   Isolation (each test repeated 10x alone, 1 and 4 workers): all 100 repetitions of the push, account and
+   offline-navigation tests passed; sw-control passed 10/10 with 1 worker and 8/10 with 4 workers (assertion
+   at line 39: page already controlled by the worker's own claim instead of the recovery claim).
+   Likely causes (no product defect found): sw-control race not guaranteed under load; offline-navigation
+   reads the URL before it updates; push and deactivation stalls only under full-suite parallel load (cause
+   not yet proven).
+
+3. DATE-DEPENDENT TEST DATA (separate from worker count)
+   smoke.demo and offline-navigation sell the first favourite tile; in the demo seed it oversells at 16-18%
+   of times on 10-11 Dec and 0% on 12-13 Dec, so the resulting "1 to check" failure cannot appear on 12 Dec.
+   Clean runs on 12 Dec therefore do not show that this failure is gone.

@@ -1,0 +1,30 @@
+           label            |  status   |    counted_by    |  confirmed_by   | events | attribution_ok 
+----------------------------+-----------+------------------+-----------------+--------+----------------
+ DEF028 outbox mxjm7ohx3004 | confirmed | AttAmxjm7ohx3004 | Mgrmxjm7ohx3004 |      1 | t
+(1 row)
+
+            action            | outcome | count 
+------------------------------+---------+-------
+ business.registered          | success |     2
+ count.review_confirm_denied  | denied  |     1
+ count.review_confirmed       | success |     3
+ count.review_identity_denied | denied  |     1
+ count.review_return_denied   | denied  |     1
+ count.review_returned        | success |     1
+ count.review_submitted       | success |     7
+ invite.accepted              | success |     6
+ invite.created               | success |     6
+ staff.updated                | success |     8
+(10 rows)
+
+ max_events_per_review_line 
+----------------------------
+                          1
+(1 row)
+
+     name      | reviews 
+---------------+---------
+ DEF028 TEST A |       7
+ DEF028 TEST B |       0
+(2 rows)
+

@@ -1,0 +1,68 @@
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.mts:4:41). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.2 C:/project/personal/Neo-lab-frontend
+
+ × tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > B1: refresh returns the current user and permissions; a demotion shows at the next refresh 71ms
+   → Your sign-in has expired. Sign in again to send your changes.
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > attendant sends for review; quantities stay exact decimal strings; stock unchanged until confirmed 56ms
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > authorization failures: identity mismatch, attendants confirming, other attendants and other shops 127ms
+ × tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > manager confirms: counter and confirmer kept; times kept apart; a repeated or concurrent confirmation posts once 70ms
+   → expected 0 to be greater than or equal to 1
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > a returned count cannot be confirmed; the attendant sees it returned with the reason 102ms
+ × tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > stale: a sale after counting is reported separately; confirmation needs the explicit acknowledgement 51ms
+   → Your sign-in has expired. Sign in again to send your changes.
+ ✓ tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > stale by age alone is reported as its own reason 59ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > B1: refresh returns the current user and permissions; a demotion shows at the next refresh
+SessionExpiredError: Your sign-in has expired. Sign in again to send your changes.
+ ❯ run src/lib/auth/renewal.ts:42:17
+     40|         if (e instanceof ApiError && (e.status === 400 || e.status ===…
+     41|           markSessionExpired();
+     42|           throw new SessionExpiredError();
+       |                 ^
+     43|         }
+     44|         if (e instanceof NetworkError && attempt < delays.length) {
+ ❯ tests/staging/def028.staging.test.ts:94:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { status: 401, code: 'session_expired' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > manager confirms: counter and confirmer kept; times kept apart; a repeated or concurrent confirmation posts once
+AssertionError: expected 0 to be greater than or equal to 1
+ ❯ tests/staging/def028.staging.test.ts:136:23
+    134|     const [a, b] = await Promise.all([client.confirmCountReview(req.id…
+    135|     const ok = [a, b].filter((x) => x && x.status === 'confirmed');
+    136|     expect(ok.length).toBeGreaterThanOrEqual(1);
+       |                       ^
+    137|     const again = await client.confirmCountReview(req.id, {});
+    138|     expect(again).toMatchObject({ status: 'confirmed', countedBy: { id…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/staging/def028.staging.test.ts > DEF-028 against backend staging (opt-in) > stale: a sale after counting is reported separately; confirmation needs the explicit acknowledgement
+SessionExpiredError: Your sign-in has expired. Sign in again to send your changes.
+ ❯ run src/lib/auth/renewal.ts:42:17
+     40|         if (e instanceof ApiError && (e.status === 400 || e.status ===…
+     41|           markSessionExpired();
+     42|           throw new SessionExpiredError();
+       |                 ^
+     43|         }
+     44|         if (e instanceof NetworkError && attempt < delays.length) {
+ ❯ HttpApiClient.request src/lib/api/http-client.ts:152:39
+ ❯ tests/staging/def028.staging.test.ts:163:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { status: 401, code: 'session_expired' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 4 passed (7)
+   Start at  00:19:58
+   Duration  1.70s (tests 91%, import 6%, transform 2%)
+
