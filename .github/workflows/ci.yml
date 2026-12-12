@@ -14,7 +14,11 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       # Production build (http mode): fails if over 5 MB or if any mock code, demo data or dev tooling is found.
+      # Placeholder API address on the reserved .invalid domain (never reachable), as in the local acceptance
+      # builds: without one, a production build shows the "not connected" screen and e2e/smoke.prod.spec.ts fails.
       - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.invalid
       # Demo build (mock mode) for E2E: also proves the guard's mock markers are real.
       - run: npm run build:demo
       - run: npx playwright install --with-deps chromium
