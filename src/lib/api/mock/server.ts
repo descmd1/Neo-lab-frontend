@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type { ApiClient, ClientContext } from '../client';
 import {
   ApiError, NetworkError, SessionExpiredError,
-  type AcceptInviteInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
+  type ActivityPage, type ActivityQuery, type AcceptInviteInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
@@ -10,6 +10,7 @@ import {
   type StockLevel, type Supplier, type CountReviewLine, type CountStaleReason, type CountEvent,
 } from '../contract';
 import { fromDecimalString, isDecimalString, toDecimalString } from '../../domain/decimal';
+import { ActivityQueryError, activityPage, eventEntry, logEntry, mutationLogItem, type ActivityLogItem } from '../../activity/entries';
 import { allBatches, project, type ProjectionState, stockLevels } from '../../domain/projection';
 import { buildReport, toCsv } from '../../domain/reports';
 import { computeAlerts } from '../../domain/alerts';
@@ -18,7 +19,7 @@ import { baseUnit, fromBase } from '../../domain/units';
 import { uuid } from '../../domain/ids';
 import { buildSeed, catalogueTemplates, DEMO_BUSINESS, DEMO_USERS } from './seed';
 import { getNetworkSim } from './network';
-import { mockAuth, type MockAuth, type MockUser } from './auth';
+import { mockAuth, permissionsOf, type MockAuth, type MockUser } from './auth';
 import { markSessionExpired } from '../../auth/session';
 
 /**
@@ -45,6 +46,8 @@ interface ServerMeta {
   auditRecords?: DeviceAuditRecord[];
   /** DEF-028: counts sent for review (POST /stock/counts), stored as received; staleness is computed on read */
   countReviews?: CountReview[];
+  /** FE-18: queued changes, conflict resolutions and returned counts, with their actor and time (GET /activity) */
+  activityLog?: ActivityLogItem[];
 }
 
 /**
@@ -261,6 +264,7 @@ export class MockServer {
             deviceId: r.deviceId, scope: r.scope, label: r.label, startedAt: r.startedAt, submittedAt: r.submittedAt,
             lines: r.lines.map(({ changesSinceCount: _c, ...l }) => l),
           });
+          this.logActivity(mutationLogItem(mutationId, mut, { userId: actor.id, businessId: this.business.id }, new Date().toISOString()));
         }
         m.mutationIds.push(mutationId);
         await this.save();
@@ -272,6 +276,7 @@ export class MockServer {
         if (r.businessId !== this.business.id) throw new ApiError(403, 'forbidden', 'This record belongs to a different shop.');
         if (role === 'attendant' && r.ofUserId !== r.byUserId) throw new ApiError(403, 'forbidden', "Attendants can't throw away someone else's changes.");
         m.auditRecords = [...(m.auditRecords ?? []), r];
+        this.logActivity(mutationLogItem(mutationId, mut, { userId: r.byUserId, businessId: this.business.id }, new Date().toISOString()));
         m.mutationIds.push(mutationId);
         await this.save();
         return;
@@ -324,6 +329,7 @@ export class MockServer {
           break;
         }
       }
+      if (userId) this.logActivity(mutationLogItem(mutationId, mut, { userId, businessId: this.business.id }, now));
       m.mutationIds.push(mutationId);
       await this.save();
     });
@@ -391,6 +397,11 @@ export class MockServer {
       c.status = 'resolved';
       c.resolution = r.action === 'accept' ? 'accepted' : r.action === 'adjust' ? 'adjusted' : 'voided';
       this.touch(`c:${c.id}`);
+      const what = { negative_stock: 'a sale with no stock left', product_deleted: 'a change to a deleted product', out_of_order: 'a change dated before a count' }[c.kind] ?? 'a stock problem';
+      this.logActivity({
+        id: `resolve:${c.id}`, businessId: this.business.id, at: new Date().toISOString(), kind: 'conflict.resolve', userId, productId: c.productId,
+        summary: `Sorted out ${what}: ${c.resolution}`,
+      });
       await this.save();
       return c;
     });
@@ -553,9 +564,43 @@ export class MockServer {
       r.returnedBy = { id: actor.id, name: actor.name };
       r.returnedAt = new Date().toISOString();
       r.returnReason = reason;
+      this.logActivity({
+        id: `return:${r.id}`, businessId: this.business.id, at: r.returnedAt, kind: 'count.return', userId: actor.id,
+        ...(r.lines.length === 1 ? { productId: r.lines[0].productId } : {}),
+        summary: `Sent back a count for review (counted by ${r.countedBy.name})`,
+      });
       await this.save();
       return this.present(r);
     });
+  }
+
+  // ---------------- activity log (FE-18, DEF-007) ----------------
+
+  private logActivity(item: ActivityLogItem): void {
+    const m = this.meta!;
+    if ((m.activityLog ??= []).some((x) => x.id === item.id)) return; // the same change is recorded once
+    m.activityLog.push(item);
+  }
+
+  /**
+   * GET /activity for this shop only (one server per shop; every source is also checked against this shop's id).
+   * Shop-wide: the caller's identity never filters or relabels entries; it only decides, through `canViewCost`
+   * (the caller's effective cost.view permission), whether financial fields are sent. `names` covers former staff.
+   */
+  async activity(q: ActivityQuery, canViewCost: boolean, names: Map<string, string>): Promise<ActivityPage> {
+    await this.load();
+    const m = this.meta!;
+    const ctx = { products: new Map(m.products.map((p) => [p.id, p])), names, state: this.state! };
+    const all = [
+      ...this.events.filter((e) => e.businessId === this.business.id).map((e) => eventEntry(e, ctx)),
+      ...(m.activityLog ?? []).filter((x) => x.businessId === this.business.id).map((x) => logEntry(x, ctx)),
+    ];
+    try {
+      return activityPage(all, q, canViewCost);
+    } catch (e) {
+      if (e instanceof ActivityQueryError) throw new ApiError(400, 'bad_request', e.message);
+      throw e;
+    }
   }
 
   /** Tests / activity (Batch 4): device audit records received. */
@@ -673,6 +718,14 @@ export class MockApiClient implements ApiClient {
   getCountReview(id: string): Promise<CountReview> { return this.net(async () => { const { u, server } = await this.who(); return server.getCountReview(id, actorOf(u)); }); }
   confirmCountReview(id: string, req: CountConfirmRequest): Promise<CountReview> { return this.net(async () => { const { u, server } = await this.who(); return server.confirmCountReview(id, actorOf(u), req); }); }
   returnCountReview(id: string, req: CountReturnRequest): Promise<CountReview> { return this.net(async () => { const { u, server } = await this.who(); return server.returnCountReview(id, actorOf(u), req); }); }
+  /** FE-18: the caller's shop only; financial fields only with the caller's effective cost.view permission. */
+  getActivity(q: ActivityQuery = {}): Promise<ActivityPage> {
+    return this.net(async () => {
+      const { u, server } = await this.who();
+      const names = new Map((await this.auth.everyone(u.businessId)).map((p) => [p.id, p.name]));
+      return server.activity(q, permissionsOf(u.role).includes('cost.view'), names);
+    });
+  }
   getReportSummary(q: ReportQuery) { return this.net(async () => { const { u, server } = await this.who(); return server.report(q, u.role); }); }
   exportCsv(kind: CsvExportKind, q: ReportQuery) {
     return this.net(async () => { const { u, server } = await this.who(); return new Blob([await server.csv(kind, q, u.role)], { type: 'text/csv;charset=utf-8' }); });
