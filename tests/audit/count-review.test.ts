@@ -54,7 +54,7 @@ async function attendantCountOnServer(countedQty = 7) {
 const stockOf = async (productId: string) => { await pullChanges(); return (await loadLocalView()).levels.get(productId)?.qtyOnHandBase ?? 0; };
 
 describe('DEF-028 attendant: own counts only, never confirms', () => {
-  it.fails('AUD-COUNT-01 an attendant sends their count for review: "waiting to send" offline, then "awaiting confirmation"; stock unchanged', async () => {
+  it('AUD-COUNT-01 an attendant sends their count for review: "waiting to send" offline, then "awaiting confirmation"; stock unchanged', async () => {
     const amaka = await signInAs('attendant');
     const c = await finishedCount(7);
     setNetworkSim({ offline: true });
@@ -66,7 +66,7 @@ describe('DEF-028 attendant: own counts only, never confirms', () => {
     expect(await stockOf(c.productId)).toBe(c.before);
   });
 
-  it.fails('AUD-COUNT-02 an attendant cannot view or confirm anyone else\'s count, in the service layer or on the server', async () => {
+  it('AUD-COUNT-02 an attendant cannot view or confirm anyone else\'s count, in the service layer or on the server', async () => {
     const manager = await signInAs('manager');
     const mine = await finishedCount(3);
     await sendCountForReview(mine.id);
@@ -79,7 +79,7 @@ describe('DEF-028 attendant: own counts only, never confirms', () => {
     await expect(acct.client.confirmCountReview(mine.id, { deviceId: deviceId(), confirmedAt: new Date().toISOString() })).rejects.toMatchObject({ status: 403 });
   });
 
-  it.fails('AUD-COUNT-03 an attendant cannot confirm their own count either (service layer, server), and submitCount refuses them', async () => {
+  it('AUD-COUNT-03 an attendant cannot confirm their own count either (service layer, server), and submitCount refuses them', async () => {
     const c = await attendantCountOnServer();
     await expect(confirmCount(c.id)).rejects.toBeInstanceOf(CountPermissionError);
     await expect(acct.client.confirmCountReview(c.id, { deviceId: deviceId(), confirmedAt: new Date().toISOString() })).rejects.toMatchObject({ status: 403 });
@@ -90,7 +90,7 @@ describe('DEF-028 attendant: own counts only, never confirms', () => {
 });
 
 describe('DEF-028 owners and managers: view and confirm others\' counts in the same shop; both identities kept', () => {
-  it.fails.each(['manager', 'owner'] as const)('AUD-COUNT-04 a %s sees the attendant\'s count and confirms it: stock set, counter and confirmer both recorded', async (role) => {
+  it.each(['manager', 'owner'] as const)('AUD-COUNT-04 a %s sees the attendant\'s count and confirms it: stock set, counter and confirmer both recorded', async (role) => {
     const c = await attendantCountOnServer(7);
     const confirmer = await signInAs(role);
     const item = (await listCounts()).find((x) => x.id === c.id)!;
@@ -105,7 +105,7 @@ describe('DEF-028 owners and managers: view and confirm others\' counts in the s
     expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'confirmed', confirmedBy: { id: confirmer.user.id } });
   });
 
-  it.fails('AUD-COUNT-05 confirming twice writes stock once; a returned count can\'t be confirmed and leaves stock alone', async () => {
+  it('AUD-COUNT-05 confirming twice writes stock once; a returned count can\'t be confirmed and leaves stock alone', async () => {
     const c = await attendantCountOnServer(7);
     await signInAs('manager');
     await confirmCount(c.id);
@@ -157,7 +157,7 @@ async function onServer(countId: string) {
 }
 
 describe('DEF-028 shared phone: a held (unsent) count, owner\'s correction of 7 Dec 2026', () => {
-  it.fails('AUD-COUNT-06a the attendant who counted sees their own held count when they sign in again, and it is sent under their own identity', async () => {
+  it('AUD-COUNT-06a the attendant who counted sees their own held count when they sign in again, and it is sent under their own identity', async () => {
     const c = await heldCountFromAmaka();
     await signIn(await loginAs('attendant')); // Amaka again
     expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'waiting_to_send', countedBy: { id: c.amaka.user.id }, canConfirm: false });
@@ -167,7 +167,7 @@ describe('DEF-028 shared phone: a held (unsent) count, owner\'s correction of 7 
     expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'awaiting_confirmation', countedBy: { id: c.amaka.user.id } });
   });
 
-  it.fails('AUD-COUNT-06b a different attendant of the same shop cannot see the held count, nor send or confirm it', async () => {
+  it('AUD-COUNT-06b a different attendant of the same shop cannot see the held count, nor send or confirm it', async () => {
     const kemi = await secondAttendant();
     const c = await heldCountFromAmaka();
     await signIn(kemi);
@@ -178,7 +178,7 @@ describe('DEF-028 shared phone: a held (unsent) count, owner\'s correction of 7 
     expect(await onServer(c.id)).toBeUndefined();
   });
 
-  it.fails.each(['manager', 'owner'] as const)('AUD-COUNT-06c a %s of the same shop sees that the count is held (and by whom), but cannot send or confirm it until the attendant submits it', async (role) => {
+  it.each(['manager', 'owner'] as const)('AUD-COUNT-06c a %s of the same shop sees that the count is held (and by whom), but cannot send or confirm it until the attendant submits it', async (role) => {
     const c = await heldCountFromAmaka();
     await signInAs(role);
     expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'held', countedBy: { id: c.amaka.user.id, name: 'Amaka' }, canConfirm: false });
@@ -193,7 +193,7 @@ describe('DEF-028 shared phone: a held (unsent) count, owner\'s correction of 7 
     expect((await listCounts()).find((x) => x.id === c.id)).toMatchObject({ state: 'awaiting_confirmation', canConfirm: true });
   });
 
-  it.fails('AUD-COUNT-06d someone from another shop, signed in on that phone, cannot see or act on the held count; nothing reaches either shop\'s server', async () => {
+  it('AUD-COUNT-06d someone from another shop, signed in on that phone, cannot see or act on the held count; nothing reaches either shop\'s server', async () => {
     const c = await heldCountFromAmaka();
     const bola = await acct.client.register({ registrationCode: 'PILOT-CODE', ownerName: 'Bola', email: `${uid('bola')}@example.test`, password: 'bola-password', businessName: `Bola ${uid('b')}`, currency: 'NGN', timezone: 'Africa/Lagos' });
     await signIn(bola);
@@ -205,7 +205,7 @@ describe('DEF-028 shared phone: a held (unsent) count, owner\'s correction of 7 
     expect(await onServer(c.id)).toBeUndefined(); // and not in the demo shop either
   });
 
-  it.fails('AUD-COUNT-06e authorship is never transferred: the queued entry keeps the counter, and the server shows the attendant as the counter', async () => {
+  it('AUD-COUNT-06e authorship is never transferred: the queued entry keeps the counter, and the server shows the attendant as the counter', async () => {
     const kemi = await secondAttendant();
     const c = await heldCountFromAmaka();
     const author = async () => (await queuedReviews(c.id)).map((o) => [o.userId, o.mutation?.kind === 'count.submit_for_review' ? o.mutation.review.countedByUserId : null]);
@@ -226,7 +226,7 @@ describe('DEF-028 shared phone: a held (unsent) count, owner\'s correction of 7 
 });
 
 describe('DEF-028 identity on the server', () => {
-  it.fails('AUD-COUNT-07 the server refuses a count for review sent by someone other than the counter', async () => {
+  it('AUD-COUNT-07 the server refuses a count for review sent by someone other than the counter', async () => {
     const amaka = await loginAs('attendant');
     const tunde = await signInAs('manager');
     const forged: CountReviewRequest = {
@@ -238,7 +238,7 @@ describe('DEF-028 identity on the server', () => {
 });
 
 describe('DEF-028 shop isolation', () => {
-  it.fails('AUD-COUNT-08 another shop\'s owner can neither see nor confirm this shop\'s counts', async () => {
+  it('AUD-COUNT-08 another shop\'s owner can neither see nor confirm this shop\'s counts', async () => {
     const c = await attendantCountOnServer();
     const other = await acct.client.register({ registrationCode: 'PILOT-CODE', ownerName: 'Bola', email: `${uid('bola')}@example.test`, password: 'bola-password', businessName: `Bola ${uid('b')}`, currency: 'NGN', timezone: 'Africa/Lagos' });
     await signIn(other);
@@ -250,7 +250,7 @@ describe('DEF-028 shop isolation', () => {
 });
 
 describe('DEF-028 contract agreed with the backend (7 Dec 2026)', () => {
-  it.fails('AUD-COUNT-09 quantities travel as exact decimal strings (D-055): sent as strings, read back unchanged', async () => {
+  it('AUD-COUNT-09 quantities travel as exact decimal strings (D-055): sent as strings, read back unchanged', async () => {
     const amaka = await signInAs('attendant');
     await pullChanges();
     const view = await loadLocalView();
@@ -272,7 +272,7 @@ describe('DEF-028 contract agreed with the backend (7 Dec 2026)', () => {
     expect((await acct.client.getCountReview(id)).lines[0]).toMatchObject({ countedQty: '0.125', countedBase: '0.125' });
   });
 
-  it.fails('AUD-ROLE-06 the phone knows count.request_review (all roles) next to the unchanged count.submit, and the demo backend matches the real one for attendants', async () => {
+  it('AUD-ROLE-06 the phone knows count.request_review (all roles) next to the unchanged count.submit, and the demo backend matches the real one for attendants', async () => {
     const attendant = await loginAs('attendant');
     expect(attendant.permissions).toEqual(['sale.record', 'stock.spoilage', 'count.enter', 'count.request_review']);
     for (const role of ['owner', 'manager', 'attendant'] as const) {
@@ -284,7 +284,7 @@ describe('DEF-028 contract agreed with the backend (7 Dec 2026)', () => {
 });
 
 describe('DEF-028 old (stale) counts: owner\'s decision of 7 Dec 2026', () => {
-  it.fails('AUD-COUNT-10 a count with sales since counting is stale: changes shown, refused without explicit acknowledgement, both times kept', async () => {
+  it('AUD-COUNT-10 a count with sales since counting is stale: changes shown, refused without explicit acknowledgement, both times kept', async () => {
     const c = await attendantCountOnServer(7);
     await signInAs('manager');
     await pullChanges();
@@ -305,13 +305,17 @@ describe('DEF-028 old (stale) counts: owner\'s decision of 7 Dec 2026', () => {
 });
 
 describe('DEF-028 stale counts by age (owner\'s policy, 7 Dec 2026)', () => {
-  it.fails('AUD-COUNT-10b a count older than the server\'s threshold is stale for its age alone, reported as a separate reason', async () => {
+  it('AUD-COUNT-10b a count older than the server\'s threshold is stale for its age alone, reported as a separate reason', async () => {
     const amaka = await signInAs('attendant');
     await pullChanges();
     const view = await loadLocalView();
-    const product = view.products[0];
+    const longAgo = new Date(Date.now() - 7 * 86_400_000).toISOString(); // well past any threshold
+    // A product with no stock movement on the server since `longAgo`, so age is the only reason the count is stale.
+    // (The demo shop's history depends on the current time, so it is picked from the server's events, not by name.)
+    const events = await acct.server.__eventsForTests();
+    const product = view.products.find((p) => !events.some((e) => e.productId === p.id && Date.parse(e.occurredAt) > Date.parse(longAgo)));
+    if (!product) throw new Error('Test setup: the demo shop has no product without stock movement in the last 7 days.');
     const unit = product.units.find((u) => u.factor === 1) ?? product.units[0];
-    const longAgo = new Date(Date.now() - 7 * 86_400_000).toISOString(); // well past any threshold; no movement since
     const id = uid('count');
     await db().counts.put({
       id, scope: 'partial', status: 'counting', startedAt: longAgo, userId: amaka.user.id, productIds: [product.id], label: 'Old',

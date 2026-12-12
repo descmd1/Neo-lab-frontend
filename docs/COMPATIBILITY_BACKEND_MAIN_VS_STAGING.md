@@ -25,4 +25,4 @@
 - After the backend's DEF-028 batches are on `staging`, an opt-in run of `tests/http-backend.test.ts` against a staging-like backend passes.
 - **The owner approves** switching the frontend's integration target to `staging`.
 
-Until then, the frontend keeps its current contract. DEF-028 work does not depend on this task, except that its endpoints will exist only on `staging`.
+Until then, the frontend keeps its current contract. DEF-028 work does not depend on this task. **Update 12 Dec 2026:** the DEF-028 backend was built on and merged into `main` (PR #5, `404a45b`), not `staging`; this reconciliation stays deferred and does not block it. Before `staging` is merged into `main`, its migrations `0009_expired_stock_approval` and `0010_alerts_push` must be ordered or renumbered after `0009_count_review` (the migrator requires contiguous, uniquely numbered migrations).

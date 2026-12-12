@@ -1,0 +1,12 @@
+backend commit: 404a45ba8a58e207b0c47bef6bc6c458140ac31a
+== pnpm test:unit
+ Test Files  26 passed (26)
+      Tests  467 passed (467)
+== pnpm test:integration
+     × voids the sale and adjusts the count by appending events 2246ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  1 failed | 18 passed (19)
+      Tests  1 failed | 726 passed (727)
+== pnpm test:integration (re-run, 2026-12-11T23:35:22Z)
+ Test Files  19 passed (19)
+      Tests  727 passed (727)

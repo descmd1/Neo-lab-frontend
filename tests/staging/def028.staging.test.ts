@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { HttpApiClient } from '@/lib/api/http-client';
 import { setApi } from '@/lib/api';
 import type { CountReviewRequest, ProductWithUnits, Session, StockEvent } from '@/lib/api/contract';
-import { getSession, setSession } from '@/lib/auth/session';
+import { getAccessToken, getRefreshStore, getSession, setSession } from '@/lib/auth/session';
 
 /**
  * OPT-IN STAGING INTEGRATION SUITE for DEF-028 (count review) and the refresh permissions (backend B1).
@@ -38,7 +38,25 @@ describe.skipIf(!configured)('DEF-028 against backend staging (opt-in)', () => {
   const client = new HttpApiClient(env.STAGING_API_URL ?? '');
   const people: Record<'ownerA' | 'ownerB' | 'manager' | 'attendant' | 'otherAttendant', Session> = {} as never;
   let product: ProductWithUnits;
-  const as = (who: keyof typeof people) => setSession(people[who]);
+  /**
+   * Switch the signed-in person. The backend rotates refresh tokens on every renewal and treats a spent one as
+   * reuse (it ends that session), so before switching away, keep the current person's LATEST tokens from the
+   * app's token store (as the real app's single store does) instead of restoring the ones they signed in with.
+   */
+  let current: keyof typeof people | null = null;
+  const as = (who: keyof typeof people) => {
+    const p = getSession();
+    if (current && people[current] && p && p.user.id === people[current].user.id) {
+      const access = getAccessToken();
+      people[current] = {
+        ...people[current], user: p.user, permissions: p.permissions,
+        refreshToken: getRefreshStore().get() ?? people[current].refreshToken,
+        accessToken: access ?? '', expiresAt: access ? people[current].expiresAt : 0, // no valid token: renew first
+      };
+    }
+    current = who;
+    setSession(people[who]);
+  };
   const now = () => new Date().toISOString();
 
   /** The attendant's review request for one product (decimal strings, D-055). */

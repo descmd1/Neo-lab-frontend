@@ -66,6 +66,15 @@ export interface CountSession {
   lines: Record<string, CountLine>;
   /** chosen categories for a partial count, for display */
   label: string;
+  /**
+   * DEF-028: set when the counter sent this count for review (it is then queued in the outbox under the counter,
+   * never under whoever is signed in later). Status becomes 'submitted'; stock is not changed by sending.
+   */
+  sentForReviewAt?: string;
+  /** DEF-028: the counter's name when it was sent, so a held count can say whose it is after a sign-out wipe */
+  userName?: string;
+  /** DEF-028: the counter's shop, so a held count is never shown to another shop */
+  businessId?: string;
 }
 
 /** Sales made on THIS phone (kept 7 days) — powers "recent sales" + undo + today's tally. */

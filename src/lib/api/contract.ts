@@ -193,7 +193,7 @@ export type AdjustmentEvent = EventBase<'adjustment', {
 export type CountEvent = EventBase<'count', {
   countSessionId: UUID;
   /**
-   * @pending DEF-028: who did the counting, when that is not the event's author. A count confirmed by an owner
+   * DEF-028: who did the counting, when that is not the event's author. A count confirmed by an owner
    * or manager is written with `userId` = the confirmer and `countedByUserId` = the person who counted.
    */
   countedByUserId?: UUID;
@@ -241,7 +241,7 @@ export type Mutation =
   | { kind: 'product.delete'; productId: UUID }
   /** @pending Backend has not confirmed this endpoint (readiness report §2 row 27): POST /audit/device-records. FE-04.5 */
   | { kind: 'audit.record'; record: DeviceAuditRecord }
-  /** @pending DEF-028 (readiness report §2 row 30): POST /stock/counts. Sent only by the person who counted. */
+  /** DEF-028 (readiness report §2 row 30): POST /stock/counts. Sent only by the person who counted. */
   | { kind: 'count.submit_for_review'; review: CountReviewRequest }
   | { kind: 'supplier.upsert'; supplier: Supplier }
   | { kind: 'po.upsert'; purchaseOrder: PurchaseOrder };
@@ -514,7 +514,9 @@ export class SessionExpiredError extends ApiError {
   }
 }
 
-// ---------- STOCK COUNT REVIEW (DEF-028, FE-13): @pending ----------
+// ---------- STOCK COUNT REVIEW (DEF-028, FE-13) ----------
+// Status (12 Dec 2026): implemented on backend `main` at 404a45b; verified against a local controlled backend
+// (A17); NOT verified on a deployed staging or production backend.
 // Owner's decision (7 Dec 2026): owners and managers can view and confirm counts made by others in the same shop;
 // attendants create and view their own counts only and confirm none. Both the counter's and the confirmer's
 // identity are kept. The server is the authority for every rule below; the phone checks them too.
@@ -551,7 +553,7 @@ export interface CountReviewLine {
 }
 
 /**
- * @pending (row 30) POST /stock/counts (+ Idempotency-Key = id). Needs `count.request_review`. The server takes the
+ * (row 30) POST /stock/counts (+ Idempotency-Key = id). Needs `count.request_review`. The server takes the
  * counter from the token: if `countedByUserId` is sent and differs from the signed-in person it refuses with 403
  * `user_mismatch` (a client-sent identity is never the source of authorship). `businessId` likewise must be the
  * token's shop (403 `wrong_business`). Queued in the outbox like any change, so it is held, never sent, while
@@ -572,7 +574,7 @@ export interface CountReviewRequest {
   lines: CountReviewLine[];
 }
 
-/** @pending (rows 30–33) A count waiting for, or past, confirmation. Never contains cost. */
+/** (rows 30–33) A count waiting for, or past, confirmation. Never contains cost. */
 export interface CountReview {
   id: UUID;
   businessId: UUID;
@@ -610,7 +612,7 @@ export interface CountReview {
 export type CountStaleReason = 'age_threshold_exceeded' | 'stock_movement_detected';
 
 /**
- * @pending (row 32) POST /stock/counts/:id/confirm (+ Idempotency-Key). Needs `count.submit` (owner or manager of the same
+ * (row 32) POST /stock/counts/:id/confirm (+ Idempotency-Key). Needs `count.submit` (owner or manager of the same
  * shop; attendants 403; another shop 404). Writes one count event per line (author = confirmer, `countedByUserId` =
  * counter, `countSessionId` = the review id, `occurredAt` = the line's `countedAt`), then the review is `confirmed`.
  * Confirming an already-confirmed review returns it unchanged (no second set of events: event ids are deterministic,
@@ -626,7 +628,7 @@ export interface CountConfirmRequest {
   confirmedAt?: ISODateTime;
 }
 
-/** @pending (row 33) POST /stock/counts/:id/return: needs `count.submit`; sends a count back with a reason; nothing is written to stock. */
+/** (row 33) POST /stock/counts/:id/return: needs `count.submit`; sends a count back with a reason; nothing is written to stock. */
 export interface CountReturnRequest {
   reason: string;
 }

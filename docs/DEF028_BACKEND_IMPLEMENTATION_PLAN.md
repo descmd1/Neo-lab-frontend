@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| Status | **Approved approach, not started.** No backend code, migration, contract or branch has been changed |
+| Status | **12 Dec 2026: B1 and B2–B4 merged on `main` (B2–B4 through PR #5, merge commit `404a45b`); B5 not started.** Verified with the frontend against a local controlled backend (A17); no deployed backend tested. Changes from this plan (branch and target `main`, migration numbering, variance owner/manager only, review fixes, 1,000-line limit): [FRONTEND_REMEDIATION_PLAN.md §10.5](FRONTEND_REMEDIATION_PLAN.md#105-current-status-12-dec-2026). (Originally: approved approach, not started.) |
 | Date | 7 Dec 2026 |
 | Basis | The backend readiness audit (7 Dec 2026) and the owner's decisions on it (below) |
 | Backend repository | `descmd1/Neo-lab-backend` |
 | Starting point | **`origin/staging` at `885353b`** ("feat(stock): stock-control rules, movements and count variance reads"). Re-checked on 7 Dec 2026 after the audit: still the head of `origin/staging`, 0 newer commits, GitHub Actions `success`. `staging` contains all of `main` (`a388ba4`) plus 11 commits. **Check again before branching**: if `origin/staging` has moved, start from its new head and re-check the files named below |
-| Branch and PR target | A feature branch from `origin/staging` (e.g. `feat/def-028-count-review`); every PR targets **`staging`**, never `main` (the team's convention: "nothing on `main`"; `main` is updated only by a staging → main PR, as PR #1) |
+| Branch and PR target | **Superseded (owner, 11 Dec 2026):** B1 and B2–B4 were branched from and target **`main`**; reconciling `staging` is deferred and does not block DEF-028. (Originally: a feature branch from `origin/staging`, PRs to `staging`.) |
 | Frontend counterpart | `src/lib/api/contract.ts` (`@pending` count-review types), FRONTEND_REMEDIATION_PLAN.md §10, readiness report §2 rows 30–34 and §4.3 |
 
 ## Owner's decisions (7 Dec 2026)

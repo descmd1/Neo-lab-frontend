@@ -57,11 +57,14 @@ const RESET_CODE_HOURS = 24;
 /** The real backend asks for at least 10 characters (AuthScreen says so); demo accounts predate that. */
 const MIN_PASSWORD = 10;
 
-/** What GET /me returns as `permissions` (backend names, D-012 matrix). */
+/**
+ * What GET /me returns as `permissions` (backend names, D-012 matrix, with the DEF-028 amendment
+ * `count.request_review` for every role). Attendants match the real backend exactly.
+ */
 const SERVER_PERMISSIONS: Record<Role, string[]> = {
-  owner: ['cost.view', 'report.view', 'stock.adjust', 'catalogue.write', 'record.archive', 'stock.in', 'count.submit', 'staff.manage_attendants', 'staff.manage_managers'],
-  manager: ['cost.view', 'report.view', 'stock.adjust', 'catalogue.write', 'record.archive', 'stock.in', 'count.submit', 'staff.manage_attendants'],
-  attendant: [],
+  owner: ['cost.view', 'report.view', 'stock.adjust', 'catalogue.write', 'record.archive', 'stock.in', 'count.submit', 'count.request_review', 'staff.manage_attendants', 'staff.manage_managers'],
+  manager: ['cost.view', 'report.view', 'stock.adjust', 'catalogue.write', 'record.archive', 'stock.in', 'count.submit', 'count.request_review', 'staff.manage_attendants'],
+  attendant: ['sale.record', 'stock.spoilage', 'count.enter', 'count.request_review'],
 };
 
 class MockAuthDb extends Dexie {

@@ -401,7 +401,8 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 | Merge with `origin/main` (Chris's real-backend connection and desktop layout) | **Complete.** Integrated per the owner's decisions; DEF-028 found (not fixed) | 7 Dec 2026 | [Frontend completion report → Merge](FRONTEND_COMPLETION_REPORT.md#merge-with-originmain-7-dec-2026) |
 | DEF-027 fix (separate, approved; rated High) | **Complete.** 12/12 consecutive clean full runs, retries off; FE-03 and FE-09 VERIFIED (LOCAL) again | 7 Dec 2026 | [Frontend completion report → DEF-027 fix](FRONTEND_COMPLETION_REPORT.md#def-027-fix-service-worker-control-recovery-complete-7-dec-2026) |
 | DEF-028 and role changes: decisions approved | **Approach and acceptance criteria documented (§10); not built.** Contract defined (`@pending`), 10 acceptance tests written as expected failures | 7 Dec 2026 | [§10](#10-def-028-and-role-changes-approach-and-acceptance-criteria-for-review-before-batch-4) |
-| 4–6 | Not started (awaiting review of §10) | — | — |
+| DEF-028 implementation | **In progress, not complete.** Frontend 19/19 acceptance tests pass; backend B1–B4 merged on `main` (PR #5, `404a45b`); real-backend acceptance (A17) **passed in a local controlled environment**. 12 clean browser runs outstanding | 11–12 Dec 2026 | [§10.5](#105-current-status-12-dec-2026) |
+| 4–6 | Not started (after DEF-028) | — | — |
 
 **Batch 0 deviations from this plan (for review):**
 1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.
@@ -434,7 +435,7 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 
 ## 10. DEF-028 and role changes: approach and acceptance criteria (for review before Batch 4)
 
-Status: **documented, not built.** The contract is in `contract.ts` (`@pending`), the service-layer interface in `src/lib/counts/review.ts` (stub), and the acceptance tests are written as expected failures. Implementation starts only after this section is reviewed, and Batch 4 after that.
+Status (12 Dec 2026): **implemented, not complete.** Frontend built against the demo backend; backend B2–B4 in an open PR. See **§10.5** for exactly what is and is not verified. (Originally: documented, not built; the contract in `contract.ts` (`@pending`), the service-layer interface in `src/lib/counts/review.ts` (stub), acceptance tests as expected failures.)
 
 ### 10.1 Owner's decisions (7 Dec 2026)
 
@@ -557,3 +558,50 @@ FE-13 stays IMPLEMENTED until all of the above hold.
 ### 10.4 Backend work and remaining points
 
 The backend work is planned in five batches (B1 refresh, B2 permissions and D-012 amendment, B3 migration, B4 endpoints, B5 OpenAPI, client and docs) in [DEF028_BACKEND_IMPLEMENTATION_PLAN.md](DEF028_BACKEND_IMPLEMENTATION_PLAN.md). Starting point: backend `origin/staging` at `885353b` (re-checked 7 Dec 2026). That document also lists the remaining inconsistencies between the repositories and the four remaining decisions.
+
+### 10.5 Current status (12 Dec 2026)
+
+DEF-028 is **not complete and not production-ready**: one completion item (12 consecutive clean browser runs) is outstanding. Real-backend acceptance (A17) **passed in a local, controlled environment**; nothing has been verified on staging or production.
+
+**Frontend** (working tree, not committed)
+- Implemented against the demo backend (11 Dec 2026): service layer (`src/lib/counts/review.ts`), demo backend endpoints, count screen (send for review; review list and panel with confirm, return and stale acknowledgement), `count.request_review`, renewal applies role and permissions.
+- **19/19 DEF-028 acceptance tests pass** as normal tests. One deviation from "bodies unchanged" (item 1 below), approved by the owner: **AUD-COUNT-10b**'s set-up now picks a product with no stock movement since the counting time; its assertions are unchanged.
+- Full unit suite: **245 passed, 0 failed, 1 expected failure (DEF-011, unrelated, Batch 5), 9 skipped** (the 8 opt-in real-backend tests, skipped unless configured, and one other). Lint and typecheck pass.
+- A10 browser test written (`e2e/count-review.demo.spec.ts`, 2 tests) and passing on the demo build. It signs in with the demo build's buttons, so it does not run against a real backend.
+- **12 consecutive clean full browser runs: not achieved (outstanding).** The criterion (complete suite, retries off) does not specify a worker count. Evidence: [`browser-stability.txt`](remediation-evidence/def-028/browser-stability.txt).
+  - **1 worker:** 5 consecutive complete runs, all clean (44/44 each). Five, not twelve.
+  - **4 workers (kept separate):** 2 of 10 valid complete runs clean; intermittent failures in the push-permission, `sw-control`, staff-deactivation and offline-refresh tests, none in DEF-028's tests and none reproduced in isolation except `sw-control` under load. No product defect found.
+  - **Date-dependent test data:** the "1 to check" failure in `smoke.demo` and `offline-navigation` depends on the seeded stock of the first favourite, which cannot oversell on 12 Dec, so runs that day do not show it is gone.
+
+**Real-backend acceptance (A17), 12 Dec 2026: passed, local controlled environment.** Evidence: [`remediation-evidence/def-028/staging-suite.txt`](remediation-evidence/def-028/staging-suite.txt).
+- Backend `main` at `404a45b` (PR #5 merge), isolated PostgreSQL 17 (no shared, staging or production database), migrations 0001–`0009_count_review` applied by the backend migrator, non-superuser runtime role, two provisioned `DEF028 TEST` shops.
+- `tests/staging/def028.staging.test.ts`: **7 passed, 0 skipped**. Its session switching was fixed first: it restored a spent refresh token, which the backend correctly refused as token reuse (test-harness defect; product and assertions unchanged).
+- `tests/staging/def028-outbox.staging.test.ts` (new): **1 passed**. A count queued offline stays held while a manager and another attendant sign in and sync, is sent only when its counter signs in again, under the counter's identity, and the manager then confirms it (counter kept, manager recorded).
+- Database checks: counter and confirmer kept, counting time kept, at most one count event per review line, nothing in the other shop. No 5xx; every 4xx was an asserted case.
+- Regression: backend unit 467/467 and integration 727/727 at `404a45b` (one intermittent failure in a pre-existing sync test on the first run, 727/727 on re-run); production build pointed at the local backend: production browser test passed.
+
+**Backend** (`descmd1/Neo-lab-backend`)
+- **B1** merged on `main` (PRs #3, #4). **B2–B4** merged on `main` through **PR #5** (merge commit `404a45b`, 11 Dec 2026; CI `verify` passed).
+  - Includes `count.request_review` (D-012 amended as D-067), migration `0009_count_review`, the five `/stock/counts` endpoints, variance restricted to owners and managers (403 for attendants), and audit records for refused attendant confirm and return attempts.
+- **Changes from the original backend plan** (owner's decisions, 11 Dec 2026):
+  - built on and merged into **`main`**, not `staging`;
+  - `0009_count_review` is valid for `main`'s migration history: no persistent database had applied `staging`'s `0009`/`0010` (checked 11 Dec 2026). **Staging reconciliation is deferred**; before `staging` is merged, its `0009`/`0010` must be ordered or renumbered;
+  - variance is owner/manager only, instead of "attendants their own" (the frontend does not call it);
+  - added in review: long labels are shortened to 200 characters, a racing retry returns the stored review, client event ids of UUID version 5 are reserved for the server. **Known limitation:** at most 1,000 lines per count.
+- Not deployed anywhere yet. B5 (staging test shops, R12) not done.
+
+**Completion definition (§10.3), item by item**
+
+| # | Item | Status |
+|---|---|---|
+| 1 | 19 DEF-028 tests pass as normal tests | **Done** (AUD-COUNT-10b set-up changed with owner approval, assertions unchanged) |
+| 2 | A10 browser test | **Done** (demo build) |
+| 3 | 12 consecutive clean browser-suite runs | **Outstanding** (5 consecutive clean with 1 worker; 4 workers unstable) |
+| 4 | Real-backend suite passes (A17) | **Done in a local controlled environment** (7 passed, 0 skipped; plus the outbox test). Not run on staging or production |
+| 5 | Security requirements unchanged | **Verified against the real backend** in that environment: cross-user, cross-role, cross-business, no duplicate posting, shared-phone attribution |
+| 6 | Lint, typecheck, unit, both builds | **Done** (frontend) |
+
+**Next steps**
+1. Complete the browser stability requirement (12 consecutive clean runs).
+2. Commit the frontend DEF-028 work (not yet committed).
+3. When a backend is deployed: run the same opt-in suites against it (B5 test shops, R12).

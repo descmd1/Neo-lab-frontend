@@ -7,8 +7,9 @@ import {
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
   type PushEventsResponse, type ReportQuery, type ReportSummary, type Role, type Session, type StockEvent,
-  type StockLevel, type Supplier,
+  type StockLevel, type Supplier, type CountReviewLine, type CountStaleReason, type CountEvent,
 } from '../contract';
+import { fromDecimalString, isDecimalString, toDecimalString } from '../../domain/decimal';
 import { allBatches, project, type ProjectionState, stockLevels } from '../../domain/projection';
 import { buildReport, toCsv } from '../../domain/reports';
 import { computeAlerts } from '../../domain/alerts';
@@ -42,7 +43,18 @@ interface ServerMeta {
   seededFor: string;
   /** FE-04.5: records of unsent changes thrown away on shared phones (POST /audit/device-records, pending) */
   auditRecords?: DeviceAuditRecord[];
+  /** DEF-028: counts sent for review (POST /stock/counts), stored as received; staleness is computed on read */
+  countReviews?: CountReview[];
 }
+
+/**
+ * DEF-028 stale-count policy: the server's ONE central setting (backend COUNT_REVIEW_STALE_AFTER_HOURS = 24),
+ * returned in every review as `staleThresholdHours`. The phone has no copy.
+ */
+export const COUNT_REVIEW_STALE_AFTER_HOURS = 24;
+
+/** Who is calling, as the server sees them (from the token). */
+export interface Actor { id: string; name: string; role: Role }
 
 class MockDb extends Dexie {
   meta!: Table<ServerMeta, string>;
@@ -223,12 +235,37 @@ export class MockServer {
 
   // ---------------- mutations ----------------
 
-  async applyMutation(mutationId: string, mut: Mutation, role: Role, userId?: string): Promise<void> {
+  async applyMutation(mutationId: string, mut: Mutation, role: Role, userId?: string, actor?: Actor): Promise<void> {
     return this.exclusive(async () => {
       await this.load();
       const m = this.meta!;
       if (m.mutationIds.includes(mutationId)) return; // idempotent
-      if (mut.kind === 'count.submit_for_review') throw notBuilt();
+      if (mut.kind === 'count.submit_for_review') {
+        if (!actor) throw new ApiError(401, 'unauthorized', 'Not signed in.');
+        const r = mut.review;
+        // The counter is the token's user: a request naming anyone else is refused, never re-attributed.
+        if (r.countedByUserId !== actor.id) throw new ApiError(403, 'user_mismatch', 'A count can only be sent for review by the person who made it.');
+        if (r.businessId !== this.business.id) throw new ApiError(403, 'wrong_business', 'This count belongs to a different shop.');
+        const reviews = (m.countReviews ??= []);
+        if (!reviews.some((x) => x.id === r.id)) { // same count twice = the same review
+          const products = new Set(m.products.map((p) => p.id));
+          if (!r.lines.length) throw new ApiError(400, 'empty_count', 'A count needs at least one counted item.');
+          for (const l of r.lines) {
+            if (!products.has(l.productId)) throw new ApiError(422, 'unknown_product', 'Product does not exist on the server.');
+            if (![l.countedQty, l.countedBase, l.expectedBase].every(isDecimalString)) throw new ApiError(400, 'bad_quantity', 'Quantities must be decimal strings with at most 6 decimal places.');
+            if (fromDecimalString(l.countedBase) < 0) throw new ApiError(400, 'bad_quantity', 'A counted quantity cannot be negative.');
+            if (Number.isNaN(Date.parse(l.countedAt))) throw new ApiError(400, 'bad_timestamp', 'Missing or invalid counting time.');
+          }
+          reviews.push({
+            id: r.id, businessId: this.business.id, status: 'awaiting_confirmation', countedBy: { id: actor.id, name: actor.name },
+            deviceId: r.deviceId, scope: r.scope, label: r.label, startedAt: r.startedAt, submittedAt: r.submittedAt,
+            lines: r.lines.map(({ changesSinceCount: _c, ...l }) => l),
+          });
+        }
+        m.mutationIds.push(mutationId);
+        await this.save();
+        return;
+      }
       if (mut.kind === 'audit.record') {
         const r = mut.record;
         if (userId && r.byUserId !== userId) throw new ApiError(403, 'forbidden', 'An audit record must come from the person who made it.');
@@ -412,6 +449,115 @@ export class MockServer {
     return toCsv(rows);
   }
 
+  // ---------------- stock count review (DEF-028) ----------------
+
+  /** A review as the API returns it: awaiting ones carry the server-computed staleness and changes since counting. */
+  private present(r: CountReview, now = Date.now()): CountReview {
+    const out: CountReview = { ...r, staleThresholdHours: COUNT_REVIEW_STALE_AFTER_HOURS };
+    if (r.status !== 'awaiting_confirmation') return out;
+    const reasons: CountStaleReason[] = [];
+    const earliest = Math.min(...r.lines.map((l) => Date.parse(l.countedAt)));
+    if (now - earliest > COUNT_REVIEW_STALE_AFTER_HOURS * 3_600_000) reasons.push('age_threshold_exceeded');
+    let moved = false;
+    out.lines = r.lines.map((l): CountReviewLine => {
+      const t = Date.parse(l.countedAt);
+      const after = this.events.filter((e) => e.productId === l.productId && Date.parse(e.occurredAt) > t);
+      if (after.length) moved = true;
+      let sales = 0;
+      let other = 0;
+      let last = '';
+      for (const e of after) {
+        if (e.type === 'sale') sales += e.payload.qtyBase;
+        else if (e.type === 'sale_void') { const v = this.events.find((x) => x.id === e.payload.saleEventId); if (v?.type === 'sale') sales -= v.payload.qtyBase; }
+        else if (e.type === 'adjustment') other += Math.abs(e.payload.qtyBaseDelta);
+        else if (e.type === 'count') other += 0; // a later count: a movement, no quantity of its own
+        else other += e.payload.qtyBase;
+        if (e.occurredAt > last) last = e.occurredAt;
+      }
+      return { ...l, changesSinceCount: { salesBase: toDecimalString(sales), otherMovementsBase: toDecimalString(other), movementCount: after.length, ...(last ? { lastMovementAt: last } : {}) } };
+    });
+    if (moved) reasons.push('stock_movement_detected');
+    out.stale = reasons.length > 0;
+    out.staleReasons = reasons;
+    return out;
+  }
+
+  /** Owner/manager: the shop's reviews. Attendant: their own only. (One server per shop: another shop sees none.) */
+  async listCountReviews(actor: Actor, status?: CountReviewStatus): Promise<CountReview[]> {
+    await this.load();
+    return (this.meta!.countReviews ?? [])
+      .filter((r) => r.businessId === this.business.id && (actor.role !== 'attendant' || r.countedBy.id === actor.id) && (!status || r.status === status))
+      .map((r) => this.present(r));
+  }
+
+  /** 404 for another shop's review, and for an attendant asking for someone else's (no existence leak). */
+  async getCountReview(id: string, actor: Actor): Promise<CountReview> {
+    await this.load();
+    return this.present(this.findReview(id, actor));
+  }
+
+  private findReview(id: string, actor: Actor): CountReview {
+    const r = (this.meta!.countReviews ?? []).find((x) => x.id === id && x.businessId === this.business.id);
+    if (!r || (actor.role === 'attendant' && r.countedBy.id !== actor.id)) throw new ApiError(404, 'not_found', 'Count not found.');
+    return r;
+  }
+
+  /**
+   * Needs count.submit (owner/manager). Writes one count event per line (author = confirmer, countedByUserId =
+   * counter, occurredAt = when the line was counted) with deterministic ids, once. Confirmed again: unchanged.
+   * Returned: 409. Stale without acknowledgement: 409 stale_count_unacknowledged.
+   */
+  async confirmCountReview(id: string, actor: Actor, req: CountConfirmRequest): Promise<CountReview> {
+    if (actor.role === 'attendant') throw new ApiError(403, 'forbidden', 'Only the owner or a manager can confirm a count.');
+    return this.exclusive(async () => {
+      await this.load();
+      const r = this.findReview(id, actor);
+      if (r.status === 'confirmed') return this.present(r);
+      if (r.status === 'returned') throw new ApiError(409, 'count_returned', 'This count was sent back and cannot be confirmed.');
+      const shown = this.present(r);
+      if (shown.stale && req.acknowledgeChangesSinceCount !== true) {
+        throw new ApiError(409, 'stale_count_unacknowledged', 'Stock changed since this count was made, or it is old. Check the changes and confirm again.');
+      }
+      const products = new Map(this.meta!.products.map((p) => [p.id, p]));
+      const fresh: CountEvent[] = r.lines.map((l): CountEvent => ({
+        id: `count-${r.id}-${l.productId}`, type: 'count', businessId: this.business.id, productId: l.productId, deviceId: 'server', userId: actor.id, occurredAt: l.countedAt,
+        payload: { countSessionId: r.id, countedByUserId: r.countedBy.id, expectedBase: fromDecimalString(l.expectedBase), countedBase: fromDecimalString(l.countedBase), unitId: l.unitId, countedQty: fromDecimalString(l.countedQty) },
+      })).filter((e) => !this.eventIds.has(e.id) && products.has(e.productId));
+      if (fresh.length) {
+        await this.db.events.bulkAdd(fresh);
+        this.events.push(...fresh);
+        fresh.forEach((e) => { this.eventIds.add(e.id); this.touch(`s:${e.productId}`); });
+        this.state = project(this.events);
+        this.reconcileStockConflicts();
+      }
+      r.status = 'confirmed';
+      r.confirmedBy = { id: actor.id, name: actor.name };
+      r.confirmedAt = new Date().toISOString();
+      r.eventIds = r.lines.map((l) => `count-${r.id}-${l.productId}`);
+      await this.save();
+      return this.present(r);
+    });
+  }
+
+  /** Needs count.submit. Sends a count back with a reason; nothing is written to stock. */
+  async returnCountReview(id: string, actor: Actor, req: CountReturnRequest): Promise<CountReview> {
+    if (actor.role === 'attendant') throw new ApiError(403, 'forbidden', 'Only the owner or a manager can send a count back.');
+    const reason = req.reason?.trim();
+    if (!reason) throw new ApiError(400, 'reason_required', 'Say why the count is being sent back.');
+    return this.exclusive(async () => {
+      await this.load();
+      const r = this.findReview(id, actor);
+      if (r.status === 'returned') return this.present(r);
+      if (r.status === 'confirmed') throw new ApiError(409, 'count_confirmed', 'This count was already confirmed.');
+      r.status = 'returned';
+      r.returnedBy = { id: actor.id, name: actor.name };
+      r.returnedAt = new Date().toISOString();
+      r.returnReason = reason;
+      await this.save();
+      return this.present(r);
+    });
+  }
+
   /** Tests / activity (Batch 4): device audit records received. */
   async auditRecords(): Promise<DeviceAuditRecord[]> {
     await this.load();
@@ -505,7 +651,7 @@ export class MockApiClient implements ApiClient {
     return this.net(async () => {
       const { u, server } = await this.who();
       if (getNetworkSim().refuseWrites && m.kind !== 'audit.record') throw new ApiError(422, 'demo_refused', 'Refused by the demo server (test switch).');
-      return server.applyMutation(id, m, u.role, u.id);
+      return server.applyMutation(id, m, u.role, u.id, actorOf(u));
     });
   }
   pull(cursor: string | null) {
@@ -522,11 +668,11 @@ export class MockApiClient implements ApiClient {
   listAlerts() { return this.net(async () => { const { server } = await this.who(); return server.alerts(); }); }
   subscribePush(req: PushSubscriptionRequest) { return this.net(async () => { const { u } = await this.who(); return this.auth.subscribePush(u, req); }); }
   unsubscribePush(req: PushUnsubscribeRequest) { return this.net(async () => { const { u } = await this.who(); return this.auth.unsubscribePush(u, req.endpoint); }); }
-  // DEF-028 stock count review: contract defined, NOT built yet (awaiting review of the approach). Always 501.
-  listCountReviews(_q?: { status?: CountReviewStatus }): Promise<CountReview[]> { return this.net(async () => { throw notBuilt(); }); }
-  getCountReview(_id: string): Promise<CountReview> { return this.net(async () => { throw notBuilt(); }); }
-  confirmCountReview(_id: string, _req: CountConfirmRequest): Promise<CountReview> { return this.net(async () => { throw notBuilt(); }); }
-  returnCountReview(_id: string, _req: CountReturnRequest): Promise<CountReview> { return this.net(async () => { throw notBuilt(); }); }
+  // DEF-028 stock count review. Who is asking comes from the registry (the token), never from the request.
+  listCountReviews(q: { status?: CountReviewStatus } = {}): Promise<CountReview[]> { return this.net(async () => { const { u, server } = await this.who(); return server.listCountReviews(actorOf(u), q.status); }); }
+  getCountReview(id: string): Promise<CountReview> { return this.net(async () => { const { u, server } = await this.who(); return server.getCountReview(id, actorOf(u)); }); }
+  confirmCountReview(id: string, req: CountConfirmRequest): Promise<CountReview> { return this.net(async () => { const { u, server } = await this.who(); return server.confirmCountReview(id, actorOf(u), req); }); }
+  returnCountReview(id: string, req: CountReturnRequest): Promise<CountReview> { return this.net(async () => { const { u, server } = await this.who(); return server.returnCountReview(id, actorOf(u), req); }); }
   getReportSummary(q: ReportQuery) { return this.net(async () => { const { u, server } = await this.who(); return server.report(q, u.role); }); }
   exportCsv(kind: CsvExportKind, q: ReportQuery) {
     return this.net(async () => { const { u, server } = await this.who(); return new Blob([await server.csv(kind, q, u.role)], { type: 'text/csv;charset=utf-8' }); });
@@ -536,10 +682,7 @@ export class MockApiClient implements ApiClient {
   }
 }
 
-/** DEF-028: the count-review endpoints are defined (contract.ts) but not built in the mock yet. */
-function notBuilt(): ApiError {
-  return new ApiError(501, 'not_implemented', 'Stock count review (DEF-028) is not built yet.');
-}
+const actorOf = (u: MockUser): Actor => ({ id: u.id, name: u.name, role: u.role });
 
 export function demoSession(role: Role): Session {
   const user = DEMO_USERS.find((u) => u.role === role) ?? DEMO_USERS[0];

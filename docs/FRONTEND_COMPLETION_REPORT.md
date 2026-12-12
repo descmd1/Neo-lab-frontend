@@ -823,3 +823,21 @@ Still **documented, not built**:
   - the staging suite passes (A17, 7 passed, 0 skipped);
   - the cross-user, cross-role, cross-business and no-duplicate-posting requirements still hold.
 
+### Update: DEF-028 implemented against the demo backend; backend PR open (11–12 Dec 2026)
+
+**Not complete and not verified against a real backend.** Full status, deviations and next steps: [plan §10.5](FRONTEND_REMEDIATION_PLAN.md#105-current-status-12-dec-2026).
+- **Frontend:** built against the demo backend. **19/19 DEF-028 acceptance tests pass**; AUD-COUNT-10b's set-up (not its assertions) was changed with the owner's approval. Full unit suite 245 passed, 0 failed, 1 expected failure (DEF-011, unrelated), 8 skipped. Lint, typecheck and both builds pass. A10 browser test written and passing. FE-13 stays **IMPLEMENTED**.
+- **Browser stability:** 12 consecutive clean full runs **not achieved** (1 of the last 4 clean; the failures were outside DEF-028, one of them also failing on the unchanged code).
+- **Backend:** B1 merged on `main`; B2–B4 committed (`bd08447`) in **PR #5 to `main`, open and not merged**, CI `verify` passed; 467 unit and 727 integration tests pass on throwaway PostgreSQL. No deployed backend tested; staging reconciliation deferred.
+
+### Update: DEF-028 real-backend acceptance (A17) in a local controlled environment (12 Dec 2026)
+
+- Backend PR #5 is **merged** into `main` (merge commit `404a45b`).
+- Against that commit, run locally with an isolated database, the backend's own migrations and two provisioned test shops: the committed real-backend suite **7 passed, 0 skipped**, and the new outbox test (a held count through the real outbox and sync) **1 passed**. The suite's session switching was fixed first (it restored a spent refresh token, which the backend correctly refused).
+- **Local and controlled only**: not staging, not production. Evidence: [`remediation-evidence/def-028/`](remediation-evidence/def-028/staging-suite.txt).
+- DEF-028 is still **not complete**: 12 consecutive clean browser runs are outstanding ([plan §10.5](FRONTEND_REMEDIATION_PLAN.md#105-current-status-12-dec-2026)).
+
+### Update: browser stability (12 Dec 2026)
+
+- The 12-consecutive-run item is **still outstanding**. With **1 worker**, 5 consecutive complete runs were clean (44/44); with **4 workers**, 2 of 10 valid runs were clean, with intermittent failures outside DEF-028. A date-dependent seed makes one older failure invisible on 12 Dec. Details: [`browser-stability.txt`](remediation-evidence/def-028/browser-stability.txt).
+

@@ -12,6 +12,8 @@ import { baseUnit, formatInBestUnit, formatQty, parseQuantity, round4 } from '@/
 import { relativeTime } from '@/lib/domain/dates';
 import { useCan, useLive, useLocalView, useSession } from '@/lib/hooks';
 import { submitCount } from '@/lib/sync/actions';
+import { sendCountForReview } from '@/lib/counts/review';
+import { CountReviews } from '@/components/CountReviews';
 import type { LocalView } from '@/lib/sync/local-stock';
 
 /**
@@ -41,7 +43,7 @@ function StartCount({ view, preselect }: { view: LocalView; preselect: string | 
   const [scope, setScope] = useState<'full' | 'partial'>(preselect ? 'partial' : 'full');
   const [cats, setCats] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>(preselect ? [preselect] : []);
-  const past = useLive(async () => (await db().counts.where('status').equals('submitted').reverse().sortBy('submittedAt')).filter((c) => c.userId === session?.user.id), [session?.user.id]);
+  const past = useLive(async () => (await db().counts.where('status').equals('submitted').reverse().sortBy('submittedAt')).filter((c) => c.userId === session?.user.id && !c.sentForReviewAt), [session?.user.id]);
   const categories = useMemo(() => [...new Set(view.products.map((p) => p.category))].sort(), [view]);
 
   const chosen = scope === 'full'
@@ -87,6 +89,8 @@ function StartCount({ view, preselect }: { view: LocalView; preselect: string | 
       <Button size="lg" block disabled={!chosen.length} onClick={start} data-testid="start-count">
         Start counting {chosen.length} {chosen.length === 1 ? 'item' : 'items'}
       </Button>
+
+      <CountReviews products={view.products} />
 
       {!!past?.length && (
         <section>
@@ -228,6 +232,8 @@ function Review({ session, products, view, done, onBack, onDone }: { session: Co
   const toast = useToast();
   const canCost = useCan('viewCost');
   const canSubmit = useCan('submitCount');
+  const canRequest = useCan('requestCountReview');
+  const [sent, setSent] = useState(false);
   const currency: CurrencyCode = useSession()?.business.currency ?? 'NGN';
   const [busy, setBusy] = useState(false);
   const lines = Object.values(session.lines);
@@ -250,9 +256,23 @@ function Review({ session, products, view, done, onBack, onDone }: { session: Co
     onDone();
   };
 
+  // DEF-028: attendants send their count for an owner or manager to confirm. Queued under the counter; stock unchanged.
+  const sendForReview = async () => {
+    setBusy(true);
+    try {
+      await sendCountForReview(session.id);
+      setSent(true);
+      toast({ text: 'Count sent for review. An owner or manager will confirm it.' });
+      onDone();
+    } catch (e) {
+      toast({ text: (e as Error).message, tone: 'danger' });
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-4 lg:max-w-4xl">
-      <PageHeader title={done ? 'Count saved' : 'Check the differences'} sub={session.label} />
+      <PageHeader title={done ? (sent ? 'Count sent for review' : 'Count saved') : 'Check the differences'} sub={session.label} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <Stat label="Counted" value={lines.length} sub={uncounted ? `${uncounted} not counted — left as they are` : 'Every item'} />
         <Stat label="Different" value={different.length} tone={different.length ? 'warn' : undefined} sub={`${lines.length - different.length} matched`} />
@@ -289,11 +309,14 @@ function Review({ session, products, view, done, onBack, onDone }: { session: Co
       ) : (
         <div className="flex gap-3">
           <Button variant="secondary" size="lg" onClick={onBack} className="flex-1">Keep counting</Button>
-          <Button size="lg" onClick={confirm} disabled={busy || !canSubmit} className="flex-[2]" data-testid="confirm-count">Confirm count</Button>
+          {canSubmit
+            ? <Button size="lg" onClick={confirm} disabled={busy} className="flex-[2]" data-testid="confirm-count">Confirm count</Button>
+            : <Button size="lg" onClick={sendForReview} disabled={busy || !canRequest} className="flex-[2]" data-testid="send-for-review">Send for review</Button>}
         </div>
       )}
-      {!done && !canSubmit && <p className="text-center text-sm font-medium text-warn-600">Only an owner or manager can confirm a count. Your count is saved on this phone: ask them to sign in here and confirm it.</p>}
-      {!done && <p className="text-center text-xs text-ink-faint">Confirming sets stock to what you counted. Sales made after you counted an item still count.</p>}
+      {!done && !canSubmit && <p className="text-center text-sm font-medium text-warn-600">Only an owner or manager can confirm a count. Send it for review: it is sent under your name, and stock changes only when they confirm it.</p>}
+      {done && sent && <p className="text-center text-sm text-ink-soft" data-testid="sent-for-review-note">It is sent the next time this phone is online. You can follow it under “Counts sent for review”.</p>}
+      {!done && canSubmit && <p className="text-center text-xs text-ink-faint">Confirming sets stock to what you counted. Sales made after you counted an item still count.</p>}
     </div>
   );
 }

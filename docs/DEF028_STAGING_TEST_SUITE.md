@@ -5,7 +5,8 @@
 | File | `tests/staging/def028.staging.test.ts` |
 | Purpose | Exercise the **real** backend DEF-028 endpoints (`/stock/counts…`) and the refresh permissions (backend batch B1) from the frontend's `HttpApiClient`, including authorization failures |
 | Default | **Skipped.** The normal `npm test` run, the browser suite and CI do not run it, and the frontend's default integration target is unchanged (owner's decision, 7 Dec 2026). Everyday frontend tests keep using the demo backend |
-| Status | Written against the agreed contract; **cannot pass until backend B1–B4 are on `staging`** |
+| Status | **Passed on 12 Dec 2026 against a local controlled backend** (`main` at `404a45b`, isolated database, provisioned test shops): 7 passed, 0 skipped, plus the outbox test (1 passed). Not run on staging or production. Evidence: [`remediation-evidence/def-028/staging-suite.txt`](remediation-evidence/def-028/staging-suite.txt). The owner accepted a local, controlled backend as the A17 environment |
+| Second file | `tests/staging/def028-outbox.staging.test.ts`: a held count through the phone's real outbox, sync engine and HttpApiClient (same variables and safety rules) |
 
 ## What it needs (all required; otherwise every test is skipped)
 
@@ -42,6 +43,7 @@ Credentials are passed as environment variables for one run only. Never commit t
 | Return | A returned count can't be confirmed (409); the counter sees the reason (A5) |
 | Stale by movement | A sale after counting → `stock_movement_detected`; 409 `stale_count_unacknowledged` without acknowledgement; confirmed with it (A14) |
 | Stale by age | A count older than the threshold → `age_threshold_exceeded`, reported separately (A14) |
+| Held count (outbox file) | Queued offline under the attendant; not sent while a manager and another attendant sign in and sync; sent under the counter when they return; the manager confirms it, counter kept (A6.1–A6.5) |
 
 ## How to run
 
