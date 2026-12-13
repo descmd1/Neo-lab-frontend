@@ -2,11 +2,16 @@
 import Link from 'next/link';
 import { useEffect, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { api, loadDevTools } from '@/lib/api';
-import { ApiError, NetworkError, type CurrencyCode } from '@/lib/api/contract';
-import { signIn } from '@/lib/auth/account';
+import { ApiError, NetworkError, type CurrencyCode, type Session } from '@/lib/api/contract';
 import { toInternationalPhone } from '@/lib/domain/auth';
 import { Button, Card, cx, Field, inputCls } from './ui';
 import { IconCheck } from './icons';
+
+/**
+ * Signing in sets up the phone's data (src/lib/auth/account.ts: database, sync). It is loaded when the person signs
+ * in, not with the screen, so the first visit stays light (Batch 6, FE-20.1).
+ */
+const signIn = async (session: Session) => (await import('@/lib/auth/account')).signIn(session);
 
 /**
  * FE-05: sign in, create a business (invite-only: needs a registration code from the platform

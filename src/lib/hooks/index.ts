@@ -2,7 +2,7 @@
 import { liveQuery } from 'dexie';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Role } from '../api/contract';
-import { can, getAuthState, getSession, onSessionChange, type AuthState, type Permission, type SessionProfile } from '../auth/session';
+import { can, getAuthState, onSessionChange, type AuthState, type Permission } from '../auth/session';
 import { db, kvGet } from '../db/local-db';
 import { CLOCK_SKEW_KEY, type ClockSkew } from '../sync/clock';
 import { getSyncStatus, onSyncStatus, type SyncStatus } from '../sync/engine';
@@ -24,11 +24,8 @@ export function useLocalView(): LocalView | undefined {
   return useLive(loadLocalView);
 }
 
-const serverSession = () => null;
-/** The signed-in person and business (no tokens). */
-export function useSession(): SessionProfile | null {
-  return useSyncExternalStore(onSessionChange, getSession, serverSession);
-}
+import { useSession } from './session';
+export { useSession };
 
 /** signed-out / active (server session confirmed) / unconfirmed (working on data on this phone) / expired. */
 export function useAuthState(): AuthState {
