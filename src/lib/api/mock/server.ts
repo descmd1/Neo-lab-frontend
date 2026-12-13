@@ -476,7 +476,7 @@ export class MockServer {
     const r = await this.report(q, role);
     const rows: unknown[][] = [
       ['Weekly summary', `${r.from} to ${r.to}`], [],
-      ['Sales', money(r.salesMinor)], ['Number of sales', r.salesCount], ['Cost of goods sold', money(r.costOfSalesMinor)],
+      ['Sales', money(r.salesMinor)], ['Number of sales', r.salesCount], ['Cost of what you sold', money(r.costOfSalesMinor)],
       ['Profit on goods sold', money(r.grossProfitMinor)], ['Profit %', r.marginPct], ['Waste (at cost)', money(r.wasteValueMinor)], ['Stock value (at cost)', money(r.stockValueMinor)], [],
       ['Top sellers', 'Quantity', 'Unit', 'Sales'], ...r.topSellers.map((t) => [t.name, t.qtyBase, t.baseUnitName, money(t.salesMinor)]), [],
       ['Waste by reason', 'Times', 'Value'], ...r.wasteByReason.map((w) => [w.reason, w.count, money(w.valueMinor)]), [],

@@ -127,7 +127,7 @@ function WriteOffForm({ view, preselect, initialReason, initialMode }: { view: L
                 );
               })}
             </ul>
-            <p className="mt-1 text-xs text-ink-faint">What you throw away comes off the earliest batch.</p>
+            <p className="mt-1 text-xs text-ink-faint">What you throw away comes off the oldest stock first.</p>
           </div>
         )}
 
