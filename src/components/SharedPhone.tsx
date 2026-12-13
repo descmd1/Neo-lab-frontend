@@ -10,7 +10,7 @@ const KIND: Record<string, [string, string]> = {
   sale: ['sale', 'sales'], sale_void: ['undone sale', 'undone sales'], stock_in: ['delivery', 'deliveries'],
   spoilage: ['thrown-away item', 'thrown-away items'], adjustment: ['stock fix', 'stock fixes'], count: ['counted item', 'counted items'],
   'product.create': ['new product', 'new products'], 'product.update': ['product change', 'product changes'],
-  'product.delete': ['deleted product', 'deleted products'], 'units.replace': ['units change', 'units changes'],
+  'product.delete': ['deleted product', 'deleted products'], 'products.createMany': ['set of new products', 'sets of new products'], 'units.replace': ['units change', 'units changes'],
   'supplier.upsert': ['supplier change', 'supplier changes'], 'po.upsert': ['order change', 'order changes'],
   'audit.record': ['note about thrown-away changes', 'notes about thrown-away changes'],
 };

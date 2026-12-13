@@ -125,6 +125,6 @@ function kindOnly(e: ActivityEntry): ActivityEntry {
 
 const KIND_ONLY: Partial<Record<ActivityKind, string>> = {
   sale: 'A sale', sale_void: 'An undone sale', stock_in: 'A delivery', spoilage: 'Something thrown away', adjustment: 'A stock fix',
-  count: 'A stock count', 'product.create': 'A new product', 'product.update': 'A product change', 'product.delete': 'A deleted product',
+  count: 'A stock count', 'product.create': 'A new product', 'product.update': 'A product change', 'product.delete': 'A deleted product', 'products.createMany': 'New products',
   'units.replace': 'A units change', 'supplier.upsert': 'A supplier change', 'po.upsert': 'An order change', 'count.submit_for_review': 'A count sent for review',
 };

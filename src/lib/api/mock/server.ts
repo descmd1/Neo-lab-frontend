@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { ApiClient, ClientContext } from '../client';
 import {
-  ApiError, NetworkError, SessionExpiredError,
+  ApiError, NetworkError, SessionExpiredError, PRODUCTS_BULK_MAX,
   type ActivityPage, type ActivityQuery, type AcceptInviteInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
@@ -304,6 +304,19 @@ export class MockServer {
           const p: ProductWithUnits = { ...mut.product, id: mut.productId, updatedAt: now, units: mut.product.units.map((u) => ({ ...u, productId: mut.productId })) };
           m.products.push(p);
           this.touch(`p:${p.id}`);
+          break;
+        }
+        case 'products.createMany': {
+          // FE-07.2 (pending POST /products/bulk): all or nothing; a known id is the same product again.
+          if (mut.products.length < 1 || mut.products.length > PRODUCTS_BULK_MAX) throw new ApiError(400, 'bad_request', `Send 1 to ${PRODUCTS_BULK_MAX} products at a time.`);
+          for (const np of mut.products) {
+            if (!np.name?.trim() || np.units.filter((u) => u.isBase).length !== 1) throw new ApiError(422, 'invalid_product', `${np.name || 'A product'} needs a name and exactly one base unit.`);
+          }
+          for (const np of mut.products) {
+            if (m.products.some((x) => x.id === np.id)) continue;
+            m.products.push({ ...np, updatedAt: now, units: np.units.map((u) => ({ ...u, productId: np.id })) });
+            this.touch(`p:${np.id}`);
+          }
           break;
         }
         case 'product.delete': {

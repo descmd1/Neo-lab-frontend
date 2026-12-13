@@ -1,6 +1,7 @@
 import type {
   AdjustmentReason, Mutation, ProductPatch, ProductWithUnits, PurchaseOrder, SaleEvent, SpoilageReason, StockEvent, Supplier, Unit,
 } from '../api/contract';
+import { PRODUCTS_BULK_MAX } from '../api/contract';
 import { can, getSession } from '../auth/session';
 import { CountPermissionError } from '../counts/errors';
 import { db, deviceId, type CountSession } from '../db/local-db';
@@ -153,11 +154,18 @@ export async function createProduct(product: ProductWithUnits): Promise<void> {
   });
 }
 
-/** FE-07: several products in one go (catalogue picker). */
+/**
+ * FE-07.2 (DEF-011): several products in one go (catalogue picker), usable straight away offline. Sent as ONE
+ * `products.createMany` change per PRODUCTS_BULK_MAX products (pending POST /products/bulk), not one per product.
+ */
 export async function createProducts(products: ProductWithUnits[]): Promise<void> {
+  if (!products.length) return;
   const d = db();
   await d.transaction('rw', d.products, d.outbox, async () => {
-    for (const p of products) await createProduct(p);
+    await d.products.bulkAdd(products);
+    for (let i = 0; i < products.length; i += PRODUCTS_BULK_MAX) {
+      await enqueueMutation({ kind: 'products.createMany', products: products.slice(i, i + PRODUCTS_BULK_MAX) });
+    }
   });
 }
 
@@ -202,6 +210,7 @@ export async function retryRejected(seq: number): Promise<void> {
     const entry = await d.outbox.get(seq);
     // A refused new product was removed from the phone (DEF-017); trying again puts it back.
     if (entry?.mutation?.kind === 'product.create') await d.products.put(entry.mutation.product);
+    if (entry?.mutation?.kind === 'products.createMany') await d.products.bulkPut(entry.mutation.products);
     await d.outbox.update(seq, { status: 'pending', lastError: undefined });
   });
   requestSync(0);

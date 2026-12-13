@@ -232,6 +232,9 @@ export interface PushEventsResponse {
  * Non-event changes (catalogue, suppliers, POs) are queued on the device as mutations and
  * replayed in order when online. Each has a client `mutationId` sent as `Idempotency-Key`.
  */
+/** FE-07.2: most products in one POST /products/bulk (readiness report row 13: ≤ 100). */
+export const PRODUCTS_BULK_MAX = 100;
+
 export type Mutation =
   | { kind: 'units.replace'; productId: UUID; units: Unit[] }
   | { kind: 'product.update'; productId: UUID; patch: ProductPatch }
@@ -239,6 +242,11 @@ export type Mutation =
   | { kind: 'product.create'; productId: UUID; product: ProductWithUnits }
   /** PROPOSED (FE-06), pending agreement with backend: DELETE /products/:id (soft delete, sets deletedAt). */
   | { kind: 'product.delete'; productId: UUID }
+  /**
+   * @pending Backend has not confirmed this endpoint (readiness report §2 row 13): POST /products/bulk (FE-07.2, DEF-011).
+   * Many new products in ONE request (catalogue picker), at most PRODUCTS_BULK_MAX; client-generated ids.
+   */
+  | { kind: 'products.createMany'; products: ProductWithUnits[] }
   /** @pending Backend has not confirmed this endpoint (readiness report §2 row 27): POST /audit/device-records. FE-04.5 */
   | { kind: 'audit.record'; record: DeviceAuditRecord }
   /** DEF-028 (readiness report §2 row 30): POST /stock/counts. Sent only by the person who counted. */
