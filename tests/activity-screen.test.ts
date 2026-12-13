@@ -43,8 +43,13 @@ function deferred() {
   return { pending, fetch };
 }
 
+/** "Load more" until the last page. The demo seed's size depends on the date, so there is no small fixed page count;
+ *  the limit only stops a broken feed from looping forever, and fails the test instead of stopping short. */
 async function loadAll(feed: ActivityFeed) {
-  for (let i = 0; i < 100 && feed.get().next; i++) await feed.loadMore();
+  for (let i = 0; feed.get().next; i++) {
+    if (i >= 10_000) throw new Error('loadAll: still more pages after 10,000 "Load more"');
+    await feed.loadMore();
+  }
 }
 const newestFirst = (list: ActivityEntry[]) => list.every((e, i) => i === 0 || list[i - 1].at > e.at || (list[i - 1].at === e.at && list[i - 1].id > e.id));
 
