@@ -5,7 +5,7 @@ import { setApi } from '@/lib/api';
 import { setSession } from '@/lib/auth/session';
 import { LocalDb, setDb } from '@/lib/db/local-db';
 import { setNetworkSim } from '@/lib/api/mock/network';
-import { catalogueTemplates } from '@/lib/api/mock/seed';
+import { catalogueTemplates, seedTemplates } from '@/lib/api/mock/seed';
 import { getCatalogueTemplates } from '@/lib/catalogue';
 import { alreadyStocked, productFromTemplate } from '@/lib/domain/products';
 import { createProducts } from '@/lib/sync/actions';
@@ -70,5 +70,46 @@ describe('catalogue picker (FE-07)', () => {
     expect((await loadLocalView()).products.filter((p) => p.id.startsWith('bulk-'))).toHaveLength(3);
     await pushOutbox();
     expect((await server.pull(null, 'owner')).products.filter((p) => p.id.startsWith('bulk-'))).toHaveLength(3);
+  });
+});
+
+// ---------- FE-07.1 (DEF-011): the proposed catalogue ----------
+
+describe('proposed catalogue (FE-07.1, DEF-011)', () => {
+  it('has at least 30 items, unique keys and names', () => {
+    const t = catalogueTemplates();
+    expect(t.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(t.map((x) => x.key)).size).toBe(t.length);
+    expect(new Set(t.map((x) => x.name.toLowerCase())).size).toBe(t.length);
+  });
+
+  it.each(catalogueTemplates().map((t) => [t.key, t] as const))('%s: exactly one base unit (size 1) and one default sale unit; positive sizes; unique unit names', (_k, t) => {
+    expect(t.units.filter((u) => u.isBase)).toHaveLength(1);
+    expect(t.units.find((u) => u.isBase)!.factor).toBe(1);
+    expect(t.units.filter((u) => u.isDefaultSale)).toHaveLength(1);
+    for (const u of t.units) expect(u.factor, u.name).toBeGreaterThan(0);
+    expect(new Set(t.units.map((u) => u.name)).size).toBe(t.units.length);
+  });
+
+  it('is generated from docs/PROPOSED_CATALOGUE.md (the generated file matches the document)', async () => {
+    const { readFileSync } = await import('node:fs');
+    // @ts-expect-error: plain ES module without types
+    const { parseCatalogue, render, DOC, OUT } = await import('../scripts/catalogue.mjs');
+    const fromDoc = parseCatalogue(readFileSync(DOC, 'utf8'));
+    expect(catalogueTemplates()).toEqual(fromDoc);
+    expect(readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n')).toBe(render(fromDoc));
+  });
+
+  it('keeps the demo shop\'s 18 products exactly as catalogue items (same name, category and units)', () => {
+    const byKey = new Map(catalogueTemplates().map((t) => [t.key, t]));
+    for (const s of seedTemplates()) expect(byKey.get(s.key), s.key).toEqual(s);
+  });
+
+  it('refuses a malformed catalogue row', async () => {
+    // @ts-expect-error: plain ES module without types
+    const { parseCatalogue } = await import('../scripts/catalogue.mjs');
+    const doc = (row: string) => `<!-- catalogue:start -->\n| Key | Name | Category | Units | To confirm |\n|---|---|---|---|---|\n${row}\n<!-- catalogue:end -->`;
+    expect(() => parseCatalogue(doc('| k | N | C | kg=one base sale | |'))).toThrow(/bad unit/);
+    expect(() => parseCatalogue(doc('| k | N | C | | |'))).toThrow(/required/);
   });
 });
