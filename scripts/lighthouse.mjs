@@ -47,7 +47,7 @@ const port = server.address().port;
 
 async function chromePath() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-  try { return (await import('playwright')).chromium.executablePath(); } catch { return undefined; }
+  try { return (await import('@playwright/test')).chromium.executablePath(); } catch { return undefined; }
 }
 
 const chrome = await chromeLauncher.launch({ chromePath: await chromePath(), chromeFlags: ['--headless=new', '--no-sandbox', '--disable-gpu'] });

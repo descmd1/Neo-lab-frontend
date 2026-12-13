@@ -3,6 +3,7 @@ on:
   push: { branches: [main] }
   pull_request:
 jobs:
+  # FE-21.4 (Batch 6): lint, typecheck, unit tests, both builds with the bundle guard, and the browser suite.
   build:
     runs-on: ubuntu-latest
     steps:
@@ -15,6 +16,8 @@ jobs:
       - run: npm test
       # Production build (http mode): fails if over 5 MB or if any mock code, demo data or dev tooling is found.
       - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.invalid
       # Demo build (mock mode) for E2E: also proves the guard's mock markers are real.
       - run: npm run build:demo
       - run: npx playwright install --with-deps chromium
@@ -22,3 +25,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-report, path: playwright-report, retention-days: 7 }
+
+  # FE-20.1 / FE-21.4: Lighthouse on the production build (mobile, simulated 3G, 4x CPU); report kept as an artifact.
+  # The plan's criterion (LCP and TTI < 3 s) is NOT met yet for TTI on simulated 3G
+  # (docs/remediation-evidence/batch-6/lighthouse.md). The job shows that failure but does not block the
+  # workflow; make it blocking (remove continue-on-error) once the criterion is met.
+  lighthouse:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.invalid
+      - run: npx playwright install --with-deps chromium
+      - run: npm run lighthouse
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lighthouse-report, path: lighthouse-report, retention-days: 14 }
