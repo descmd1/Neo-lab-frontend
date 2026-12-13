@@ -52,13 +52,13 @@ Last updated: **after the DEF-027 fix** (7 Dec 2026).
 | FE-15 | Push subscription + alerts centre | **VERIFIED (LOCAL)** (frontend part) | — | Batch 3: alerts centre (current online / saved on this phone offline, with last-check time; read marks per person), bell with unread count, notification settings (explain first; states unsupported / install-needed / not-set-up / blocked / off / on; dismissed note; kinds; turn off), single-flight subscribe/unsubscribe, release on sign-out and switching, service worker shows details only for the signed-in person and shop and de-duplicates by alert id. Unit + E2E with a **stubbed** browser push API. **External: real push delivery on Android Chrome (BE-18).** Endpoints pending |
 | FE-16 | Reports + CSV | IMPLEMENTED | DEF-018 | — |
 | FE-17 | Sync status + conflict review | IMPLEMENTED | — | Batch 3: the pill says "Sending N" only when N changes are actually being sent (it used to say so during a pull); AUD-PILL-01. Conflict resolution in the browser is planned for Batch 6 |
-| FE-18 | Activity log | NOT STARTED | DEF-007 (High) | Batch 4 |
+| FE-18 | Activity log | IN PROGRESS | DEF-007 (High) | Batch 4: FE-18.2 (contract, `getActivity()` **pending**, demo backend) in PR #3, not merged; FE-18.1 `/activity` screen built against the demo backend (not yet reviewed or merged); FE-18.3 not started. `GET /activity` does not exist on the real backend |
 | FE-19 | Empty states, plain-word copy, first-run tips | IN PROGRESS | DEF-014, 018 | — |
 | FE-20 | Performance pass | IN PROGRESS | — | Batch 0 removed mock code from production builds |
 | FE-21 | Playwright E2E + device testing | IN PROGRESS | DEF-008 (High, partly addressed) | Batch 0: ESLint (DEF-009 fixed), Playwright harness, 4 smoke tests. Full suite in Batch 6 |
 | FE-22/23/24 | Recipes, suppliers & POs, locations (P1) | Not in MVP | — | — |
 
-**Counts:** VERIFIED (LOCAL) 5 · IMPLEMENTED 10 · IN PROGRESS 4 · NOT STARTED 1 · BLOCKED 1. (After the DEF-027 fix: FE-03 and FE-09 → VERIFIED (LOCAL) again, after 12 consecutive clean full runs.)
+**Counts:** VERIFIED (LOCAL) 5 · IMPLEMENTED 10 · IN PROGRESS 5 · NOT STARTED 0 · BLOCKED 1. (After the DEF-027 fix: FE-03 and FE-09 → VERIFIED (LOCAL) again, after 12 consecutive clean full runs.)
 
 ### Remediation subtasks
 
@@ -95,7 +95,9 @@ Last updated: **after the DEF-027 fix** (7 Dec 2026).
 | FE-15.3 Service worker: details only for signed-in person + shop; generic otherwise; tag = alert id (no duplicates); click focuses the app | FE-15 | 3 | DEF-006 | **Done** | `tests/service-worker.test.ts` (push block) |
 | Shared alert rules (`computeAlerts`) for mock server and phone | FE-14 | 3 | — | **Done** | AUD-ALRT-01, AUD-ACC-FE14 |
 | Batch 3 follow-up: regression tests for the push read that doesn't wait for the service worker, and for the settings card applying only the latest read | FE-15 | 3 | — | **Done** | AUD-PUSH-12, 12b; E2E "service worker not installed yet", "slow state read…" (before-fix runs fail) |
-| FE-18.1–18.3 | FE-18 | 4 | DEF-007 | Not started | — |
+| FE-18.1 `/activity` screen: newest first, "Load more" (API page links, no duplicates), filters for product, person and type (a filter change starts again from the first page; late answers for an older filter are dropped), who / what / product / quantity / when, value only with the effective `viewCost` (`cost.view`), loading, empty, error (Try again) and offline states; "Activity" in More | FE-18 | 4 | DEF-007 | **Built, awaiting review** (branch `feat/fe-18-1-activity-screen` on FE-18.2; demo backend only) | `tests/activity-screen.test.ts` (22); `e2e/activity.demo.spec.ts` (5) |
+| FE-18.2 Activity contract, `getActivity()` (pending), demo backend | FE-18 | 4 | DEF-007 | In PR #3 (not merged) | `tests/activity.test.ts` (18) |
+| FE-18.3 "On this phone, not sent yet" and discard records | FE-18 | 4 | — | Not started | — |
 | FE-07.1–07.3, FE-02.1, FE-19.1–19.2, FE-06.2/FE-13.2 | various | 5 | DEF-011, 013, 014, 018, 020 | Not started | — |
 | FE-21.3–21.5, FE-10.3, FE-20.1 | FE-21, FE-10, FE-20 | 6 | DEF-008 | Not started | — |
 
