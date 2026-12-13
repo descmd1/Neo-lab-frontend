@@ -514,6 +514,64 @@ export class SessionExpiredError extends ApiError {
   }
 }
 
+// ---------- ACTIVITY LOG (FE-18, DEF-007): PENDING BACKEND CONFIRMATION ----------
+// Owner's decision (Batch 4): activity is SHOP-WIDE. Everyone in the shop (attendants included) sees every entry of
+// their own shop: who did it, what changed, the product, the quantity and when. Financial values (`valueMinor`) are
+// sent only to callers whose effective permissions include `cost.view` (the phone's `viewCost`); the role alone
+// never decides it. No one ever sees another shop's activity. The actor is always the person who made the change,
+// never whoever is signed in when it is read. The same rules apply to filters, pages, offline entries and the
+// shared-phone discard records.
+
+/** What an activity entry records: a stock event, a queued change, or a decision made on the server. */
+export type ActivityKind =
+  | StockEventType
+  | Mutation['kind']
+  | 'conflict.resolve'
+  | 'count.return';
+
+/**
+ * @pending Backend has not confirmed this endpoint (readiness report §2 row 23): one entry of GET /activity.
+ * Money never appears in `summary`; the only financial field is `valueMinor`, absent without `cost.view`.
+ */
+export interface ActivityEntry {
+  /** the event id, or the id of the change or decision */
+  id: UUID;
+  /** when it happened (an event's occurredAt; a change's or decision's server time) */
+  at: ISODateTime;
+  kind: ActivityKind;
+  /** the person who made the change (for a confirmed count: the confirmer) */
+  userId: UUID;
+  userName: string;
+  deviceId?: string;
+  productId?: UUID;
+  productName?: string;
+  /** plain words, no money, e.g. "Sold 2 cup", "Changed units of Garri" */
+  summary: string;
+  /** quantity in `unitName`, where the change has one */
+  qty?: number;
+  unitName?: string;
+  /** a count confirmed by an owner or manager: who did the counting (DEF-028) */
+  countedBy?: { id: UUID; name: string };
+  /** FINANCIAL, only with `cost.view`: sale total, delivery cost, or spoilage at cost, in minor units */
+  valueMinor?: number;
+}
+
+/** @pending (row 23) GET /activity query: filters apply before paging; `before` is the `next` of an earlier page. */
+export interface ActivityQuery {
+  before?: string;
+  /** 1–200, default 50 */
+  limit?: number;
+  productId?: UUID;
+  userId?: UUID;
+  type?: ActivityKind;
+}
+
+/** @pending (row 23) One page of GET /activity, newest first. `next` is absent on the last page. */
+export interface ActivityPage {
+  entries: ActivityEntry[];
+  next?: string;
+}
+
 // ---------- STOCK COUNT REVIEW (DEF-028, FE-13) ----------
 // Status (12 Dec 2026): implemented on backend `main` at 404a45b; verified against a local controlled backend
 // (A17); NOT verified on a deployed staging or production backend.

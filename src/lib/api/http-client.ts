@@ -3,7 +3,7 @@ import { createRenewer, type Renewer } from '../auth/renewal';
 import { getAccessToken, getAuthState, getRefreshStore, getSession, markSessionExpired, setSession } from '../auth/session';
 import {
   ApiError, NetworkError, SessionExpiredError,
-  type AcceptInviteInput, type Alert, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
+  type AcceptInviteInput, type ActivityPage, type ActivityQuery, type Alert, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
   type CostHistoryPoint, type CsvExportKind, type CurrencyCode, type Mutation, type PullResponse, type PushEventsRequest,
   type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type RegisterInput, type ReportQuery,
   type ReportSummary, type Role, type Session, type StaffInvite, type StaffMember, type StaffUpdate,
@@ -43,6 +43,7 @@ import {
  *  PUT    /purchase-orders/:id             PurchaseOrder                             (Idempotency-Key header)
  *  GET    /catalogue/templates             → CatalogueTemplate[]
  *  GET    /alerts                          → Alert[]
+ *  GET    /activity?before&limit&productId&userId&type → ActivityPage (FE-18)                            PENDING
  *  GET    /reports/summary?from&to         → ReportSummary
  *  GET    /reports/export.csv?kind&from&to → text/csv
  *  GET    /suppliers/cost-history?productId&supplierId → CostHistoryPoint[]
@@ -63,6 +64,7 @@ export const PENDING_ENDPOINTS = [
   'DELETE /products/:id',
   'POST /push/subscriptions',
   'DELETE /push/subscriptions',
+  'GET /activity',
 ] as const;
 
 /** Backend token response (register, login, accept-invite, refresh). */
@@ -304,6 +306,13 @@ export class HttpApiClient implements ApiClient {
     return this.request<CountReview>('POST', `/stock/counts/${encodeURIComponent(id)}/confirm`, req, { idempotencyKey: `confirm:${id}` });
   }
   returnCountReview(id: string, req: CountReturnRequest) { return this.request<CountReview>('POST', `/stock/counts/${encodeURIComponent(id)}/return`, req); }
+  /** @pending GET /activity (FE-18): the shop's activity, newest first; valueMinor only with cost.view. */
+  getActivity(q: ActivityQuery = {}) {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v));
+    const qs = p.toString();
+    return this.request<ActivityPage>('GET', `/activity${qs ? `?${qs}` : ''}`);
+  }
   getReportSummary(q: ReportQuery) {
     return this.request<ReportSummary>('GET', `/reports/summary?from=${q.from}&to=${q.to}`);
   }

@@ -1,4 +1,6 @@
 import type {
+  ActivityPage,
+  ActivityQuery,
   Alert,
   CatalogueTemplate,
   Conflict,
@@ -84,6 +86,10 @@ export interface ApiClient {
   confirmCountReview(id: string, req: CountConfirmRequest): Promise<CountReview>;
   /** @pending POST /stock/counts/:id/return: needs count.submit (owner/manager of the same shop). */
   returnCountReview(id: string, req: CountReturnRequest): Promise<CountReview>;
+
+  // activity log (FE-18, DEF-007)
+  /** @pending GET /activity (readiness report §2 row 23): the shop's activity, newest first; `valueMinor` only with cost.view. */
+  getActivity(q?: ActivityQuery): Promise<ActivityPage>;
 
   // reports (FE-16)
   getReportSummary(q: ReportQuery): Promise<ReportSummary>;

@@ -67,6 +67,11 @@ const SERVER_PERMISSIONS: Record<Role, string[]> = {
   attendant: ['sale.record', 'stock.spoilage', 'count.enter', 'count.request_review'],
 };
 
+/** The effective permissions of a role, as GET /me reports them (the demo has no per-person overrides). */
+export function permissionsOf(role: Role): string[] {
+  return [...SERVER_PERMISSIONS[role]];
+}
+
 class MockAuthDb extends Dexie {
   users!: Table<MockUser, string>;
   businesses!: Table<Business, string>;
@@ -132,6 +137,12 @@ export class MockAuth {
   async members(businessId: string): Promise<Array<Pick<User, 'id' | 'name' | 'role'>>> {
     await this.seed();
     return (await this.db.users.where('businessId').equals(businessId).toArray()).filter((u) => u.status === 'active').map(({ id, name, role }) => ({ id, name, role }));
+  }
+
+  /** Everyone who has ever belonged to the shop, former staff included (activity keeps naming them). */
+  async everyone(businessId: string): Promise<Array<Pick<User, 'id' | 'name'>>> {
+    await this.seed();
+    return (await this.db.users.where('businessId').equals(businessId).toArray()).map(({ id, name }) => ({ id, name }));
   }
 
   async business(id: string): Promise<Business | undefined> {
