@@ -89,6 +89,8 @@ export function DemoToolsPanel() {
       <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="secondary" onClick={() => markSessionExpired()} data-testid="demo-expire-session">Make sign-in expire</Button>
         <Button variant="secondary" onClick={async () => { await mockServer().reset(); await mockAuth().reset(); await db().delete(); localStorage.removeItem('afroinv.profile'); location.reload(); }}>Reset demo data</Button>
+        {/* FE-07.3: try the catalogue picker from nothing. The same people stay signed in; this phone's cached shop data is cleared. */}
+        <Button variant="secondary" onClick={async () => { await mockServer().startEmpty(); await db().delete(); location.reload(); }} data-testid="demo-empty-shop">Start from an empty shop</Button>
       </div>
     </Card>
   );

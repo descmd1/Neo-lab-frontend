@@ -104,7 +104,7 @@ export class MockServer {
     let meta = await this.db.meta.get('state');
     if (!meta && !this.seedDemo) {
       // A newly signed-up shop: empty catalogue, no history.
-      meta = { key: 'state', seq: 1, entitySeq: {}, products: [], conflicts: [], suppliers: [], purchaseOrders: [], mutationIds: [], seededFor: localDate(), auditRecords: [] };
+      meta = emptyShopMeta();
       await this.db.meta.put(meta);
     }
     if (!meta) {
@@ -141,6 +141,18 @@ export class MockServer {
     const locks = (globalThis.navigator as Navigator | undefined)?.locks;
     if (locks) return locks.request('afroinv-mock-server', async () => { this.stale = true; return fn(); }) as Promise<T>;
     return fn();
+  }
+
+  /**
+   * FE-07.3 (DEF-011), demo tools: the demo shop with no products, stock or history, as a newly signed-up shop
+   * starts. The shop's people and their sign-ins are kept. Lets the catalogue picker be tried from nothing.
+   */
+  async startEmpty(): Promise<void> {
+    await this.db.delete();
+    await this.db.open();
+    await this.db.meta.put(emptyShopMeta());
+    this.stale = true;
+    this.bc?.postMessage('changed');
   }
 
   async reset(): Promise<void> {
@@ -761,3 +773,7 @@ export function demoSession(role: Role): Session {
   };
 }
 
+/** The state of a shop with nothing in it yet (a new sign-up, or "Start from an empty shop" in the demo tools). */
+function emptyShopMeta(): ServerMeta {
+  return { key: 'state', seq: 1, entitySeq: {}, products: [], conflicts: [], suppliers: [], purchaseOrders: [], mutationIds: [], seededFor: localDate(), auditRecords: [] };
+}

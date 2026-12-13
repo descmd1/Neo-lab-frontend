@@ -197,3 +197,27 @@ describe('bulk add as one products.createMany change (FE-07.2, pending POST /pro
     }
   });
 });
+
+// ---------- FE-07.3 (DEF-011): start from an empty shop (demo tools) ----------
+
+describe('"Start from an empty shop" in the demo tools (FE-07.3)', () => {
+  it('empties the demo shop (no products, stock or history) so every catalogue item can be picked; 30 then go in one change', async () => {
+    expect((await server.pull(null, 'owner')).products.length).toBeGreaterThan(0);
+    await server.startEmpty();
+    const empty = await server.pull(null, 'owner');
+    expect(empty.products).toEqual([]);
+    expect(empty.stock).toEqual([]);
+    expect(empty.batches).toEqual([]);
+    expect(empty.users.length).toBeGreaterThan(0); // the shop's people are kept
+    expect(alreadyStocked(catalogueTemplates(), empty.products).size).toBe(0); // nothing shows as "Already added"
+
+    await pullChanges();
+    const now = new Date().toISOString();
+    let k = 0;
+    const thirty = catalogueTemplates().slice(0, 30).map((t) => productFromTemplate(t, { id: `empty-${t.key}`, newId: () => `eu${++k}`, now, priceMinor: 500 }));
+    await createProducts(thirty);
+    expect(await db().outbox.count()).toBe(1);
+    await pushOutbox();
+    expect((await server.pull(null, 'owner')).products).toHaveLength(30);
+  });
+});
