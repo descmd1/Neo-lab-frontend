@@ -9,8 +9,10 @@ import { signInDemo } from './helpers';
 test('empty shop → pick 30 from the catalogue → set prices → 30 products, sent as one change', async ({ page }) => {
   await signInDemo(page, 'owner');
   await page.goto('/more/');
+  // The button empties the shop, then reloads the page: wait for that reload before going anywhere else.
+  const reloaded = page.waitForEvent('load');
   await page.getByTestId('demo-empty-shop').click();
-  await expect(page.getByTestId('demo-empty-shop')).toBeVisible({ timeout: 20_000 }); // back after the reload
+  await reloaded;
   await page.goto('/products/catalogue/');
   const items = page.getByTestId('catalogue-list').locator('button[aria-pressed]');
   await expect(items.first()).toBeVisible({ timeout: 20_000 });
