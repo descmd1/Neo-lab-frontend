@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useRef, useState } from 'react';
 import type { ProductWithUnits } from '@/lib/api/contract';
-import { Button, Card, Chip, cx, EmptyState, Field, inputCls, PageHeader, Skeleton, useToast } from '@/components/ui';
+import { Button, Card, Chip, ConfirmSheet, cx, EmptyState, Field, inputCls, PageHeader, Skeleton, useToast } from '@/components/ui';
 import { IconStar, IconTrash } from '@/components/icons';
 import { ProductThumb } from '@/components/ProductThumb';
 import { UnitsEditor } from '@/components/UnitsEditor';
@@ -119,10 +119,9 @@ function ProductEditor({ product }: { product: ProductWithUnits | null }) {
     }
   };
 
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const remove = async () => {
     if (!product) return;
-    const stockNote = onHand > 0 ? ` You still have ${formatInBestUnit(onHand, product.units)} in stock.` : '';
-    if (!window.confirm(`Delete ${product.name}?${stockNote} Past sales stay in your reports.`)) return;
     setBusy(true);
     await deleteProduct(product.id);
     toast({ text: `${product.name} deleted.` });
@@ -201,9 +200,14 @@ function ProductEditor({ product }: { product: ProductWithUnits | null }) {
       </section>
 
       {!isNew && canDelete && (
-        <Button variant="ghost" className="text-danger-600 hover:bg-danger-100" onClick={remove} disabled={busy} data-testid="delete-product">
+        <Button variant="ghost" className="text-danger-600 hover:bg-danger-100" onClick={() => setConfirmDelete(true)} disabled={busy} data-testid="delete-product">
           <IconTrash width={18} height={18} /> Delete this product
         </Button>
+      )}
+      {product && (
+        <ConfirmSheet open={confirmDelete} title={`Delete ${product.name}?`} confirmLabel="Delete" busy={busy} testid="delete-confirm"
+          onCancel={() => setConfirmDelete(false)} onConfirm={() => { setConfirmDelete(false); void remove(); }}
+          body={<>{onHand > 0 && <p className="mb-2">You still have {formatInBestUnit(onHand, product.units)} in stock.</p>}<p>Past sales stay in your reports.</p></>} />
       )}
 
       <div className="fixed inset-x-0 bottom-[60px] z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-64 lg:px-8 xl:px-10">

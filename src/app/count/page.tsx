@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import type { CurrencyCode, ProductWithUnits } from '@/lib/api/contract';
-import { Badge, Button, Card, Chip, cx, EmptyState, inputCls, PageHeader, Skeleton, Stat, useToast } from '@/components/ui';
+import { Badge, Button, Card, Chip, ConfirmSheet, cx, EmptyState, inputCls, PageHeader, Skeleton, Stat, useToast } from '@/components/ui';
 import { IconCheck, IconSearch } from '@/components/icons';
 import { db, type CountLine, type CountSession } from '@/lib/db/local-db';
 import { uuid } from '@/lib/domain/ids';
@@ -122,6 +122,7 @@ function ActiveCount({ session, view }: { session: CountSession; view: LocalView
   const [step, setStep] = useState<'count' | 'review' | 'done'>('count');
   const [query, setQuery] = useState('');
   const [show, setShow] = useState<'todo' | 'done' | 'all'>('todo');
+  const [confirmStop, setConfirmStop] = useState(false);
   const products = useMemo(() => session.productIds.map((id) => view.products.find((p) => p.id === id)).filter(Boolean) as ProductWithUnits[], [session, view]);
   const counted = Object.keys(session.lines).length;
   const pct = products.length ? Math.round((counted / products.length) * 100) : 0;
@@ -138,8 +139,10 @@ function ActiveCount({ session, view }: { session: CountSession; view: LocalView
   return (
     <div>
       <PageHeader title={session.label} sub={`Started ${relativeTime(session.startedAt)}`} action={
-        <Button variant="ghost" size="sm" onClick={async () => { if (confirmCancel()) await db().counts.update(session.id, { status: 'cancelled' }); }}>Stop</Button>
+        <Button variant="ghost" size="sm" onClick={() => setConfirmStop(true)} data-testid="count-stop">Stop</Button>
       } />
+      <ConfirmSheet open={confirmStop} title="Stop this count?" body="What you typed will be thrown away." confirmLabel="Stop the count" cancelLabel="Keep counting" testid="count-stop-confirm"
+        onCancel={() => setConfirmStop(false)} onConfirm={async () => { setConfirmStop(false); await db().counts.update(session.id, { status: 'cancelled' }); }} />
       <div className="sticky top-[60px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 space-y-2 bg-surface px-4 pb-2 pt-1">
         <div>
           <div className="flex justify-between text-sm"><span className="font-semibold">{counted} of {products.length} counted</span><span className="text-ink-soft">{pct}%</span></div>
@@ -172,10 +175,6 @@ function ActiveCount({ session, view }: { session: CountSession; view: LocalView
   );
 }
 
-function confirmCancel() {
-  // Lightweight confirm; replace with the UI kit dialog (FE-02).
-  return typeof window !== 'undefined' && window.confirm('Stop this count? What you typed will be thrown away.');
-}
 
 /** One product row. Bulk products get two boxes: e.g. [2] bags + [13] kg. */
 function CountRow({ product, session, expectedBase }: { product: ProductWithUnits; session: CountSession; expectedBase: number }) {

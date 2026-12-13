@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { ApiError, NetworkError, type StaffInvite, type StaffMember } from '@/lib/api/contract';
-import { Badge, Button, Card, Chip, EmptyState, Field, PageHeader, inputCls, useToast } from '@/components/ui';
+import { Badge, Button, Card, Chip, EmptyState, Field, PageHeader, Sheet, inputCls, useToast } from '@/components/ui';
 import { useCan, useRole, useSession } from '@/lib/hooks';
 
 /**
@@ -22,6 +22,8 @@ export default function StaffPage() {
   const [inviteeName, setInviteeName] = useState('');
   const [newCode, setNewCode] = useState<{ code: string; role: string; name: string | null; expiresAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** DEF-020: the reset code is shown in the app's own sheet, never a native alert(). */
+  const [resetFor, setResetFor] = useState<{ name: string; code: string; expiresAt: string } | null>(null);
 
   const fail = (e: unknown) => setError(e instanceof NetworkError ? 'You are offline. Staff can be managed when you are connected.' : e instanceof ApiError ? e.message : 'Something went wrong.');
 
@@ -55,7 +57,7 @@ export default function StaffPage() {
   const resetCode = async (m: StaffMember) => {
     try {
       const r = await client.issueResetCode(m.id);
-      alert(`Password reset code for ${m.displayName}:\n\n${r.code}\n\nThey enter it with a new password. It works once and expires ${new Date(r.expiresAt).toLocaleString()}.`);
+      setResetFor({ name: m.displayName, code: r.code, expiresAt: r.expiresAt });
     } catch (e) { fail(e); }
   };
 
@@ -133,6 +135,15 @@ export default function StaffPage() {
           </ul>
         )}
       </Card>
+      <Sheet open={!!resetFor} onClose={() => setResetFor(null)} title={`Password reset code for ${resetFor?.name ?? ''}`}>
+        {resetFor && (
+          <div className="space-y-3 text-sm" data-testid="reset-code">
+            <p className="text-center text-3xl font-bold tracking-widest tabular-nums" data-testid="reset-code-value">{resetFor.code}</p>
+            <p className="text-ink-soft">They enter it with a new password. It works once and expires {new Date(resetFor.expiresAt).toLocaleString()}.</p>
+            <Button block variant="secondary" onClick={() => setResetFor(null)}>Done</Button>
+          </div>
+        )}
+      </Sheet>
     </div>
   );
 }
