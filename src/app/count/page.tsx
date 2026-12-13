@@ -15,6 +15,7 @@ import { submitCount } from '@/lib/sync/actions';
 import { sendCountForReview } from '@/lib/counts/review';
 import { CountReviews } from '@/components/CountReviews';
 import type { LocalView } from '@/lib/sync/local-stock';
+import { FirstRunTip } from '@/components/FirstRunTip';
 
 /**
  * FE-13 Stock count. Fully offline: the session lives in IndexedDB and survives reloads.
@@ -62,6 +63,7 @@ function StartCount({ view, preselect }: { view: LocalView; preselect: string | 
   return (
     <div className="space-y-5">
       <PageHeader title="Count stock" sub="Count what is on the shelf. Works with no internet." />
+      <FirstRunTip id="count" title="How counting works">Count the whole shop or just some shelves. Type what you see for each item; you can stop and carry on later. At the end the phone shows any differences before stock is changed.</FirstRunTip>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {(['full', 'partial'] as const).map((s) => (
           <button key={s} onClick={() => setScope(s)} className={cx('rounded-xl2 border-2 p-4 text-left', scope === s ? 'border-brand-600 bg-brand-50' : 'border-line bg-white')} aria-pressed={scope === s}>

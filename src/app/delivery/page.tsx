@@ -16,6 +16,7 @@ import { formatInBestUnit, formatQty, toBase } from '@/lib/domain/units';
 import { useCan, useLive, useLocalView, useSession } from '@/lib/hooks';
 import { recordStockIn } from '@/lib/sync/actions';
 import type { LocalView } from '@/lib/sync/local-stock';
+import { FirstRunTip } from '@/components/FirstRunTip';
 
 /**
  * FE-11 Record a delivery. Several items per delivery; each line becomes one `stock_in` event
@@ -107,6 +108,7 @@ function DeliveryForm({ view, preselect }: { view: LocalView; preselect: string 
   return (
     <div className="space-y-4 pb-24 lg:max-w-3xl">
       <PageHeader title="Record a delivery" back="/" sub="What came in today. Works with no internet." />
+      <FirstRunTip id="delivery" title="Record goods as they arrive">Pick the product, how much came, and the expiry date if it has one. The oldest stock is sold first, so dates help you throw away less.</FirstRunTip>
 
       {!!suppliers.length && (
         <section>
