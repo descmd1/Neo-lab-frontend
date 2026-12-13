@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import type { ActivityEntry, ActivityKind, CurrencyCode } from '@/lib/api/contract';
 import {
@@ -7,15 +7,20 @@ import {
 } from '@/lib/activity/feed';
 import { formatMoney } from '@/lib/domain/money';
 import { formatQty } from '@/lib/domain/units';
-import { Button, Card, EmptyState, Field, inputCls, PageHeader, Skeleton } from '@/components/ui';
-import { useCan, useLocalView, useOnline, useSession } from '@/lib/hooks';
+import { localActivity, type DiscardActivityEntry, type LocalActivityEntry } from '@/lib/activity/local';
+import { describeKinds } from '@/components/SharedPhone';
+import { Badge, Button, Card, EmptyState, Field, inputCls, PageHeader, Skeleton } from '@/components/ui';
+import { db } from '@/lib/db/local-db';
+import { useCan, useLive, useLocalView, useOnline, useSession } from '@/lib/hooks';
 
 /**
  * FE-18.1 Activity log (DEF-007). The shop's activity from GET /activity (pending backend; demo backend now):
  * newest first, "Load more", filters for product, person and type. Each entry: who, what, the product, how much
  * and when, exactly as the shop sent it. Money only for people whose effective permissions include cost.view.
- * Activity comes from the shop, so it needs internet; nothing is saved on the phone (the phone's own unsent
- * changes are FE-18.3, not here).
+ * The shop's list needs internet; nothing from it is saved on the phone.
+ * FE-18.3: above it, "On this phone, not sent yet" (outbox changes the shop doesn't have yet) and "Thrown away on
+ * this phone" (shared-phone discard records). These come from the phone, so they show offline too; the same filters
+ * and money rule apply (src/lib/activity/local.ts).
  */
 export default function ActivityPage() {
   const s = useSession();
@@ -27,6 +32,7 @@ function ActivityScreen() {
   const session = useSession();
   const online = useOnline();
   const canViewCost = useCan('viewCost');
+  const canSeeOthersDetails = useCan('deleteRecords');
   const view = useLocalView();
   const currency: CurrencyCode = session?.business.currency ?? 'NGN';
 
@@ -42,13 +48,33 @@ function ActivityScreen() {
     wasOnline.current = online;
   }, [online, feed]);
 
+  // FE-18.3: the phone's own records, live (they change as changes are sent or thrown away).
+  const phone = useLive(async () => {
+    const d = db();
+    const [outbox, deviceAudit, users] = await Promise.all([d.outbox.toArray(), d.deviceAudit.toArray(), d.users.toArray()]);
+    return { outbox, deviceAudit, names: new Map(users.map((u) => [u.id, u.name])) };
+  });
+  const local = useMemo(() => {
+    if (!session || !phone) return { unsent: [], discards: [] };
+    return localActivity({
+      me: { userId: session.user.id, userName: session.user.name, businessId: session.business.id },
+      outbox: phone.outbox, deviceAudit: phone.deviceAudit, names: phone.names,
+      products: view?.products ?? [], state: view?.state,
+      canViewCost, canSeeOthersDetails, filters: s.filters, serverIds: new Set(s.entries.map((e) => e.id)),
+    });
+  }, [session, phone, view, canViewCost, canSeeOthersDetails, s.filters, s.entries]);
+
   const products = useMemo(() => {
     const m = new Map<string, string>();
     for (const p of view?.products ?? []) m.set(p.id, p.name);
     for (const e of s.entries) if (e.productId && e.productName && !m.has(e.productId)) m.set(e.productId, e.productName);
     return [...m].sort((a, b) => a[1].localeCompare(b[1]));
   }, [view, s.entries]);
-  const people = useMemo(() => [...s.people].sort((a, b) => a[1].localeCompare(b[1])), [s.people]);
+  const people = useMemo(() => {
+    const m = new Map(s.people);
+    for (const e of [...local.unsent, ...local.discards]) if (!m.has(e.userId)) m.set(e.userId, e.userName);
+    return [...m].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [s.people, local]);
 
   const setFilter = (patch: Partial<ActivityFilters>) => { void feed.setFilters({ ...s.filters, ...patch }); };
   const filtered = !!(s.filters.productId || s.filters.userId || s.filters.type);
@@ -81,6 +107,8 @@ function ActivityScreen() {
         </div>
         {filtered && <Button className="mt-3" size="sm" variant="ghost" disabled={!online} onClick={() => void feed.setFilters({})} data-testid="activity-clear-filters">Clear filters</Button>}
       </Card>
+
+      <OnThisPhone unsent={local.unsent} discards={local.discards} canViewCost={canViewCost} currency={currency} timeZone={session?.timezone} />
 
       {!online && s.status === 'ready' && (
         <p className="rounded-xl bg-warn-100 px-3 py-2 text-sm text-warn-600" role="status" data-testid="activity-offline-banner">
@@ -122,10 +150,63 @@ function ActivityScreen() {
   );
 }
 
-function EntryRow({ e, canViewCost, currency, timeZone }: { e: ActivityEntry; canViewCost: boolean; currency: CurrencyCode; timeZone?: string }) {
+const STATUS_TEXT: Record<LocalActivityEntry['status'], { text: string; tone: 'neutral' | 'warn' | 'danger' }> = {
+  waiting: { text: 'Waiting', tone: 'neutral' }, sending: { text: 'Sending', tone: 'warn' }, refused: { text: 'Not accepted', tone: 'danger' },
+};
+
+/** FE-18.3: what exists only on this phone. Hidden when there is nothing (like the alerts sections). */
+function OnThisPhone({ unsent, discards, canViewCost, currency, timeZone }: { unsent: LocalActivityEntry[]; discards: DiscardActivityEntry[]; canViewCost: boolean; currency: CurrencyCode; timeZone?: string }) {
+  if (!unsent.length && !discards.length) return null;
+  return (
+    <section className="space-y-3" data-testid="activity-local">
+      {unsent.length > 0 && (
+        <div>
+          <h2 className="mb-1 flex items-center gap-2 font-bold">On this phone, not sent yet <Badge tone="warn">{unsent.length}</Badge></h2>
+          <p className="mb-2 text-sm text-ink-soft">The shop doesn&apos;t have these yet, so they are not in the list below.</p>
+          <Card className="p-0">
+            <ul className="divide-y divide-line" data-testid="activity-unsent">
+              {unsent.map((e) => (
+                <EntryRow key={e.id} e={e} canViewCost={canViewCost} currency={currency} timeZone={timeZone} testid="activity-unsent-entry"
+                  extra={<>
+                    <Badge tone={STATUS_TEXT[e.status].tone}><span data-testid="activity-status">{STATUS_TEXT[e.status].text}</span></Badge>
+                    {e.held && <span data-testid="activity-held">Held until {e.userName} signs in on this phone</span>}
+                  </>} />
+              ))}
+            </ul>
+          </Card>
+        </div>
+      )}
+      {discards.length > 0 && (
+        <div>
+          <h2 className="mb-2 font-bold">Thrown away on this phone</h2>
+          <Card className="p-0">
+            <ul className="divide-y divide-line" data-testid="activity-discards">
+              {discards.map((e) => (
+                <EntryRow key={e.id} e={e} canViewCost={false} currency={currency} timeZone={timeZone} testid="activity-discard-entry"
+                  extra={<>
+                    <span data-testid="activity-discard-kinds">{describeKinds(e.counts)}</span>
+                    {e.notSentYet && <Badge tone="neutral">Note not sent to the shop yet</Badge>}
+                    {e.items && e.items.length > 0 && (
+                      <ul className="mt-1 w-full list-disc pl-5" data-testid="activity-discard-items">
+                        {e.items.map((i) => (
+                          <li key={i.id}>{[i.productName, i.qty != null ? `${formatQty(i.qty)}${i.unitName ? ` ${i.unitName}` : ''}` : undefined].filter(Boolean).join(' · ') || i.kind}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </>} />
+              ))}
+            </ul>
+          </Card>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function EntryRow({ e, canViewCost, currency, timeZone, extra, testid = 'activity-entry' }: { e: ActivityEntry; canViewCost: boolean; currency: CurrencyCode; timeZone?: string; extra?: ReactNode; testid?: string }) {
   const value = activityValue(e, canViewCost);
   return (
-    <li className="px-4 py-3 text-sm" data-testid="activity-entry" data-kind={e.kind} data-id={e.id}>
+    <li className="px-4 py-3 text-sm" data-testid={testid} data-kind={e.kind} data-id={e.id}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate font-semibold" data-testid="activity-actor">{e.userName}</span>
         <time className="shrink-0 text-xs text-ink-soft" dateTime={e.at} data-testid="activity-time">{formatActivityTime(e.at, timeZone)}</time>
@@ -139,6 +220,7 @@ function EntryRow({ e, canViewCost, currency, timeZone }: { e: ActivityEntry; ca
           {value && <span className="font-semibold text-ink tabular-nums" data-testid="activity-value">{value.label}: {formatMoney(value.minor, currency)}</span>}
         </div>
       )}
+      {extra && <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">{extra}</div>}
     </li>
   );
 }
