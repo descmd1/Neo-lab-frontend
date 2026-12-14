@@ -136,6 +136,26 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
   );
 }
 
+/**
+ * FE-06.2 / FE-13.2 (DEF-020): the app's own confirm dialog for destructive actions, instead of the browser's
+ * window.confirm (inconsistent styling; some installed-PWA WebViews suppress it).
+ */
+export function ConfirmSheet({ open, title, body, confirmLabel, cancelLabel = 'Keep it', onConfirm, onCancel, busy, testid = 'confirm' }: {
+  open: boolean; title: string; body: ReactNode; confirmLabel: string; cancelLabel?: string;
+  onConfirm: () => void; onCancel: () => void; busy?: boolean; testid?: string;
+}) {
+  return (
+    <Sheet open={open} onClose={onCancel} title={title} footer={
+      <div className="flex gap-2">
+        <Button variant="secondary" className="flex-1" onClick={onCancel} disabled={busy} data-testid={`${testid}-cancel`}>{cancelLabel}</Button>
+        <Button variant="danger" className="flex-1" onClick={onConfirm} disabled={busy} data-testid={`${testid}-ok`}>{confirmLabel}</Button>
+      </div>
+    }>
+      <div className="text-sm text-ink-soft" data-testid={testid}>{body}</div>
+    </Sheet>
+  );
+}
+
 // ---------- toasts ----------
 
 interface Toast { id: number; text: string; action?: { label: string; onClick: () => void }; tone?: 'ok' | 'danger' }

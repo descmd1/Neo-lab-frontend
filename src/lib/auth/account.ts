@@ -95,7 +95,7 @@ export async function discardUnsent(opts: { ofUserId: string; ofUserName?: strin
         return { kind: e.type, id: e.id, productName: p?.name, qty, unitName: p?.units.find((u) => u.id === unitId)?.name, occurredAt: e.occurredAt };
       }
       const m = o.mutation!;
-      const name = m.kind === 'product.create' ? m.product.name : 'productId' in m ? products.get(m.productId)?.name : undefined;
+      const name = m.kind === 'product.create' ? m.product.name : m.kind === 'products.createMany' ? m.products.map((p) => p.name).join(', ') : 'productId' in m ? products.get(m.productId)?.name : undefined;
       return { kind: m.kind, id: o.id, productName: name, occurredAt: o.createdAt };
     });
     const record: DeviceAuditRecord = {
@@ -107,6 +107,7 @@ export async function discardUnsent(opts: { ofUserId: string; ofUserName?: strin
     await d.outbox.bulkDelete(mine.map((o) => o.seq!));
     for (const o of mine) {
       if (o.mutation?.kind === 'product.create') await d.products.delete(o.mutation.productId); // optimistic product goes too
+      if (o.mutation?.kind === 'products.createMany') await d.products.bulkDelete(o.mutation.products.map((p) => p.id));
       if (o.event?.type === 'sale') await d.journal.update(o.event.id, { voided: true });
     }
     await enqueueMutation({ kind: 'audit.record', record }); // reaches the server under the person who threw them away

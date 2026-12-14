@@ -213,6 +213,7 @@ async function sendClaim(d: ReturnType<typeof db>, batch: OutboxEntry[]): Promis
         await d.outbox.update(entry.seq!, { status: 'rejected', lastError: (e as Error).message, sendingSince: undefined });
         // DEF-017: a product the server refused to create must not linger on the phone.
         if (entry.mutation?.kind === 'product.create') await d.products.delete(entry.mutation.productId);
+        if (entry.mutation?.kind === 'products.createMany') await d.products.bulkDelete(entry.mutation.products.map((p) => p.id));
       });
     }
     return;

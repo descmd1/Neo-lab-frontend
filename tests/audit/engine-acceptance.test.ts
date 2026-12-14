@@ -173,8 +173,8 @@ describe('AUD-ACC: acceptance criteria checkable in code', () => {
     expect(await serverQty(p.id)).toBe(12);
   });
 
-  // DEF-011 is fixed in Batch 5 (FE-07.1). Known failure kept visible; switch back to `it` when fixed.
-  it.fails('AUD-ACC-FE07 [OPEN: DEF-011, Batch 5] catalogue has enough items to add 30 products from it (FE-07 done-when)', () => {
+  // DEF-011: fixed in Batch 5 (FE-07.1, proposed catalogue of 34 items, pending product-owner approval). Body unchanged.
+  it('AUD-ACC-FE07 [DEF-011, Batch 5] catalogue has enough items to add 30 products from it (FE-07 done-when)', () => {
     expect(catalogueTemplates().length).toBeGreaterThanOrEqual(30);
   });
 });

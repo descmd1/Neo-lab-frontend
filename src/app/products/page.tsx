@@ -11,6 +11,7 @@ import { formatMoney } from '@/lib/domain/money';
 import { matchesProduct } from '@/lib/domain/products';
 import { defaultSaleUnit, formatInBestUnit } from '@/lib/domain/units';
 import { useCan, useLocalView, useSession } from '@/lib/hooks';
+import { FirstRunTip } from '@/components/FirstRunTip';
 
 /** FE-06 product list: search, filter by category, open a product to edit. Works offline. */
 export default function ProductsPage() {
@@ -43,6 +44,7 @@ export default function ProductsPage() {
   return (
     <div>
       <PageHeader title="Products" back="/more/" sub={view ? `${view.products.length} product${view.products.length === 1 ? '' : 's'}` : undefined} action={actions} />
+      <FirstRunTip id="products" title="Adding your products">Tick common items from the list to add many at once, or add one yourself. Give each a price for the way you sell it: by the cup, the derica, the kg or the bag.</FirstRunTip>
 
       <div className="sticky top-[60px] z-20 -mx-4 space-y-2 bg-surface px-4 pb-3 pt-1 lg:static lg:mx-0 lg:flex lg:items-center lg:gap-4 lg:space-y-0 lg:bg-transparent lg:px-0">
         <label className="relative block lg:w-80">

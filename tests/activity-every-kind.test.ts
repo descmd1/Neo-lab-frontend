@@ -34,6 +34,7 @@ const MUTATIONS: Record<Mutation['kind'], Mutation> = {
   'product.update': { kind: 'product.update', productId: 'p1', patch: { isFavourite: true } },
   'product.create': { kind: 'product.create', productId: 'p2', product: { ...garri, id: 'p2', name: 'Egusi' } },
   'product.delete': { kind: 'product.delete', productId: 'p1' },
+  'products.createMany': { kind: 'products.createMany', products: [{ ...garri, id: 'p3', name: 'Ofada rice' }, { ...garri, id: 'p4', name: 'Okra' }] },
   'audit.record': { kind: 'audit.record', record: { id: 'r1', at: at(20), deviceId: 'd1', businessId: 'b1', action: 'outbox.discard', byUserId: MAKER, byUserName: 'Amaka', byRole: 'attendant', ofUserId: MAKER, ofUserName: 'Amaka', counts: { sale: 1 }, items: [] } },
   'count.submit_for_review': { kind: 'count.submit_for_review', review: { id: 'cr1', businessId: 'b1', countedByUserId: MAKER, deviceId: 'd1', scope: 'partial', startedAt: at(21), submittedAt: at(22), lines: [{ productId: 'p1', unitId: 'u-kg', countedQty: '6', countedAt: at(21) } as never] } },
   'supplier.upsert': { kind: 'supplier.upsert', supplier: { id: 's1', name: 'Lagos Wholesale', leadTimeDays: 3, updatedAt: at(23) } },

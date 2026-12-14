@@ -5,7 +5,7 @@ import {
   ApiError, NetworkError, SessionExpiredError,
   type AcceptInviteInput, type ActivityPage, type ActivityQuery, type Alert, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
   type CostHistoryPoint, type CsvExportKind, type CurrencyCode, type Mutation, type PullResponse, type PushEventsRequest,
-  type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type RegisterInput, type ReportQuery,
+  type ProductWithUnits, type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type RegisterInput, type ReportQuery,
   type ReportSummary, type Role, type Session, type StaffInvite, type StaffMember, type StaffUpdate,
   type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus,
 } from './contract';
@@ -65,6 +65,7 @@ export const PENDING_ENDPOINTS = [
   'POST /push/subscriptions',
   'DELETE /push/subscriptions',
   'GET /activity',
+  'POST /products/bulk',
 ] as const;
 
 /** Backend token response (register, login, accept-invite, refresh). */
@@ -279,11 +280,21 @@ export class HttpApiClient implements ApiClient {
       case 'product.update': return this.request<void>('PATCH', `/products/${m.productId}`, m.patch, k);
       case 'product.create': return this.request<void>('POST', '/products', { ...m.product, id: m.productId }, k); // @pending
       case 'product.delete': return this.request<void>('DELETE', `/products/${m.productId}`, undefined, k); // @pending
+      case 'products.createMany': return this.createMany(m.products, k); // @pending
       case 'audit.record': return this.request<void>('POST', '/audit/device-records', m.record, k); // @pending
       case 'count.submit_for_review': return this.request<void>('POST', '/stock/counts', m.review, k); // DEF-028
       case 'supplier.upsert': return this.request<void>('PUT', `/suppliers/${m.supplier.id}`, m.supplier, k);
       case 'po.upsert': return this.request<void>('PUT', `/purchase-orders/${m.purchaseOrder.id}`, m.purchaseOrder, k);
     }
+  }
+  /**
+   * @pending POST /products/bulk (row 13) → { created, rejected }. Partial-success semantics are not agreed yet, so any
+   * refused item refuses the change on the phone: its products are removed, and those the shop did create come back
+   * with the next pull. "Try again" resends the same ids (the shop treats a known id as already created).
+   */
+  private async createMany(products: ProductWithUnits[], k: { idempotencyKey: string }): Promise<void> {
+    const res = await this.request<{ created: string[]; rejected?: Array<{ id: string; code: string; message: string }> }>('POST', '/products/bulk', { products }, k);
+    if (res?.rejected?.length) throw new ApiError(422, 'bulk_rejected', `The shop refused ${res.rejected.length} of ${products.length} new products: ${res.rejected[0].message}`);
   }
   pull(cursor: string | null) {
     return this.request<PullResponse>('GET', `/sync/pull${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, undefined, { timeoutMs: 60_000 });

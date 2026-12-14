@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signInDemo, waitOfflineReady } from './helpers';
+import { sellOneWithEnoughStock, signInDemo, waitOfflineReady } from './helpers';
 
 // Batch 2: sign in first (demo builds no longer sign in automatically).
 test.beforeEach(async ({ page }) => { await signInDemo(page); });
@@ -48,8 +48,7 @@ test('a sale made offline shows as "waiting" on the Sync screen, then disappears
   await expect(page.getByTestId('sale-grid')).toBeVisible({ timeout: 20_000 });
   await waitOfflineReady(page); // the next page load happens offline
   await context.setOffline(true);
-  await page.getByTestId('sale-grid').locator('button').first().click();
-  await page.getByTestId('sell-button').click();
+  await sellOneWithEnoughStock(page); // a product with enough stock, not "the first tile" (its demo stock depends on the date)
   await page.goto('/sync/');
   await expect(page.getByTestId('outbox-list')).toContainText('waiting');
   await context.setOffline(false);
@@ -78,8 +77,7 @@ test('Sync screen shows each change moving from "sending" to "sent" before it cl
   await setDemoNetwork(page, { latencyMs: 3000 });
   await page.reload();
   await expect(page.getByTestId('sync-pill')).toContainText('Synced', { timeout: 30_000 });
-  await page.getByTestId('sale-grid').locator('button').first().click();
-  await page.getByTestId('sell-button').click();
+  await sellOneWithEnoughStock(page); // a product with enough stock, not "the first tile" (its demo stock depends on the date)
   await page.goto('/sync/');
   const list = page.getByTestId('outbox-list');
   await expect(list).toContainText('sending', { timeout: 15_000 }); // request in flight (3 s)

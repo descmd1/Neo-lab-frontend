@@ -147,6 +147,7 @@ export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
   'product.create': 'Products added',
   'product.update': 'Product edits',
   'product.delete': 'Products deleted',
+  'products.createMany': 'Products added from the list',
   'units.replace': 'Unit changes',
   'supplier.upsert': 'Suppliers',
   'po.upsert': 'Purchase orders',

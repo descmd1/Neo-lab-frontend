@@ -4,6 +4,7 @@ import type {
 import { addDays, localDate } from '../../domain/dates';
 import { applyEvent, emptyState, onHand } from '../../domain/projection';
 import { round4 } from '../../domain/units';
+import { CATALOGUE_TEMPLATES } from './catalogue.generated';
 
 /**
  * Demo shop for the mock backend: "Mama Ngozi Foods", NGN, 18 products, 4 weeks of history.
@@ -61,7 +62,16 @@ export const DEMO_USERS: User[] = [
   { id: sid('usr', 3), name: 'Amaka', role: 'attendant', phone: '+2348000000003' },
 ];
 
+/**
+ * FE-07.1 (DEF-011): the catalogue the demo backend serves, generated from docs/PROPOSED_CATALOGUE.md
+ * (34 items, pending product-owner approval). The demo shop's own products (SPECS) are 18 of them.
+ */
 export function catalogueTemplates(): CatalogueTemplate[] {
+  return CATALOGUE_TEMPLATES.map((t) => ({ ...t, units: t.units.map((u) => ({ ...u })) }));
+}
+
+/** The demo shop's 18 products as templates; tests check they match the catalogue exactly. */
+export function seedTemplates(): CatalogueTemplate[] {
   return SPECS.map((s) => ({
     key: s.key, name: s.name, category: s.category,
     units: s.units.map(([name, factor, , isDefault, allowFraction]) => ({ name, factor, isBase: name === s.base, isDefaultSale: !!isDefault, allowFraction: !!allowFraction })),

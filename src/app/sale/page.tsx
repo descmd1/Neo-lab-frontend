@@ -9,6 +9,7 @@ import { formatMoney } from '@/lib/domain/money';
 import { defaultSaleUnit, formatInBestUnit, formatQty, fromBase, parseQuantity, round4 } from '@/lib/domain/units';
 import { useCan, useLive, useLocalView, useSession } from '@/lib/hooks';
 import { recordSale, undoMessage, undoSale } from '@/lib/sync/actions';
+import { FirstRunTip } from '@/components/FirstRunTip';
 
 /**
  * FE-09 Quick Sale. Target: a sale in ≤3 taps / <5 s on a 2 GB Android, fully offline.
@@ -38,6 +39,7 @@ export default function SalePage() {
   return (
     <div>
       <PageHeader title="Sell" />
+      <FirstRunTip id="sell" title="Selling takes two taps">Tap a product, check how much, then tap <b>Sell</b>. It works without internet: sales are sent when you are back online. Made a mistake? Tap <b>Undo</b>.</FirstRunTip>
       <div className="sticky top-[60px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 bg-surface px-4 pb-2 pt-1">
         <label className="relative block">
           <IconSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" width={20} height={20} />

@@ -11,6 +11,7 @@
     "test": "vitest run",
     "check:bundle": "node scripts/check-bundle.mjs out --mode=http",
     "build:demo": "node scripts/build.mjs mock",
+    "catalogue": "node scripts/catalogue.mjs",
     "start:demo": "node scripts/serve-static.mjs out-demo 4173",
     "test:e2e": "playwright test"
   },

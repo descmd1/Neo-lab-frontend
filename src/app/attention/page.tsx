@@ -55,7 +55,7 @@ function Inner() {
           </div>
           {expiring.length > 0 && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-              <Stat label={within < 0 ? 'Expired' : 'Batches'} value={expiring.length} tone={expiredCount ? 'danger' : 'warn'} sub={expiredCount && within >= 0 ? `${expiredCount} already expired` : undefined} />
+              <Stat label={within < 0 ? 'Expired' : 'Deliveries'} value={expiring.length} tone={expiredCount ? 'danger' : 'warn'} sub={expiredCount && within >= 0 ? `${expiredCount} already expired` : undefined} />
               {canCost && <Stat label="Worth" value={formatMoney(expiringValue, currency)} sub="at cost price" />}
             </div>
           )}

@@ -61,7 +61,7 @@ export default function SyncPage() {
         <h2 className="mb-2 flex items-center gap-2 font-bold">Needs checking <Badge tone={(conflicts?.length ?? 0) + rejected.length ? 'danger' : 'ok'}>{(conflicts?.length ?? 0) + rejected.length}</Badge></h2>
         <div className="space-y-2">
           {conflicts?.map((c) => <ConflictCard key={c.id} c={c} productName={names.get(c.productId)?.name} canFix={canFix} baseUnit={names.get(c.productId)?.units.find((u) => u.isBase)?.name} onHand={view?.levels.get(c.productId)?.qtyOnHandBase} />)}
-          {rejected.map((o) => <RejectedCard key={o.id} o={o} productName={o.event ? names.get(o.event.productId)?.name : o.mutation?.kind === 'product.create' ? o.mutation.product.name : o.mutation && 'productId' in o.mutation ? names.get(o.mutation.productId)?.name : undefined} />)}
+          {rejected.map((o) => <RejectedCard key={o.id} o={o} productName={o.event ? names.get(o.event.productId)?.name : o.mutation?.kind === 'product.create' ? o.mutation.product.name : o.mutation?.kind === 'products.createMany' ? `${o.mutation.products.length} new products` : o.mutation && 'productId' in o.mutation ? names.get(o.mutation.productId)?.name : undefined} />)}
           {!conflicts?.length && !rejected.length && <EmptyState title="Nothing to check" body="When two phones disagree, or the server refuses something, it shows up here." />}
         </div>
       </section>
@@ -160,6 +160,7 @@ function describe(o: OutboxEntry, name: (id: string) => string | undefined): str
     if (m.kind === 'product.update') return `Product changed · ${name(m.productId) ?? ''}`;
     if (m.kind === 'audit.record') return `Note: ${Object.values(m.record.counts).reduce((a, b) => a + b, 0)} unsent changes thrown away`;
     if (m.kind === 'product.create') return `New product · ${m.product.name}`;
+    if (m.kind === 'products.createMany') return m.products.length === 1 ? `New product · ${m.products[0].name}` : `${m.products.length} new products · ${m.products.slice(0, 3).map((p) => p.name).join(', ')}${m.products.length > 3 ? '…' : ''}`;
     if (m.kind === 'product.delete') return `Product deleted · ${name(m.productId) ?? 'product'}`;
     if (m.kind === 'supplier.upsert') return `Supplier saved · ${m.supplier.name}`;
     return 'Purchase order saved';

@@ -127,6 +127,10 @@ export function mutationLogItem(id: string, m: Mutation, actor: { userId: string
     }
     case 'product.create': return { ...base, productId: m.productId, summary: 'Added the product' };
     case 'product.delete': return { ...base, productId: m.productId, summary: 'Deleted the product' };
+    case 'products.createMany': {
+      const n = m.products.length;
+      return { ...base, ...(n === 1 ? { productId: m.products[0].id } : {}), summary: n === 1 ? 'Added the product' : `Added ${plural(n, 'product')} from the list` };
+    }
     case 'supplier.upsert': return { ...base, summary: `Saved supplier ${m.supplier.name}` };
     case 'po.upsert': return { ...base, summary: `Saved a purchase order (${m.purchaseOrder.status})` };
     case 'audit.record': {

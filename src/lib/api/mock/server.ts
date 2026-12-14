@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { ApiClient, ClientContext } from '../client';
 import {
-  ApiError, NetworkError, SessionExpiredError,
+  ApiError, NetworkError, SessionExpiredError, PRODUCTS_BULK_MAX,
   type ActivityPage, type ActivityQuery, type AcceptInviteInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
@@ -104,7 +104,7 @@ export class MockServer {
     let meta = await this.db.meta.get('state');
     if (!meta && !this.seedDemo) {
       // A newly signed-up shop: empty catalogue, no history.
-      meta = { key: 'state', seq: 1, entitySeq: {}, products: [], conflicts: [], suppliers: [], purchaseOrders: [], mutationIds: [], seededFor: localDate(), auditRecords: [] };
+      meta = emptyShopMeta();
       await this.db.meta.put(meta);
     }
     if (!meta) {
@@ -141,6 +141,18 @@ export class MockServer {
     const locks = (globalThis.navigator as Navigator | undefined)?.locks;
     if (locks) return locks.request('afroinv-mock-server', async () => { this.stale = true; return fn(); }) as Promise<T>;
     return fn();
+  }
+
+  /**
+   * FE-07.3 (DEF-011), demo tools: the demo shop with no products, stock or history, as a newly signed-up shop
+   * starts. The shop's people and their sign-ins are kept. Lets the catalogue picker be tried from nothing.
+   */
+  async startEmpty(): Promise<void> {
+    await this.db.delete();
+    await this.db.open();
+    await this.db.meta.put(emptyShopMeta());
+    this.stale = true;
+    this.bc?.postMessage('changed');
   }
 
   async reset(): Promise<void> {
@@ -306,6 +318,19 @@ export class MockServer {
           this.touch(`p:${p.id}`);
           break;
         }
+        case 'products.createMany': {
+          // FE-07.2 (pending POST /products/bulk): all or nothing; a known id is the same product again.
+          if (mut.products.length < 1 || mut.products.length > PRODUCTS_BULK_MAX) throw new ApiError(400, 'bad_request', `Send 1 to ${PRODUCTS_BULK_MAX} products at a time.`);
+          for (const np of mut.products) {
+            if (!np.name?.trim() || np.units.filter((u) => u.isBase).length !== 1) throw new ApiError(422, 'invalid_product', `${np.name || 'A product'} needs a name and exactly one base unit.`);
+          }
+          for (const np of mut.products) {
+            if (m.products.some((x) => x.id === np.id)) continue;
+            m.products.push({ ...np, updatedAt: now, units: np.units.map((u) => ({ ...u, productId: np.id })) });
+            this.touch(`p:${np.id}`);
+          }
+          break;
+        }
         case 'product.delete': {
           const p = m.products.find((x) => x.id === mut.productId);
           if (!p) throw new ApiError(404, 'not_found', 'Product not found');
@@ -451,7 +476,7 @@ export class MockServer {
     const r = await this.report(q, role);
     const rows: unknown[][] = [
       ['Weekly summary', `${r.from} to ${r.to}`], [],
-      ['Sales', money(r.salesMinor)], ['Number of sales', r.salesCount], ['Cost of goods sold', money(r.costOfSalesMinor)],
+      ['Sales', money(r.salesMinor)], ['Number of sales', r.salesCount], ['Cost of what you sold', money(r.costOfSalesMinor)],
       ['Profit on goods sold', money(r.grossProfitMinor)], ['Profit %', r.marginPct], ['Waste (at cost)', money(r.wasteValueMinor)], ['Stock value (at cost)', money(r.stockValueMinor)], [],
       ['Top sellers', 'Quantity', 'Unit', 'Sales'], ...r.topSellers.map((t) => [t.name, t.qtyBase, t.baseUnitName, money(t.salesMinor)]), [],
       ['Waste by reason', 'Times', 'Value'], ...r.wasteByReason.map((w) => [w.reason, w.count, money(w.valueMinor)]), [],
@@ -748,3 +773,7 @@ export function demoSession(role: Role): Session {
   };
 }
 
+/** The state of a shop with nothing in it yet (a new sign-up, or "Start from an empty shop" in the demo tools). */
+function emptyShopMeta(): ServerMeta {
+  return { key: 'state', seq: 1, entitySeq: {}, products: [], conflicts: [], suppliers: [], purchaseOrders: [], mutationIds: [], seededFor: localDate(), auditRecords: [] };
+}
