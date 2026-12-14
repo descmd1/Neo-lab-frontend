@@ -11,7 +11,10 @@ const list = (page: Page) => page.getByTestId('activity-list');
 const rows = (page: Page) => page.getByTestId('activity-entry');
 
 async function openActivity(page: Page) {
+  // A fresh phone's first full sync must finish first: under CPU load the demo backend answers the activity
+  // request only after it (stability runs, 13 Dec 2026). The screen itself is not changed by this wait.
   await page.goto('/more/');
+  await expect(page.getByTestId('sync-pill')).toContainText('Synced', { timeout: 30_000 });
   await page.getByTestId('more-activity').click();
   await expect(page).toHaveURL(/\/activity\/?$/);
   await expect(list(page)).toBeVisible({ timeout: 20_000 });

@@ -165,7 +165,9 @@ test('spoilage needs a reason (and "Other" needs a note) before it is recorded',
 });
 
 test('a 50-item count made entirely offline is saved on the phone and reaches the shop once back online', async ({ page, context }) => {
-  test.setTimeout(300_000);
+  // Its set-up creates 16 products through the product form; under 4 parallel workers that alone can take minutes
+  // (stability run 5, 13 Dec 2026, timed out at 300 s while still adding products).
+  test.setTimeout(600_000);
   await signInDemo(page, 'owner');
   await page.goto('/more/');
   const reloaded = page.waitForEvent('load');
