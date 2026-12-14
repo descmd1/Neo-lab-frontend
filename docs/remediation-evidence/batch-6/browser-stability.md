@@ -82,3 +82,23 @@ Times are local (CET). Per-run JSON reports, logs and failure artifacts were kep
   have the same symptom as the first check's `catalogue:9`: the change was made and synced, but the shop's activity
   list did not return its entry (bulk add; product edit) within 30–45 s. All three tests were added in Batches 4–5. A
   demo-backend race (its state is one stored object) is a possibility, not established. Not investigated or fixed in this check.
+
+## Root cause of the missing activity entries (14 Dec 2026)
+
+**Demo-backend read race (application code of the demo backend, not test timing).** The mock server's reads
+(`pull`, `activity`, `alerts`, reports, count reviews, …) reloaded its state from IndexedDB without the write lock.
+A read that overlapped a write could read the state from before the write and put it back in memory, marked fresh,
+after the write had saved. The write itself was stored (a fresh instance reading IndexedDB saw every change), but the
+tab kept serving the older state to reads until the next write. In `catalogue:9` and `activity:165` the missing change
+(the bulk add; the product edit) was the last write, so its activity entry never appeared.
+
+- Reproduced without a browser: 30–40 writes, each with reads in flight; 21 of 40 product edits were missing from
+  `GET /activity` after their write had resolved (all 40 were in IndexedDB).
+- Fix: reads reload under the same Web Lock as writes, in shared mode (`src/lib/api/mock/server.ts`, `loadForRead`); a
+  fresh cache needs no lock. Regression test `tests/mock-server-read-race.test.ts` (product edits; a bulk add with its
+  products in the next pull) fails before the fix, passes after.
+- `account:125` now sells a product with enough stock (`sellOneWithEnoughStock`), as the four tests fixed earlier; no
+  assertion changed.
+- Verification: unit tests 530 passed; catalogue, activity and account specs ×5 at 4 workers, retries off: 90/90;
+  full suite once at 4 workers, retries off: 66/66 (3.6 min). An earlier full run is not counted: the machine slept
+  during it ("ERR_NETWORK_IO_SUSPENDED"). No new 12-run sequence has been started.
