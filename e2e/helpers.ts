@@ -36,3 +36,30 @@ export async function signInDemo(page: Page, role: 'owner' | 'manager' | 'attend
   await page.getByTestId(`demo-signin-${role}`).click();
   await expect(page.getByRole('link', { name: 'Record a sale' })).toBeVisible({ timeout: 20_000 });
 }
+
+/**
+ * Sells the default quantity of a product that has enough stock for it, chosen explicitly rather than "the first
+ * tile" (the demo stock of any one product depends on the date). A tile qualifies when it isn't "None left" and
+ * its sale sheet says the sale "Leaves" stock (the sheet warns instead when a sale would go below zero).
+ * Returns the product's name.
+ */
+export async function sellOneWithEnoughStock(page: Page): Promise<string> {
+  const tiles = page.getByTestId('sale-grid').locator('li > button');
+  const n = await tiles.count();
+  for (let i = 0; i < n; i++) {
+    const tile = tiles.nth(i);
+    const [name, , stock] = (await tile.innerText()).split('\n').map((l) => l.trim());
+    if (!stock || stock === 'None left' || !stock.endsWith(' left')) continue;
+    await tile.click();
+    const sheet = page.getByRole('dialog', { name });
+    await expect(sheet).toBeVisible();
+    if (await sheet.getByText(/^Leaves /).isVisible()) {
+      await page.getByTestId('sell-button').click();
+      await expect(sheet).toHaveCount(0);
+      return name;
+    }
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  }
+  throw new Error('No product on the Sell screen has enough stock for a sale');
+}
