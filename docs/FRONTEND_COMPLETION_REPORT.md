@@ -5,7 +5,7 @@
 | Scope | Frontend completion only: implemented and tested with local tools and mock services. Server-dependent behaviour is in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). **Mock results are not server results.** |
 | Plan | [`FRONTEND_REMEDIATION_PLAN.md`](FRONTEND_REMEDIATION_PLAN.md) revision 2 |
 | Tracker | [`FRONTEND_PLAN.md`](FRONTEND_PLAN.md) → Task status |
-| State | **After Batches 4, 5 and 6 (14 Dec 2026). The frontend is NOT complete:** Batch 6's criteria are not met (CI not green; Lighthouse time to interactive over 3 s on simulated 3G), DEF-028's 12 clean runs are outstanding, and PRs #5, #6 and #7 are open. See [Batches 4–6](#batches-46-1314-dec-2026). |
+| State | **After Batches 4, 5 and 6 (14 Dec 2026). The frontend is NOT complete:** Batch 6's criteria are not met (Lighthouse time to interactive over 3 s on simulated 3G; 12 consecutive clean full runs not reached), and PR #7 (Batch 6) is open. PRs #5 and #6 are merged. See [Batches 4–6](#batches-46-1314-dec-2026). |
 
 ## Current status (after Batches 4–6, 14 Dec 2026)
 
@@ -13,7 +13,7 @@
 |---|---|---|
 | VERIFIED (LOCAL) | 5 | FE-03, FE-04, FE-05, FE-09, FE-15 (frontend part) |
 | IMPLEMENTED | 12 | FE-06, 07 (on the proposed catalogue), 08, 10, 11, 12, 13, 14, 16, 17, 18 (FE-18.3 merge pending), 19 |
-| IN PROGRESS | 3 | FE-02 (tokens placeholder until the UI kit), FE-20 (TTI over 3 s on simulated 3G), FE-21 (CI not green; 12 clean runs not reached) |
+| IN PROGRESS | 3 | FE-02 (tokens placeholder until the UI kit), FE-20 (TTI over 3 s on simulated 3G), FE-21 (12 consecutive clean runs not reached) |
 | NOT STARTED | 0 | — |
 | BLOCKED | 1 | FE-01 (design) |
 
@@ -849,9 +849,9 @@ Still **documented, not built**:
 |---|---|---|---|---|
 | #3 | FE-18.2 activity contract and demo backend | `main` | **Merged** | `9f4a0cb` (CI: the known sale tests failed; the same failures reproduced on `main` `1f1c1ee`) |
 | #4 | FE-18.1 activity screen | `main` (retargeted from #3) | **Merged** | `81e7374` (CI 49111691167: 49/49 on the merge with `9f4a0cb`) |
-| #5 | FE-18.3 this phone's unsent changes and discard records; Batch 4 every-kind test; FE-18.1 paging-test fix | `main` | Open, CI green (49113045867: 312 unit, 49 browser; 3 known tests needed CI's one retry) | — |
-| #6 | Batch 5 | #5's branch | Open | CI 49116915948: unit 523 passed; browser failures only in the known sale/offline tests and `smoke.prod` (the stacked base lacks `main`'s CI fix) |
-| #7 | Batch 6 | #6's branch | Open | CI 49119628629: unit 528 passed; browser 62/66 (the 4 known sale tests failed on retry too); Lighthouse job: LCP ~1.5 s, TTI ~4.0 s |
+| #5 | FE-18.3 this phone's unsent changes and discard records; Batch 4 every-kind test; FE-18.1 paging-test fix | `main` | **Merged** | `232f0ff` (CI 49113045867 green) |
+| #6 | Batch 5 (with the approved sale-test fix, `fbc17bd`) | `main` (retargeted after #5) | **Merged** | `6fad9e2` (CI 49246114302: 523 unit, 57/57 browser, none flaky) |
+| #7 | Batch 6 (sale-test fix `af5ec50`; `main` merged in at `fbed69d`) | `main` (retargeted after #6) | **Open, not merged** (criteria unresolved) | CI 49250200437 on head `fbed69d`: `build` job success (528 unit, 66/66 browser); `lighthouse` report job fails as designed on TTI (LCP ~1.5 s; TTI 3862 / 4080 / 4022 ms) |
 
 ### Batch 4 (FE-18, DEF-007): criteria met; FE-18.3 not merged
 - All activity tests pass: `tests/activity.test.ts` (18), `tests/activity-screen.test.ts` (22), `tests/activity-local.test.ts` (12), `tests/activity-every-kind.test.ts` (18), `e2e/activity.demo.spec.ts` (8).
@@ -869,19 +869,18 @@ Still **documented, not built**:
 ### Batch 6 (full suite, audit, performance, CI, reports): criteria NOT met
 | Criterion (plan, Batch 6) | Result |
 |---|---|
-| 1. Everything green in CI | **Not met.** Lint, typecheck, unit tests and both builds pass; the browser job fails on the known sale tests (`account:153`, `sync:46`, `sync:74`, `offline-navigation:79`), which sell the first Sell tile whose demo stock depends on the date and time (reproduced on `main`). The fix (sell a stocked product, as the new tests do) is proposed, not approved. |
+| 1. Everything green in CI | **Build job green** (CI 49250200437: lint, typecheck, 528 unit tests, both builds, 66/66 browser). The four date-dependent sale tests (`account:153`, `sync:46`, `sync:74`, `offline-navigation:79`) now select a stocked product (approved; `af5ec50`, product selection only, no assertion changed). The Lighthouse report job fails on criterion 2. Locally, 12 consecutive clean runs at 4 workers are **not** reached (below). |
 | 2. Lighthouse < 3 s under simulation | **Not met for time to interactive.** Simulated 3G (300 ms, 700 Kbps, 4x CPU), production build: LCP ~1.5 s on every page; TTI ~3.9–4.6 s locally, ~4.0 s in CI (was ~4.7 s before this batch's code-splitting). What remains is React DOM and the Next.js runtime. Under Lighthouse's default slow 4G every page is under 3 s ([evidence](remediation-evidence/batch-6/lighthouse.md)). |
 | 3. Completion report and readiness report published | Updated in this change (this section; readiness rows 13 and 23). |
 
 - FE-21.3: `e2e/full-suite.demo.spec.ts` (7 flows); FE-10.3: `e2e/attendant-audit.demo.spec.ts`; FE-21.4: CI Lighthouse report job; FE-21.5: `DEVICE_TEST_SCRIPT.md` (not run).
 - Full browser suite locally: 66/66 (Edge, retries off, default workers). Production bundle guard: no mock code or demo data in the production build (the build fails otherwise); production 1.56 MB (0.50 MB gzip), demo 1.63 MB, both under the 5 MB budget.
-- **Stability:** 12-run check at 4 workers on `dc2443d`: 4 clean of 11 valid runs (run 12 invalid: the machine slept). Failures in tests added here were timing under load (two set-ups adjusted, no assertion changed) and one unexplained `catalogue:9` failure (open finding: the bulk change was sent but no activity entry was returned; not reproduced in 24 targeted runs). Details: [browser-stability.md](remediation-evidence/batch-6/browser-stability.md).
+- **Stability:** first check at 4 workers on `dc2443d`: 4 clean of 11 valid runs. Second check (approved rules: 4 workers, retries off, any failure or interruption resets) on `fbed69d`, 14 Dec 2026: **18 clean of 29 completed runs, longest streak 7 (runs 23–29); run 16 interrupted; criterion NOT met.** Open finding: in `catalogue:9` (twice) and `activity:165`, a synced change's activity entry was not returned in time; cause not established. Details: [browser-stability.md](remediation-evidence/batch-6/browser-stability.md).
 
 ### Still outstanding
-1. **Merges:** PRs #5, #6 and #7 (stacked; retarget each to `main` as the previous one merges).
-2. **CI green:** decision on the proposed sale-test fix (or another remedy) for the date-dependent first-tile failures.
-3. **Lighthouse TTI < 3 s on simulated 3G:** not reachable by code-splitting alone; needs a decision (a lighter framework runtime, or agreeing the metric/preset).
-4. **12 consecutive clean full runs** (DEF-028, and to move FE-21 on): not reached; worker count still undecided.
-5. **Open finding:** the rare `catalogue:9` failure (possible demo-backend race).
+1. **Merge:** PR #7 stays open until the Batch 6 criteria are resolved.
+2. **Lighthouse TTI < 3 s on simulated 3G:** not reachable by code-splitting alone; left for the product owner (a lighter framework runtime, or agreeing the metric/preset). No speculative architecture change made.
+3. **12 consecutive clean full runs at 4 workers, retries off** (DEF-028, and to move FE-21 on): not reached (longest streak 7).
+4. **Open finding:** missing activity entries after a synced change (`catalogue:9`, `activity:165`); possible demo-backend race, not established. `account:125` also sells the first tile (outside the approved fix).
 6. **External, never claimed:** real backend for activity, bulk products, device audit records and push; product-owner approval of the catalogue; device tests (`DEVICE_TEST_SCRIPT.md`); real 3G timing; timed user tests; the backend `staging` migration reconciliation.
 

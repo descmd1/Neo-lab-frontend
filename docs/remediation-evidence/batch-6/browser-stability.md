@@ -38,4 +38,47 @@ After `0e1f583`: `activity` + `full-suite` specs at 4 workers: one 2× run had 4
 `alerts:82/110` (push permission), `sw-control:24`, `offline-navigation:79`. In CI on 13 Dec 2026 the sale tests
 `account:153`, `sync:46`, `sync:74` (and `offline-navigation:79`) failed even on retry: they sell the first Sell tile,
 whose demo stock depends on the date and time (reproduced on `main` at `1f1c1ee`, run 49037771387). The proposed fix
-(sell a stocked product, as the new tests do) is not approved.
+(sell a stocked product, as the new tests do) was approved on 14 Dec 2026 and applied in `af5ec50` (this branch) and
+`fbc17bd` (Batch 5): product selection only, no assertion changed.
+
+# Second 12-run check (14 Dec 2026), after the approved sale-test fix
+
+**Commit:** `fbed69d` (branch `feat/batch-6-full-suite-ci`, includes `af5ec50` and `main` at `6fad9e2`).
+**Command:** `npx playwright test --workers=4 --retries=0` (full suite, 66 tests), installed Edge (`PW_CHANNEL=msedge`),
+runs one after another. Rules (approved): 4 workers, retries off; 1-worker runs do not count; any failure or interrupted
+run resets the count; stop after 30 runs.
+
+| Run | Started | Minutes | Passed | Failed | Failing tests | Streak |
+|---:|---|---:|---:|---:|---|---:|
+| 1 | 10:04 | 8.8 | 65 | 1 | `account:110` | 0 |
+| 2 | 10:13 | 10.5 | 62 | 4 | `account:153`, `catalogue:9` (timeout), `full-suite:91` (timeout), `offline-navigation:50` (timeout) | 0 |
+| 3 | 10:23 | 9.8 | 65 | 1 | `offline-navigation:69` | 0 |
+| 4 | 10:33 | 25.3 | 57 | 9 | `account:80`, `activity:125/141`, `alerts:94/110/130`, `attendant-audit:58`, `count-review:69`, `dialogs:37` (mostly timeouts) | 0 |
+| 5–9 | 10:58 | 3.7–5.1 | 66 | 0 | — | 1→5 |
+| 10 | 11:20 | 4.5 | 65 | 1 | `alerts:138` | 0 |
+| 11 | 11:24 | 5.0 | 65 | 1 | `catalogue:9` (timeout) | 0 |
+| 12–15 | 11:29 | 3.3–4.5 | 66 | 0 | — | 1→4 |
+| 16 | 11:46 | — | — | — | **Interrupted** (the session ended; no result) | 0 |
+| 17 | 14:02 | 6.0 | 65 | 1 | `activity:141` | 0 |
+| 18 | 14:08 | 5.8 | 66 | 0 | — | 1 |
+| 19 | 14:14 | 12.2 | 55 | 11 | load collapse: 7 timeouts across `account`, `activity`, `alerts`, `attendant-audit`, `full-suite:91`, plus `activity:125`, `alerts:82/110`, `attendant-audit:58`, `count-review:39` | 0 |
+| 20 | 14:26 | 5.8 | 65 | 1 | `sw-control:24` | 0 |
+| 21 | 14:32 | 3.8 | 66 | 0 | — | 1 |
+| 22 | 14:36 | 3.2 | 65 | 1 | `catalogue:9` (no "Added 30 products" activity entry within 30 s) | 0 |
+| 23–29 | 14:39 | 2.9–3.3 | 66 | 0 | — | 1→7 |
+| 30 | 14:58 | 3.1 | 65 | 1 | `activity:165` (sale and delivery entries present; the product edit entry missing after 45 s) | 0 |
+
+Times are local (CET). Per-run JSON reports, logs and failure artifacts were kept outside the repository (session scratch folder).
+
+**Result: 18 clean of 29 completed runs; longest streak 7 (runs 23–29). The 12-consecutive-clean criterion is NOT met.**
+
+- The four approved sale-test fixes held: `account:153`, `sync:46`, `sync:74` and `offline-navigation:79` did not fail
+  in any run after the machine settled. Run 2's `account:153` failure was the Sell grid not appearing within 20 s
+  during the overloaded first runs (alongside three timeouts), not the out-of-stock first tile.
+- Runs 1–4 and 19 coincided with heavy load on this machine (8.8–25 min instead of ~3–5 min); their failures are mostly timeouts.
+- Single failures in otherwise quiet runs: `alerts:138`, `sw-control:24` (known intermittent), `activity:141`
+  (the Activity list did not appear within 20 s), `catalogue:9` (twice) and `activity:165`.
+- **Pattern worth investigating (open finding, cause not established):** run 22's `catalogue:9` and run 30's `activity:165`
+  have the same symptom as the first check's `catalogue:9`: the change was made and synced, but the shop's activity
+  list did not return its entry (bulk add; product edit) within 30–45 s. All three tests were added in Batches 4–5. A
+  demo-backend race (its state is one stored object) is a possibility, not established. Not investigated or fixed in this check.
