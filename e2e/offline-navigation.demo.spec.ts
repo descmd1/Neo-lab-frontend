@@ -81,7 +81,7 @@ test.describe('offline in-app navigation (DEF-024)', () => {
     await waitOfflineReady(page);
     await expect(page.getByTestId('product-list')).toBeVisible({ timeout: 20_000 });
     const first = page.getByTestId('product-list').getByRole('button').first(); // rows are buttons since the desktop redesign
-    const name = (await first.innerText()).split('\n')[0].trim();
+    const name = (await first.locator('p.font-semibold').innerText()).trim(); // the product's name, not the photo's initial
     await first.click();
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
     const editUrl = page.url();

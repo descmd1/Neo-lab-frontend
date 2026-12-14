@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO_PASSWORD, DEMO_PHONES, signInDemo, waitOfflineReady } from './helpers';
+import { DEMO_PASSWORD, DEMO_PHONES, sellOneWithEnoughStock, signInDemo, waitOfflineReady } from './helpers';
 
 /**
  * Demo build, mock backend: register, sign-in, invites, staff, sign-out, shared phones, expired sessions.
@@ -156,8 +156,7 @@ test('sign out and throw unsent changes away: two-step confirmation, audit recor
   await expect(page.getByTestId('sale-grid')).toBeVisible({ timeout: 20_000 });
   await waitOfflineReady(page); // More is opened while offline
   await context.setOffline(true);
-  await page.getByTestId('sale-grid').locator('button').first().click();
-  await page.getByTestId('sell-button').click();
+  await sellOneWithEnoughStock(page); // a product with enough stock, not "the first tile" (its demo stock depends on the date)
   await signOutVia(page);
   await page.getByTestId('signout-discard').click();
   await expect(page.getByTestId('discard-confirm')).toContainText("can't be undone");
