@@ -102,3 +102,43 @@ tab kept serving the older state to reads until the next write. In `catalogue:9`
 - Verification: unit tests 530 passed; catalogue, activity and account specs ×5 at 4 workers, retries off: 90/90;
   full suite once at 4 workers, retries off: 66/66 (3.6 min). An earlier full run is not counted: the machine slept
   during it ("ERR_NETWORK_IO_SUSPENDED"). No new 12-run sequence has been started.
+
+# Third 12-run check (15 Dec 2026): stopped after 2 failed runs
+
+**Commit:** `294d189` (PR #7 head; includes `ef4b208`, `520c75a`; no application code changed since `ef4b208`). Demo and
+production builds rebuilt from this commit before the runs (the first demo build attempt failed with a Next.js
+"no direct app page entry found for /_not-found" invariant error; the immediate rebuild passed).
+**Command:** `npx playwright test --workers=4 --retries=0` (full suite, 66 tests), installed Edge, machine kept awake,
+runs one after another; any failed or interrupted run resets the count. Nothing in the app, tests, seed data or browser
+configuration was changed.
+
+| Run | Started | Minutes | Passed | Failed | Failing tests | Streak |
+|---:|---|---:|---:|---:|---|---:|
+| 1 | 10:30 | 15.6 | 63 | 3 | `smoke:8`, `offline-navigation:142` (sync pill "1 to check", not "Synced"); `full-suite:167` (timeout, 600 s) | 0 |
+| 2 | 10:46 | 5.7 | 64 | 2 | `smoke:8`, `offline-navigation:142` (same) | 0 |
+| 3 | 10:52 | — | — | — | **Stopped** before any result (sequence ended, see below) | 0 |
+
+**Result: 0 clean of 2 completed runs; criterion NOT met.** The sequence was stopped because `smoke:8` and
+`offline-navigation:142` fail deterministically on 15 Dec: further runs could not produce 12 clean ones.
+
+## Failures investigated
+
+**`smoke:8` and `offline-navigation:142`: date-dependent test data (cause established; app behaves correctly).** Both sell
+the *first* Sell tile. On 15 Dec that tile is "Crayfish (ground)" with **0.1 kg left**, sold by the cup (trace snapshot of
+run 1). Selling one cup takes stock below zero; the demo backend accepts the sale and raises a negative-stock conflict,
+so the pill correctly says "1 to check" instead of "Synced". This is the same first-tile weakness fixed in `account:125`,
+`account:153`, `sync:46`, `sync:74` and `offline-navigation:79`; these two tests were not part of those fixes. Not changed
+here (no test changes during verification). Proposed: select a product with enough stock (`sellOneWithEnoughStock`),
+assertions unchanged.
+
+**`full-suite:167` (50-item count): stalled for ~590 s on one click (cause partly established).** Playwright's log shows
+the click on the second catalogue item waiting the whole time because the button was **disabled** ("element is not
+enabled"). The run's last screencast frame shows the catalogue with **"Already added"** badges, the alerts bell at 5 and
+the sync pill stuck on "Syncing…": after the demo tool "Start from an empty shop", the phone again showed the old demo
+shop's products, so those catalogue items stayed disabled. Run 2 passed this test; the machine was at 100% CPU in run 1.
+- Ruled out: the demo backend re-seeding itself during `startEmpty()` with reads in flight (scratch unit test, 20 cycles,
+  0 re-seeded, on both the current server code and the code before `ef4b208`; the lock change is not implicated).
+- Remaining candidate, **not established**: on the phone, a sync pull already in flight when the tool deletes the local
+  database writes the old shop's products back (the local database reopens on the next write); after the reload, pulls
+  from the emptied backend return nothing newer, so the old products stay. Needs a focused investigation of the demo
+  tool (`src/lib/api/mock/dev-tools.tsx`, demo builds only) before any fix.
