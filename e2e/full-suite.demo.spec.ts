@@ -191,7 +191,14 @@ test('a 50-item count made entirely offline is saved on the phone and reaches th
   await page.getByRole('button', { name: /Everything/ }).click();
   await expect(page.getByTestId('start-count')).toHaveText(/Start counting 50 items/);
   await page.getByTestId('start-count').click();
-  for (let i = 0; i < 50; i++) await page.getByTestId('count-list').locator('input').first().fill(String((i % 9) + 1));
+  const progress = page.getByText(/^\d+ of 50 counted$/);
+  for (let i = 0; i < 50; i++) {
+    await page.getByTestId('count-list').locator('input').first().fill(String((i % 9) + 1));
+    // A counted row leaves "To count" only once its line is saved and the screen re-renders (the same render that
+    // moves this progress line). Until then "the first input" is still the row just counted, and a fill there counts
+    // it again and skips a product (stability runs, 15 Dec 2026: 49 and 46 of 50).
+    await expect(progress).toHaveText(`${i + 1} of 50 counted`);
+  }
   await page.getByTestId('review-count').click();
   await expect(page.getByTestId('variance-table').locator('tbody tr')).toHaveCount(50);
   await page.getByTestId('confirm-count').click();
