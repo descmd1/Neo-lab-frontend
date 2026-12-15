@@ -207,3 +207,39 @@ assertion changed; no fixed delay; no app, seed or configuration change.
 **New open finding (not investigated or fixed, outside this task):** in one of the 12 runs of `full-suite:167`, after
 12 products had been added through the product form, navigating to `/products/edit/` left a **blank page for ~10 minutes**
 (no page errors in the trace, every script loaded with HTTP 200), so the test timed out in set-up. Cause not established.
+
+## Blank `/products/edit/` page: investigation (15 Dec 2026), cause NOT conclusively established, no fix made
+
+**Symptom:** during the 50-item test's set-up (adding products through the form), a hard navigation to
+`/products/edit/` sometimes leaves a blank page that never recovers (10-minute test timeout).
+
+**Reproduction:** only inside the Playwright test set-up. A temporary, uncommitted copy of the test's set-up with
+diagnostics on a 15 s stall: **3 blank pages in 144 runs** (1/16 at 12:56, 1/32 at 19:45, 1/40 at 20:04; 0/16 and 0/40 in
+two other batches; one further batch invalid because the machine's Wi-Fi disconnected at 13:12:47). Standalone scripts
+against the same demo build never reproduced it: **0 in 680 product-form loads** (4 parallel contexts, incl. 320 at 4x CPU
+slowdown and 200 navigating immediately after each save's URL change).
+
+**What is established** (page state captured at the moment of the stall):
+- The page stays as the static export's empty shell (`<body><div hidden>`): React never renders the app.
+- It is controlled by the service worker; every script has a resource-timing entry (served by the worker, 0 B from the
+  network); the worker's cache is complete (97 entries, none missing for the page's scripts).
+- **One or more of the page's chunks never execute.** Capture 1: 9 of the 10 initial chunks registered, the Next.js entry
+  never ran (`window.next` undefined). Capture 3: the four initial chunks `190`, `775`, `260` and the page chunk `320`
+  never registered, and those four URLs are exactly the requests Chromium logged as `net::ERR_ABORTED` at the moment of
+  the navigation. No page error is raised for an initial script that does not run, so the app waits forever.
+- Capture 2 is the same failure one step later: the app started, then the lazily loaded signed-in shell's shared chunk
+  failed: `pageerror: Loading chunk 638 failed`. The light shell has no error path for that, so the page stays blank.
+- Ruled out: the phone database / `ensureDataBelongsTo` (never reached in captures 1 and 3); missing service-worker cache
+  entries; a slow or failed HTML response (it arrived in 23–85 ms); a network outage (none logged in these windows).
+
+**What is not established:** why Chromium aborts or fails those script requests. The timing (aborts at the instant the test
+calls `page.goto('/products/edit/')` right after the save's client-side move to `/products/`, while that page is still
+loading and prefetching chunks) suggests an interaction between a hard navigation and in-flight requests for the same
+chunks, but a direct test of that (navigate immediately after the URL change) produced 0 stalls in 200 loads, so it is
+not confirmed. **No fix was made** (application or test): none is supported by the evidence yet.
+
+**Possible next steps (need a decision):** (a) capture a Chromium net-log (`--log-net-log`) or service-worker console
+during a reproduction to see why the script requests are aborted; (b) independently of the trigger, whether the app should
+recover from a chunk that fails to load (e.g. an error boundary that reloads once around the lazily loaded signed-in shell),
+which is an application change for the product owner to decide; (c) in the test, wait for the product list to show the
+saved product before the next navigation: a meaningful state, but not shown to remove the failure.
