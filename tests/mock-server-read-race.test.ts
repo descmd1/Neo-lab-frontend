@@ -24,8 +24,10 @@ async function writeWithReadsInFlight(server: MockServer, mutationId: string, mu
   await Promise.all(reads);
 }
 
+// Each test seeds the demo shop and runs 20-30 writes with reads in flight: ~4-5 s alone, more under load, so an
+// explicit limit instead of Vitest's 5 s default (15 Dec 2026: timed out in the full suite with no assertion failing).
 describe('demo backend: a read that overlaps a write never hides the write afterwards', () => {
-  it('product edits: every one is listed by GET /activity as soon as its write has resolved', async () => {
+  it('product edits: every one is listed by GET /activity as soon as its write has resolved', { timeout: 60_000 }, async () => {
     const server = new MockServer(`read-race-${Math.random()}`);
     const products = (await server.pull(null, 'owner')).products;
     const hidden: string[] = [];
@@ -38,7 +40,7 @@ describe('demo backend: a read that overlaps a write never hides the write after
     expect(hidden).toEqual([]);
   });
 
-  it('a bulk add from the catalogue: listed by GET /activity, and its products returned by the next pull', async () => {
+  it('a bulk add from the catalogue: listed by GET /activity, and its products returned by the next pull', { timeout: 60_000 }, async () => {
     const server = new MockServer(`read-race-${Math.random()}`);
     const [template] = (await server.pull(null, 'owner')).products;
     const hidden: string[] = [];
