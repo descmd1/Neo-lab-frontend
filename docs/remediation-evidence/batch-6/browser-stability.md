@@ -142,3 +142,37 @@ shop's products, so those catalogue items stayed disabled. Run 2 passed this tes
   database writes the old shop's products back (the local database reopens on the next write); after the reload, pulls
   from the emptied backend return nothing newer, so the old products stay. Needs a focused investigation of the demo
   tool (`src/lib/api/mock/dev-tools.tsx`, demo builds only) before any fix.
+
+## Fixes after the third check (15 Dec 2026)
+
+**`smoke:8`, `offline-navigation:142`:** both now sell a product with enough stock (`sellOneWithEnoughStock`) instead of
+the first Sell tile; product selection only, every assertion unchanged.
+
+**`full-suite:167` / "Start from an empty shop": root cause established, demo backend (not the phone).**
+- Reproduced in a real browser (scratch script against the demo build: sign in, More, start an in-flight sync, press
+  "Start from an empty shop" 0–2000 ms later, open the catalogue): **1 of 12 at 4x CPU slowdown** (click 300 ms after the
+  sync started). The catalogue showed 18 "Already added" items, and the demo backend's own IndexedDB held **18 products at
+  sequence 1, which is exactly a fresh demo seed** (`buildSeed()` has 18 products; the seed path writes `seq: 1`). At normal
+  speed: 0 of 19. Dexie also warned "delete('afroinv-mock-server') was blocked" whenever the click overlapped a sync.
+- Cause: `startEmpty()` deleted the backend's database, reopened it, and only then wrote the empty shop, outside the
+  write lock. A `load()` that read the database in that gap found no shop state and took its first-visit path: it built
+  and saved the full demo shop. The page then reloaded into the old shop.
+- Not the cause: the suspected phone-side race (a pull writing old products into the phone's emptied database). In the
+  reproduction the phone's data matched the backend's; after the fix, deleting the phone's database was sometimes
+  briefly blocked by an in-flight sync, and the phone still ended empty and "Synced" every time. The stuck "Syncing…"
+  seen in stability run 1 was not reproduced.
+- Fix (`src/lib/api/mock/server.ts`, demo builds only; the production bundle guard confirms no mock code): `startEmpty()`
+  is now one transaction (clear the events, write the empty shop) under the backend's write lock: there is no moment
+  without shop state, and reads wait for it.
+- Regression test `tests/mock-server-empty-shop-race.test.ts`: a reader with nothing cached reads the database at a
+  different moment of the reset in each of 24 rounds; **fails before the fix** (rounds 0 and 1 re-seeded), passes after.
+- After the fix, the same browser sweep at 4x CPU: **0 of 24** (the old shop never came back).
+- `tests/mock-server-read-race.test.ts` (from `ef4b208`) timed out in the full unit suite at Vitest's 5 s default with no
+  assertion failing (~4.7–5.0 s alone, with or without this fix); it now has an explicit 60 s limit. No assertion changed.
+
+**Verification** (demo and production builds rebuilt; retries off, 4 workers): typecheck and lint clean; unit tests 531
+passed; `smoke`, `offline-navigation`, `sync` and `catalogue` specs ×3: **57/57**; `full-suite` spec ×2: 13/14. The one
+failure is new and different: in `full-suite:167` the empty-shop and catalogue steps passed, then the count's review
+table had **49 rows instead of 50** (line 196). Likely cause, **not established**: the test fills
+`count-list input.first()` 50 times without waiting for each counted row to leave the "To count" list, so a fill can land
+on the same row twice. Not changed (outside the approved scope).
