@@ -176,3 +176,34 @@ failure is new and different: in `full-suite:167` the empty-shop and catalogue s
 table had **49 rows instead of 50** (line 196). Likely cause, **not established**: the test fills
 `count-list input.first()` 50 times without waiting for each counted row to leave the "To count" list, so a fill can land
 on the same row twice. Not changed (outside the approved scope).
+
+## `full-suite:167` 49/46-of-50 count: root cause and fix (15 Dec 2026)
+
+**Cause: test synchronization (confirmed); the app does not lose counts.**
+- The test counted by filling `count-list input.first()` 50 times in a row. In the "To count" view a counted row leaves
+  the list only after its line is saved to the phone's database and the screen re-renders (`src/app/count/page.tsx`:
+  `save()` writes the count, a live query re-renders, `visible` drops counted rows). Until then the first input is
+  still the row just counted.
+- Shown directly with a temporary instrumented copy of the test (not committed): pinning the element the next fill would
+  hit, it was the row **just counted** in 5 of 8 runs (it left the page moments later: "Element is not attached").
+  A fill landing there counts that row again, and one product is never filled.
+- The app was checked too: in all 16 instrumented runs the "N of 50 counted" line and the lines stored in IndexedDB
+  matched the rows actually filled; no count was lost.
+- Reproduced independently of the full suite: the unchanged test alone, ×8 at 4 workers: 1 failure (**46 rows**).
+
+**Fix (`e2e/full-suite.demo.spec.ts` only):** after each fill the test waits for the screen's own progress line to read
+"{n} of 50 counted" (the same render that removes the counted row) before the next fill. Still 50 products counted; no
+assertion changed; no fixed delay; no app, seed or configuration change.
+
+**Verification (retries off, 4 workers; no app code changed, so unit tests and builds are unaffected):**
+
+| Run | Result |
+|---|---|
+| `full-suite:167` alone ×12 | 11 passed; every run that reached the count counted **50 of 50**. 1 failed in set-up, before the count (see below) |
+| `full-suite` spec ×3 (12:39–12:42) | **21/21** |
+| `count-review` + offline count tests ×3 (12:42–12:43) | **9/9** |
+| Earlier attempt at the last two (12:34–12:38) | **Invalid**: the machine's Wi-Fi dropped and reconnected repeatedly 12:35–12:37 (Windows NetworkProfile log); the browser reported offline, so the app correctly showed "Offline" and demo sign-in failed |
+
+**New open finding (not investigated or fixed, outside this task):** in one of the 12 runs of `full-suite:167`, after
+12 products had been added through the product form, navigating to `/products/edit/` left a **blank page for ~10 minutes**
+(no page errors in the trace, every script loaded with HTTP 200), so the test timed out in set-up. Cause not established.
