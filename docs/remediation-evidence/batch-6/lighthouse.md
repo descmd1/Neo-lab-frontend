@@ -36,3 +36,54 @@ Lighthouse 13.8.0, simulated slow 4G (Lighthouse default): 150 ms RTT, 1.6 Mbps,
 - **Time to Interactive is ~3.9–4.6 s on simulated 3G: over 3 s. Not met.** What is left on the first load is essentially React DOM (53 KB) and the Next.js runtime (46 KB), compressed; hydration starts when they arrive (~3.7 s simulated). Code-splitting cannot remove them.
 - Under Lighthouse's default slow 4G, every page is under 3 s for both.
 - First-load JavaScript (Next build output): /welcome/ and /login/ 118 KB (were ~158 KB), / 103 KB (was 158 KB). The signed-in app (phone database, sync engine, navigation) now loads only when someone is signed in; Home's content loads with the screen.
+
+## Diagnosis of the 3G TTI (14–15 Dec 2026, commit `b8e81ca`)
+
+Same runner and settings as above (`scripts/lighthouse.mjs`: Lighthouse 13.8.0, simulated 300 ms RTT, 700 Kbps, 4x CPU,
+gzip, HTTP/1.1, installed Edge); production build with `NEXT_PUBLIC_API_URL=https://api.example.invalid`. Nothing in the
+runner, preset, metric or threshold was changed. The simulated waterfall was read from Lighthouse's own simulator
+(`Simulator.allNodeTimings`, the optimistic and pessimistic Interactive graphs) in a scratch copy of the runner.
+
+**Baseline (`npm run lighthouse` equivalent, 14 Dec):** /welcome/ 3884 ms, /login/ 3869 ms, / 4085 ms (LCP ~1.5 s,
+TBT 68–72 ms). Two further /welcome/ runs on 15 Dec: 4471 ms, 4211 ms.
+
+**How Lighthouse computes it here:** simulated TTI is the end of the last main-thread task longer than 50 ms (simulated),
+and never before LCP. On every page and in both graphs that task is one boot task (webpack start-up, the Next.js router
+and React hydration; ~51 ms observed, ~100–290 ms simulated). It starts the moment the React DOM chunk finishes downloading.
+
+| /welcome/, simulated | Real build (15 Dec, run 2) |
+|---|---|
+| HTML downloaded | 0 → 1214 ms (time to first byte ~0.9 s at 300 ms RTT) |
+| React DOM chunk `4bd1b696` (54.6 KB gzip, new HTTP/1.1 connection) | 1314 → 3728 ms |
+| Next.js runtime chunk `255` (47.1 KB gzip, new connection) | 1314 → 3428 ms |
+| App chunks + CSS (~25 KB, 8 requests) | done by ~2.4 s |
+| Boot task → TTI | 4056 → 4145 ms |
+
+The rest of the main thread is small (total blocking time ~70 ms); no expensive start-up work, render-blocking script, or
+unnecessary request is on the critical path (the CSS is 6.4 KB; the post-load prefetches of /login, /join and /signup
+start after the boot task and do not move it).
+
+**Lower bound with no app code:** a scratch copy of the build in which every app chunk (`619`, `307`, `620`, `781`, the
+layout and the page) was emptied and the CSS reduced to `body{}`, leaving only the HTML and the framework chunks:
+
+| Run | TTI | React DOM chunk downloaded | Boot task |
+|---|---:|---|---|
+| 1 | 3811 ms | 1257 → 3666 ms | 3666 → 3811 ms |
+| 2 | 4286 ms | 1436 → 3866 ms | 3866 → 4156 ms |
+| 3 | 4110 ms | 1288 → 3713 ms | 3713 → 3940 ms |
+| 4 | 4114 ms | 1287 → 3701 ms | 3701 → 3950 ms |
+
+**Conclusion: the < 3 s TTI target is not reachable by changes to this app's code.** Even with zero app JavaScript and
+CSS, the framework's own two runtime chunks (React DOM 54.6 KB + Next.js runtime 47.1 KB, gzip) arrive at ~3.7 s on
+this simulated network (time to first byte ~1.2 s, then ~101 KB at 700 Kbps over new HTTP/1.1 connections with TCP slow
+start), and the boot task needs them. Removing all app code moves TTI by ~0.1–0.3 s.
+
+What it would take (each needs a decision; none was made or implemented here):
+1. **A smaller runtime** than React DOM + the Next.js app router (~101 KB gzip): a framework/runtime change, excluded by
+   the brief. Even at ~0 KB of runtime the HTML alone ends at ~1.2 s.
+2. **A different serving setup for the measurement** (HTTP/2 on one warm connection, Brotli): changes the measured
+   environment rather than the app; to be agreed with the product owner, not applied to make the gate pass. By the
+   arithmetic above (HTML ~1.2 s + ≥1.16 s for 101 KB at 700 Kbps + boot), even an ideal transport would leave TTI at
+   about 2.6–3.0 s: borderline, not a reliable pass.
+3. **Agreeing the criterion** (e.g. the LCP-based reading, or Lighthouse's default slow 4G, where every page passes):
+   the product owner's decision; not changed here.
