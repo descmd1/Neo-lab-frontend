@@ -160,13 +160,18 @@ export class MockServer {
   /**
    * FE-07.3 (DEF-011), demo tools: the demo shop with no products, stock or history, as a newly signed-up shop
    * starts. The shop's people and their sign-ins are kept. Lets the catalogue picker be tried from nothing.
+   * One transaction under the write lock: deleting and reopening the database first left a moment with no shop
+   * state, and a load in that moment seeded the full demo shop again (stability run, 15 Dec 2026, `full-suite:167`).
    */
   async startEmpty(): Promise<void> {
-    await this.db.delete();
-    await this.db.open();
-    await this.db.meta.put(emptyShopMeta());
-    this.stale = true;
-    this.bc?.postMessage('changed');
+    return this.exclusive(async () => {
+      await this.db.transaction('rw', this.db.meta, this.db.events, async () => {
+        await this.db.events.clear();
+        await this.db.meta.put(emptyShopMeta());
+      });
+      this.stale = true;
+      this.bc?.postMessage('changed');
+    });
   }
 
   async reset(): Promise<void> {
