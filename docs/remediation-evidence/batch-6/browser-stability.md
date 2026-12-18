@@ -243,3 +243,45 @@ during a reproduction to see why the script requests are aborted; (b) independen
 recover from a chunk that fails to load (e.g. an error boundary that reloads once around the lazily loaded signed-in shell),
 which is an application change for the product owner to decide; (c) in the test, wait for the product list to show the
 saved product before the next navigation: a meaningful state, but not shown to remove the failure.
+
+## Blank `/products/edit/` page: network investigation (18 Dec 2026)
+
+**Method** (all scratch, nothing committed): a temporary copy of the 50-item test's set-up recording the browser's
+DevTools-protocol network and page events (initiator, service-worker involvement, cancellations), every removal of a
+chunk `<script>` element with the remover's stack, and, against a scratch copy of the demo build whose `sw.js` was
+instrumented (served via the existing `E2E_DEMO_DIR` switch), the service worker's own log of each fetch event, the
+page's abort signal and how its `respondWith` settled. Installed Edge, 4 workers, retries off.
+
+**Reproductions:** 7 blank pages in 240 instrumented runs (~2.9%): 1/48, 2/64, 2/64, 2/64. None near a Wi-Fi change
+(Windows NetworkProfile log; the runs that failed at sign-in during Wi-Fi drops were excluded).
+
+**What happens (established; the same in all 7):**
+1. The test's `page.goto('/products/edit/')` commits; the parser requests the page's 11 initial scripts. No further
+   navigation, no test action and no client-side route change happens until the page is already broken.
+2. The service worker receives every script request and answers **every one with 200 from Cache Storage** (its own
+   log; no rejections, no client aborts, no restart: it had been running for 30–40 s).
+3. For one to four of those scripts the page **never receives the response** (no `responseReceived`), and the browser
+   fires an `error` event on the `<script>` element instead.
+4. webpack's chunk loader, which had attached to that existing `<script>` element, handles the error: it reports
+   `Loading chunk N failed (error: …)` and removes the element. **Removing the element is what cancels the request**:
+   that is the `net::ERR_ABORTED` / `canceled: true` seen earlier. The aborts are a consequence, not the trigger.
+5. The chunk never runs, the Next.js entry (or the page or layout) never starts, and the app has no error path for a
+   chunk that fails, so the page stays blank. (The `404` in the console is `/favicon.ico`, unrelated.)
+
+**Service-worker comparison:** the same set-up with service workers blocked in the browser context: **0 blank pages in
+128 runs** (all responses from the server, none from a service worker). With the worker: 7 in 240. The failure needs the
+service-worker path.
+
+**Classification:**
+- Not a test navigation race: no navigation or test action overlaps the failure (also 0 stalls in 200 loads that
+  navigated immediately after each save, 15 Dec).
+- Not the app's service-worker logic: it answers correctly (200 from cache) every time.
+- Not application logic: webpack and Next.js only react to the browser's script `error`.
+- **A browser-level failure to deliver a service-worker response for a parser-inserted script** (installed Microsoft
+  Edge, under heavy parallel load), i.e. categories 2 and 3 of the brief. Why the browser drops the response is **not
+  established** (it happens inside the browser, between the worker's answer and the renderer). Not yet compared with
+  Playwright's bundled Chromium, which CI uses: it is not installed on this machine.
+- Separate application observation, not the trigger: a chunk that fails to load leaves a blank page with no recovery.
+
+**Targeted test fix: not justified.** Waiting for the saved product in the list before navigating would not address a
+failure that starts inside the new page with no navigation involved; no test change was made.
