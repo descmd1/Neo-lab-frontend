@@ -322,3 +322,41 @@ the difference is not statistically meaningful (Fisher's exact test, two-sided p
 does not remove this failure: it reproduces in the browser CI uses. In a full-suite run the 50-item test does this set-up
 once, so at ~1–3% per run this failure alone would break about 14–30% of 12-run sequences (1 − 0.9875¹² ≈ 14%;
 1 − 0.971¹² ≈ 30%). The cause inside the browser remains not established.
+
+## Start-up chunk recovery: controlled experiment (18 Dec, bundled Chromium)
+
+**What changed:** the app now has a small inline start-up script (`src/lib/recovery/chunk-recovery.ts`, injected in
+`src/app/layout.tsx`). If an app script under `/_next/static/` fails, or a `ChunkLoadError` is raised, before the app
+finishes starting, the script reloads once. Before reloading it writes a guard (`afroinv.chunkRecovery` in
+sessionStorage, valid for 5 minutes). If the same tab fails again while the guard is set, it shows "The app did not
+finish loading" with a **Try again** button instead of reloading again. The guard is cleared once the app shell has
+initialised (`markAppReady()` in `AppShell` / `SignedInShell`) and no webpack chunk is still in flight. Nothing else is
+cleared: not IndexedDB, local storage, auth, or the service worker or its caches.
+
+**Set-up:** the same as the Chromium experiment above: the instrumented copy of the 50-item test's set-up (16
+product-form loads per run), a scratch demo build that includes the recovery script and the instrumented `sw.js`,
+service workers active, 4 workers, retries off. Each product-form load was classified as one of: clean;
+automatically recovered (a script failed, one reload, form shown); failed recovery (message shown); unresolved (blank);
+or reloaded without a failure.
+
+| Browser | Runs | Product-form loads | Browser script failures | Automatic recoveries | Failed recoveries | Unresolved (blank) |
+|---|---:|---:|---:|---:|---:|---:|
+| Bundled Chromium 159.0.8154.6, before recovery | 240 | 3,792 (237 completed runs) | 3 runs | none | none | 3 |
+| Edge 159.0.4402.70, before recovery | 240 | ~3,840 | 7 runs | none | none | 7 |
+| **Bundled Chromium 159.0.8154.6, with recovery** | **240 (240 passed)** | **3,840** | **2 loads** | **2** | **0** | **0** |
+
+Playwright 1.65.2. The run took 68.8 min (14:55–16:04 local), with 0 reloads that had no failure behind them.
+
+**Mechanism unchanged:** both failures were the same browser cancellation (`net::ERR_ABORTED`, `canceled: true`) of
+scripts the service worker had answered with 200. In one load both `4bd1b696` and `255` failed; in the other only
+`4bd1b696` failed. In both, the reload loaded the form, the recovery state ended `ready` and the guard was cleared. The
+recovery hides the effect of the failure; it does not stop the failure from happening.
+
+**Connectivity:** the Windows NetworkProfile log shows one disconnect and reconnect at 15:38:38–15:38:57. Both recovery
+events were later: 15:43:44 and 15:58:33. All traffic in this test goes to localhost.
+
+**Other checks on this change:** typecheck, ESLint and the unit tests (544 passed, 9 skipped, including 11 new
+recovery tests) all pass. Both builds pass: production at 1.78 MB with the bundle guard and no mock markers, and demo at
+1.86 MB. The recovery e2e spec (`e2e/chunk-recovery.demo.spec.ts`, with service workers blocked so `page.route` can
+inject failures) passed 9/9 with `--repeat-each=3`. One full demo suite in bundled Chromium, 4 workers, retries 0,
+passed 69/69.
