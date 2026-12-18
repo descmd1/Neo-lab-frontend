@@ -3,6 +3,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { API_MISCONFIGURED, API_MODE, initApi } from '@/lib/api';
 import { getRefreshStore, getSession } from '@/lib/auth/session';
+import { markAppReady } from '@/lib/recovery/app-ready';
 import { useSession } from '@/lib/hooks/session';
 import { writeSwIdentity } from '@/lib/push/sw-identity';
 import { controlStatus, ensureControlled } from '@/lib/sw/control';
@@ -45,6 +46,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!session && !isPublic(path)) router.replace('/welcome/');
     else if (session && isPublic(path)) router.replace('/');
   }, [ready, session, path, router]);
+
+  // Load-failure recovery: a signed-out screen (or the "not configured" notice) is showing, so start-up is complete.
+  // Signed in, SignedInShell says so once the person's data is confirmed and the screen renders.
+  useEffect(() => {
+    if (API_MISCONFIGURED || (ready && !session && isPublic(path))) markAppReady();
+  }, [ready, session, path]);
 
   // FE-15: tell the service worker who is signed in (ids only), so it never shows another person's alerts.
   useEffect(() => {

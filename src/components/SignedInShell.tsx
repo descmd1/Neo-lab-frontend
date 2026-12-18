@@ -18,6 +18,7 @@ import { cx } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
 import { ClockSkewWarning } from './ClockSkewWarning';
 import { HeldChangesBanner, SignOutSheet } from './SharedPhone';
+import { markAppReady } from '@/lib/recovery/app-ready';
 
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -87,6 +88,9 @@ export default function SignedInShell({ children }: { children: ReactNode }) {
     void registerBackgroundSync();
     return stop;
   }, [dataFor, who]);
+
+  // Load-failure recovery: the screen is rendering, so start-up is complete once its chunks have arrived.
+  useEffect(() => { if (dataFor === who) markAppReady(); }, [dataFor, who]);
 
   if (dataFor !== who) return null; // preparing this person's data
 
