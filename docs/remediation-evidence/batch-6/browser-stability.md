@@ -285,3 +285,40 @@ service-worker path.
 
 **Targeted test fix: not justified.** Waiting for the saved product in the list before navigating would not address a
 failure that starts inside the new page with no navigation involved; no test change was made.
+
+## Blank `/products/edit/` page: bundled Chromium comparison (18 Dec 2026)
+
+**Browsers:** Playwright **1.65.2**; its bundled **Chromium 159.0.8154.6** (build `chromium-1255`; headless runs use the
+matching Chrome Headless Shell, as in CI, which installs it with `npx playwright install --with-deps chromium` and sets no
+`PW_CHANNEL`). Earlier runs: installed **Microsoft Edge 159.0.4402.70**.
+
+**Same experiment as the Edge runs:** the same temporary instrumented copy of the 50-item test's set-up (16
+product-form loads per run), the same scratch demo build with the instrumented `sw.js` (`E2E_DEMO_DIR`), service workers
+active, 4 workers, retries off; only the browser changed. No app, test, configuration or service-worker change.
+
+| Browser | Runs (product-form loads) | Blank pages | Rate per run |
+|---|---:|---:|---:|
+| Edge 159.0.4402.70, service worker active | 240 (~3,840) | 7 | ~2.9% |
+| Edge, service workers blocked | 128 (~2,048) | 0 | 0% |
+| **Bundled Chromium 159.0.8154.6, service worker active** | **240 (3,792 counted in the 237 completed runs)** | **3** | **~1.25%** |
+
+The Chromium run took 50.6 min (12:28–13:18 local); none of the 3 blank pages was within 3 minutes of a connectivity
+change (Windows NetworkProfile log).
+
+**Same mechanism in Chromium (all 3):** the service worker answered every failed script with 200 from Cache Storage
+(its own log: no rejections, no client aborts, no restart), the page never received the response, and the request
+ended `net::ERR_ABORTED`, `canceled: true`. Variants seen: one initial chunk (`255`); five initial chunks including the
+webpack runtime and React DOM; and the lazily loaded chunk `638` (`Loading chunk 638 failed`).
+
+**Correction to the 18 Dec network entry above (step 4):** in two of the three Chromium captures (and in the Edge
+captures of the 10:13 batch) **no script element was removed**, and in one the webpack runtime itself was cancelled, so
+webpack could not have removed anything. **The browser cancels these service-worker-served requests itself**; webpack's
+removal of the element, when webpack is already running, is clean-up after the failure, not its cause.
+
+**Differences between the browsers:** the rate is lower in Chromium (3/240 against 7/240 in Edge), but with these counts
+the difference is not statistically meaningful (Fisher's exact test, two-sided p ≈ 0.34). The mechanism is the same.
+
+**Bearing on the Batch 6 stability gate:** switching the local gate to bundled Chromium would match CI's browser, but it
+does not remove this failure: it reproduces in the browser CI uses. In a full-suite run the 50-item test does this set-up
+once, so at ~1–3% per run this failure alone would break about 14–30% of 12-run sequences (1 − 0.9875¹² ≈ 14%;
+1 − 0.971¹² ≈ 30%). The cause inside the browser remains not established.
