@@ -11,3 +11,5 @@ playwright-report
 blob-report
 out.production-kept
 .next-preview
+lighthouse-report
+lighthouse-report-*

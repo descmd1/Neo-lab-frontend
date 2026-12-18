@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInDemo } from './helpers';
+import { sellOneWithEnoughStock, signInDemo } from './helpers';
 
 // Batch 2: sign in first (demo builds no longer sign in automatically).
 test.beforeEach(async ({ page }) => { await signInDemo(page); });
@@ -14,8 +14,7 @@ test('app loads, a sale made offline waits on the phone, then syncs when back on
   await context.setOffline(true);
   const pill = page.getByTestId('sync-pill');
   await expect(pill).toContainText('Offline');
-  await grid.locator('button').first().click();
-  await page.getByTestId('sell-button').click();
+  await sellOneWithEnoughStock(page); // a product with enough stock, not "the first tile" (its demo stock depends on the date)
   await expect(pill).toContainText('Offline · 1 saved on phone');
 
   await context.setOffline(false);

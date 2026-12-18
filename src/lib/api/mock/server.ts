@@ -69,6 +69,8 @@ class MockDb extends Dexie {
 }
 
 const CHANNEL = 'afroinv-mock-server';
+/** Web Lock serialising this demo backend's writes (exclusive) against its reloads for reads (shared), across tabs. */
+const LOCK = 'afroinv-mock-server';
 
 export class MockServer {
   private db: MockDb;
@@ -95,7 +97,7 @@ export class MockServer {
 
   /** Tests only: the events this shop's server has accepted (to check who authored them). */
   async __eventsForTests(): Promise<StockEvent[]> {
-    await this.load();
+    await this.loadForRead();
     return [...this.events];
   }
 
@@ -125,6 +127,18 @@ export class MockServer {
     this.stale = false;
   }
 
+  /**
+   * Reads (pull, activity, alerts, reports, …) reload under the same Web Lock as writes, in shared mode. Without it a
+   * read that overlapped a write could read the state from before the write, put it in memory after the write had
+   * saved, and mark it fresh: the write's activity entry and product changes then stayed hidden from this tab until
+   * the next write (stability runs, 14 Dec 2026: `catalogue:9`, `activity:165`). A fresh cache needs no lock.
+   */
+  private async loadForRead(): Promise<void> {
+    const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+    if (!locks || (!this.stale && this.meta)) return this.load();
+    await locks.request(LOCK, { mode: 'shared' }, () => this.load());
+  }
+
   private async save(): Promise<void> {
     await this.db.meta.put(this.meta!);
     this.bc?.postMessage('changed');
@@ -139,20 +153,25 @@ export class MockServer {
   /** Serialise writes across tabs (Web Locks) so two "devices" pushing at once don't clobber state. */
   private async exclusive<T>(fn: () => Promise<T>): Promise<T> {
     const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-    if (locks) return locks.request('afroinv-mock-server', async () => { this.stale = true; return fn(); }) as Promise<T>;
+    if (locks) return locks.request(LOCK, async () => { this.stale = true; return fn(); }) as Promise<T>;
     return fn();
   }
 
   /**
    * FE-07.3 (DEF-011), demo tools: the demo shop with no products, stock or history, as a newly signed-up shop
    * starts. The shop's people and their sign-ins are kept. Lets the catalogue picker be tried from nothing.
+   * One transaction under the write lock: deleting and reopening the database first left a moment with no shop
+   * state, and a load in that moment seeded the full demo shop again (stability run, 15 Dec 2026, `full-suite:167`).
    */
   async startEmpty(): Promise<void> {
-    await this.db.delete();
-    await this.db.open();
-    await this.db.meta.put(emptyShopMeta());
-    this.stale = true;
-    this.bc?.postMessage('changed');
+    return this.exclusive(async () => {
+      await this.db.transaction('rw', this.db.meta, this.db.events, async () => {
+        await this.db.events.clear();
+        await this.db.meta.put(emptyShopMeta());
+      });
+      this.stale = true;
+      this.bc?.postMessage('changed');
+    });
   }
 
   async reset(): Promise<void> {
@@ -363,7 +382,7 @@ export class MockServer {
   // ---------------- pull (BE-12) ----------------
 
   async pull(cursor: string | null, role: Role): Promise<PullResponse> {
-    await this.load();
+    await this.loadForRead();
     const m = this.meta!;
     const since = cursor ? Number(cursor) : 0;
     const full = !since || Number.isNaN(since);
@@ -436,20 +455,20 @@ export class MockServer {
 
   /** BE-18 alerts for THIS shop only (one server per shop). Same rules as the phone (computeAlerts). */
   async alerts(): Promise<Alert[]> {
-    await this.load();
+    await this.loadForRead();
     const levels = new Map(stockLevels(this.state!).map((l) => [l.productId, l]));
     return computeAlerts(this.meta!.products, levels, allBatches(this.state!), localDate());
   }
 
   async report(q: ReportQuery, role: Role): Promise<ReportSummary> {
     if (role === 'attendant') throw new ApiError(403, 'forbidden', 'Reports are for owners and managers.');
-    await this.load();
+    await this.loadForRead();
     return buildReport({ from: q.from, to: q.to, currency: this.business.currency, events: this.events, products: this.meta!.products, state: this.state! });
   }
 
   async csv(kind: CsvExportKind, q: ReportQuery, role: Role): Promise<string> {
     if (role === 'attendant') throw new ApiError(403, 'forbidden', 'Exports are for owners and managers.');
-    await this.load();
+    await this.loadForRead();
     const products = new Map(this.meta!.products.map((p) => [p.id, p]));
     const money = (m?: number) => (m == null ? '' : (m / 100).toFixed(2));
     if (kind === 'stock') {
@@ -520,7 +539,7 @@ export class MockServer {
 
   /** Owner/manager: the shop's reviews. Attendant: their own only. (One server per shop: another shop sees none.) */
   async listCountReviews(actor: Actor, status?: CountReviewStatus): Promise<CountReview[]> {
-    await this.load();
+    await this.loadForRead();
     return (this.meta!.countReviews ?? [])
       .filter((r) => r.businessId === this.business.id && (actor.role !== 'attendant' || r.countedBy.id === actor.id) && (!status || r.status === status))
       .map((r) => this.present(r));
@@ -528,7 +547,7 @@ export class MockServer {
 
   /** 404 for another shop's review, and for an attendant asking for someone else's (no existence leak). */
   async getCountReview(id: string, actor: Actor): Promise<CountReview> {
-    await this.load();
+    await this.loadForRead();
     return this.present(this.findReview(id, actor));
   }
 
@@ -613,7 +632,7 @@ export class MockServer {
    * (the caller's effective cost.view permission), whether financial fields are sent. `names` covers former staff.
    */
   async activity(q: ActivityQuery, canViewCost: boolean, names: Map<string, string>): Promise<ActivityPage> {
-    await this.load();
+    await this.loadForRead();
     const m = this.meta!;
     const ctx = { products: new Map(m.products.map((p) => [p.id, p])), names, state: this.state! };
     const all = [
@@ -630,12 +649,12 @@ export class MockServer {
 
   /** Tests / activity (Batch 4): device audit records received. */
   async auditRecords(): Promise<DeviceAuditRecord[]> {
-    await this.load();
+    await this.loadForRead();
     return this.meta!.auditRecords ?? [];
   }
 
   async costHistory(productId?: string, supplierId?: string): Promise<CostHistoryPoint[]> {
-    await this.load();
+    await this.loadForRead();
     return this.events
       .filter((e): e is Extract<StockEvent, { type: 'stock_in' }> => e.type === 'stock_in')
       .filter((e) => (!productId || e.productId === productId) && (!supplierId || e.payload.supplierId === supplierId) && e.payload.totalCostMinor != null)

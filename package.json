@@ -12,6 +12,7 @@
     "check:bundle": "node scripts/check-bundle.mjs out --mode=http",
     "build:demo": "node scripts/build.mjs mock",
     "catalogue": "node scripts/catalogue.mjs",
+    "lighthouse": "node scripts/lighthouse.mjs out",
     "start:demo": "node scripts/serve-static.mjs out-demo 4173",
     "test:e2e": "playwright test"
   },
@@ -31,6 +32,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
     "fake-indexeddb": "^6.2.9",
+    "lighthouse": "^13.8.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3",
