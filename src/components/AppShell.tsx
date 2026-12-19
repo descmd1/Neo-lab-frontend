@@ -25,6 +25,11 @@ import { HeldChangesBanner, SignOutSheet } from './SharedPhone';
 /** Screens anyone can open while signed out (FE-05.4). Every other route needs a session. */
 export const PUBLIC_PATHS = ['/welcome/', '/signup/', '/login/', '/join/'];
 const isPublic = (path: string | null) => !!path && PUBLIC_PATHS.some((p) => path === p || path === p.slice(0, -1));
+/**
+ * The Platform Operator area (/operator/) is a separate application with its own in-memory session:
+ * no business sign-in redirect, no business navigation, no sync, and no link from business screens.
+ */
+export const isOperatorArea = (path: string | null) => !!path && (path === '/operator' || path.startsWith('/operator/'));
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 interface NavItem { href: string; label: string; icon: Icon; need?: Permission }
@@ -89,7 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Route guard: signed out → welcome; signed in → never stay on the public screens.
   useEffect(() => {
-    if (!ready || API_MISCONFIGURED) return;
+    if (!ready || API_MISCONFIGURED || isOperatorArea(path)) return;
     if (!session && !isPublic(path)) router.replace('/welcome/');
     else if (session && isPublic(path)) router.replace('/');
   }, [ready, session, path, router]);
@@ -128,6 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   if (API_MISCONFIGURED) return <NotConfigured />;
+  if (isOperatorArea(path)) return <ToastProvider>{children}</ToastProvider>; // its own full-page layout
   if (!ready) return null;
   if (!session) {
     if (!isPublic(path)) return null; // redirecting to /welcome/

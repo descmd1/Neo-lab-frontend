@@ -1,3 +1,4 @@
+import { ApiError, NetworkError } from '../api/contract';
 /**
  * FE-05 phone rules. Pure, shared by the sign-in screens and the mock backend.
  * Phone numbers must include the country code (E.164): the PRD targets Nigeria, Ghana and the UK/US
@@ -27,4 +28,25 @@ export function toInternationalPhone(raw: string): string {
     throw new Error('Enter the phone number in international format, e.g. +2348012345678.');
   }
   return p;
+}
+
+/** A registration code as issued by the platform operator: "reg." followed by 43 characters. */
+export const REGISTRATION_CODE = /^reg\.[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Plain-language messages for POST /auth/register failures, as agreed in the backend's
+ * PLATFORM_OPERATOR_FRONTEND_API_HANDOVER.md §4. Returns null for anything else (the caller
+ * falls back to its general message). A failed registration never spends the code.
+ */
+export function registrationErrorMessage(e: unknown): string | null {
+  if (e instanceof NetworkError && e.message.startsWith('Server ')) {
+    return 'The server had a problem. Your code has not been used, so it is safe to try again.';
+  }
+  if (!(e instanceof ApiError)) return null;
+  if (e.code === 'invalid_code') return 'This code is not valid for this email address. Check both, or ask for a new code.';
+  if (e.code === 'code_used') return 'This code has already been used.';
+  if (e.code === 'code_expired') return 'This code has expired. Ask for a new one.';
+  if (e.status === 409) return 'That email address already has an account. Sign in instead, or use a different email. Your code has not been used.';
+  if (e.status === 429) return 'Too many attempts. Wait a little and try again.';
+  return null; // validation_failed and password rules: the server's field messages are shown as they are
 }

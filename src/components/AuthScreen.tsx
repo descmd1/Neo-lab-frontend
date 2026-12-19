@@ -1,10 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
-import { api, loadDevTools } from '@/lib/api';
+import { API_MODE, api, loadDevTools } from '@/lib/api';
 import { ApiError, NetworkError, type CurrencyCode } from '@/lib/api/contract';
 import { signIn } from '@/lib/auth/account';
-import { toInternationalPhone } from '@/lib/domain/auth';
+import { REGISTRATION_CODE, registrationErrorMessage, toInternationalPhone } from '@/lib/domain/auth';
 import { Button, Card, cx, Field, inputCls } from './ui';
 import { IconCheck } from './icons';
 
@@ -117,13 +117,13 @@ function Form({ onSubmit, children, submit, busy, error }: { onSubmit: () => Pro
   );
 }
 
-function useSubmit(fn: () => Promise<void>) {
+function useSubmit(fn: () => Promise<void>, describe: (e: unknown) => string | null = () => null) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async () => {
     setBusy(true);
     setError(null);
-    try { await fn(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(describe(e) ?? message(e)); } finally { setBusy(false); }
   };
   return { busy, error, run };
 }
@@ -221,12 +221,17 @@ function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const { busy, error, run } = useSubmit(async () => {
+    const code = registrationCode.trim();
+    // the demo backend accepts any code; the real one issues "reg." + 43 characters
+    if (API_MODE === 'http' && !REGISTRATION_CODE.test(code)) {
+      throw new Error('A registration code starts with "reg." followed by 43 letters, digits, "-" or "_". Copy it again in full.');
+    }
     const client = api();
-    await signIn(await client.register({ registrationCode: registrationCode.trim(), businessName: businessName.trim(), currency, timezone, ownerName: ownerName.trim(), email: email.trim(), password }));
-  });
+    await signIn(await client.register({ registrationCode: code, businessName: businessName.trim(), currency, timezone, ownerName: ownerName.trim(), email: email.trim(), password }));
+  }, registrationErrorMessage);
   return (
     <Form onSubmit={run} submit="Create my business" busy={busy} error={error}>
-      <Field label="Registration code" hint="Sign-up is by invitation during the pilot. We send you this code.">
+      <Field label="Registration code" hint="Sign-up is by invitation during the pilot. The code works only with the email address it was issued for.">
         <input className={inputCls} value={registrationCode} onChange={(e) => setCode(e.target.value)} required data-testid="register-code" />
       </Field>
       <Field label="Business name">
@@ -247,11 +252,11 @@ function Register() {
       <Field label="Your name">
         <input className={inputCls} value={ownerName} onChange={(e) => setOwner(e.target.value)} required autoComplete="name" data-testid="register-owner" />
       </Field>
-      <Field label="Email" hint="The owner signs in with email.">
+      <Field label="Email" hint="The address your registration code was issued for. You will sign in with it.">
         <input className={inputCls} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" data-testid="register-email" />
       </Field>
-      <Field label="Choose a password" hint="At least 10 characters.">
-        <input className={inputCls} type="password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" data-testid="register-password" />
+      <Field label="Choose a password" hint="At least 10 characters; not a common password, and not like your name or email.">
+        <input className={inputCls} type="password" minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" data-testid="register-password" />
       </Field>
     </Form>
   );
