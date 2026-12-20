@@ -63,3 +63,35 @@ export async function sellOneWithEnoughStock(page: Page): Promise<string> {
   }
   throw new Error('No product on the Sell screen has enough stock for a sale');
 }
+
+/**
+ * Backend D-073: on /staff/, the signed-in owner (or admin) adds a person directly. Returns what the
+ * person signs in with and the temporary password shown on the "added" card.
+ */
+export async function addPerson(page: Page, name: string, role: 'staff' | 'admin' = 'staff'): Promise<{ login: string; password: string }> {
+  await page.goto('/staff/');
+  await expect(page.getByTestId('add-person')).toBeVisible({ timeout: 15_000 });
+  if (role === 'admin') await page.getByTestId('add-role-admin').click();
+  await page.getByTestId('add-name').fill(name);
+  await page.getByTestId('add-contact').fill(`+4477008${String(Date.now()).slice(-5)}${Math.floor(Math.random() * 10)}`);
+  await page.getByTestId('add-person').click();
+  await expect(page.getByTestId('added-card')).toBeVisible({ timeout: 15_000 });
+  const login = (await page.getByTestId('added-login').innerText()).trim();
+  const password = (await page.getByTestId('added-password').innerText()).trim();
+  await page.getByTestId('added-done').click();
+  return { login, password };
+}
+
+/** First sign-in of someone added directly: the temporary password, then the "choose your password" screen. */
+export async function firstSignIn(page: Page, login: string, temporary: string, chosen: string) {
+  await page.goto('/login/');
+  await page.getByTestId('login-identifier').fill(login);
+  await page.getByTestId('login-password').fill(temporary);
+  await page.getByTestId('auth-submit').click();
+  await expect(page.getByTestId('first-password')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('first-current').fill(temporary);
+  await page.getByTestId('first-new').fill(chosen);
+  await page.getByTestId('first-repeat').fill(chosen);
+  await page.getByTestId('first-submit').click();
+  await expect(page.getByRole('link', { name: 'Record a sale' })).toBeVisible({ timeout: 20_000 });
+}

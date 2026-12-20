@@ -50,3 +50,17 @@ export function registrationErrorMessage(e: unknown): string | null {
   if (e.status === 429) return 'Too many attempts. Wait a little and try again.';
   return null; // validation_failed and password rules: the server's field messages are shown as they are
 }
+
+/**
+ * A readable temporary password for a person added by an owner or admin (backend D-073): three groups
+ * of four from an alphabet without look-alike characters (no 0/o, 1/l/i), e.g. "kx7p-m2qd-9wrt".
+ * 14 characters, so it meets the 10-character minimum. Uses the browser's cryptographic randomness.
+ */
+export function suggestPassword(random: (n: number) => number = randomBelow): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => alphabet[random(alphabet.length)]).join('')).join('-');
+}
+
+function randomBelow(n: number): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0]! % n;
+}

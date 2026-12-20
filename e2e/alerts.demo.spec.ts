@@ -223,7 +223,6 @@ test.describe('identity and shop isolation', () => {
   test('a newly created shop sees no alerts from the demo shop', async ({ page }) => {
     await installPushStub(page);
     await page.goto('/signup/');
-    await page.getByTestId('register-code').fill('PILOT-CODE');
     await page.getByTestId('register-business').fill('Kofi Provisions');
     await page.getByTestId('register-currency').selectOption('GHS');
     await page.getByTestId('register-owner').fill('Kofi');

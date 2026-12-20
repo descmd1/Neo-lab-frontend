@@ -5,7 +5,9 @@ import {
   OperatorApiError, OperatorNetworkError,
 } from '@/lib/operator/client';
 import { ApiError, NetworkError } from '@/lib/api/contract';
-import { REGISTRATION_CODE, registrationErrorMessage } from '@/lib/domain/auth';
+import { REGISTRATION_CODE, registrationErrorMessage, suggestPassword } from '@/lib/domain/auth';
+import { HttpApiClient } from '@/lib/api/http-client';
+import { markPasswordChosen, getSession, setSession } from '@/lib/auth/session';
 
 /**
  * Platform Operator client (backend PLATFORM_OPERATOR_FRONTEND_API_HANDOVER.md).
@@ -150,5 +152,34 @@ describe('plain-language messages', () => {
     expect(REGISTRATION_CODE.test(`reg.${'A1-_'.repeat(10)}abc`)).toBe(true);
     expect(REGISTRATION_CODE.test('123456')).toBe(false);
     expect(REGISTRATION_CODE.test(`reg.${'A'.repeat(42)}`)).toBe(false);
+  });
+});
+
+describe('open sign-up and direct staff accounts (backend D-073)', () => {
+  it('suggests a readable 14-character temporary password without look-alike characters', () => {
+    const p = suggestPassword();
+    expect(p).toMatch(/^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/);
+    expect(suggestPassword(() => 0)).toBe('aaaa-aaaa-aaaa');
+  });
+
+  it('register sends no registrationCode when none is given; createStaff sends only the given contact', async () => {
+    replies.push({ status: 400, body: { code: 'validation_failed' } }, { status: 201, body: { id: 's1', role: 'attendant' } }); // register stops at its first call
+    const client = new HttpApiClient('');
+    await client.register({ businessName: 'Shop', currency: 'NGN', timezone: 'Africa/Lagos', ownerName: 'Ada', email: 'ada@shop.ng', password: 'a long password 1' }).catch(() => undefined);
+    expect(calls[0]).toMatchObject({ url: '/auth/register', method: 'POST' });
+    expect(calls[0]!.body).not.toHaveProperty('registrationCode');
+    setSession({ accessToken: 'jwt.a.b', refreshToken: 'r', expiresAt: Date.now() + 600_000, user: { id: 'u', name: 'Ada', role: 'owner' }, business: { id: 'b', name: 'Shop', currency: 'NGN', createdAt: '' } });
+    await client.createStaff({ role: 'attendant', displayName: ' Tolu ', phone: '+2348012345678', email: '  ', temporaryPassword: 'tolu-temp-pass' });
+    expect(calls[1]).toMatchObject({ url: '/staff', method: 'POST', body: { role: 'attendant', displayName: 'Tolu', phone: '+2348012345678', temporaryPassword: 'tolu-temp-pass' } });
+    expect(calls[1]!.body).not.toHaveProperty('email');
+    setSession(null);
+  });
+
+  it('markPasswordChosen clears the "choose your password" flag on the saved profile', () => {
+    setSession({ accessToken: 'jwt.a.b', refreshToken: 'r', expiresAt: Date.now() + 600_000, user: { id: 'u', name: 'Tolu', role: 'attendant', mustChangePassword: true }, business: { id: 'b', name: 'Shop', currency: 'NGN', createdAt: '' } });
+    expect(getSession()!.user.mustChangePassword).toBe(true);
+    markPasswordChosen();
+    expect(getSession()!.user.mustChangePassword).toBe(false);
+    setSession(null);
   });
 });

@@ -30,7 +30,7 @@ function Inner() {
     return (
       <div>
         <PageHeader title="Products" back="/products/" />
-        <EmptyState title="Only the owner or a manager can change products" />
+        <EmptyState title="Only the owner or an admin can change products" />
       </div>
     );
   }

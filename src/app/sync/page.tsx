@@ -123,7 +123,7 @@ function ConflictCard({ c, productName, canFix, baseUnit, onHand }: { c: Conflic
           {c.kind === 'negative_stock' && c.eventId && <Button size="sm" variant="secondary" disabled={busy} onClick={() => resolve({ action: 'void' })}>Cancel that sale</Button>}
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => resolve({ action: 'accept' })}>It’s fine — keep it</Button>
         </div>
-      ) : <p className="mt-3 text-xs text-ink-soft">The owner or manager will sort this out.</p>}
+      ) : <p className="mt-3 text-xs text-ink-soft">The owner or admin will sort this out.</p>}
     </Card>
   );
 }

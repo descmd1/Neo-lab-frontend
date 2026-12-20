@@ -28,7 +28,7 @@ export default function CataloguePage() {
     return (
       <div>
         <PageHeader title="Common items" back="/products/" />
-        <EmptyState title="Only the owner or a manager can add products" />
+        <EmptyState title="Only the owner or an admin can add products" />
       </div>
     );
   }

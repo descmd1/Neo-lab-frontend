@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signInDemo, waitOfflineReady } from './helpers';
+import { addPerson, firstSignIn, signInDemo, waitOfflineReady } from './helpers';
 
 /**
  * DEF-028 A10 (demo build, mock backend): stock count review.
@@ -24,7 +24,7 @@ async function countAndSend(page: Page) {
   await page.getByTestId('review-count').click();
   await expect(page.getByTestId('confirm-count')).toHaveCount(0); // attendants never confirm
   await page.getByTestId('send-for-review').click();
-  await expect(page.getByText('Count sent for review. An owner or manager will confirm it.')).toBeVisible();
+  await expect(page.getByText('Count sent for review. An owner or admin will confirm it.')).toBeVisible();
 }
 
 /** The Count screen, once the shop's products have been pulled (the start button is enabled). */
@@ -69,11 +69,7 @@ test('attendant sends a count for review; the manager sees who counted it and co
 test('shared phone: a held count is shown to its counter and as Held to a manager, never to another attendant, and is sent only by the counter', async ({ page, context }) => {
   // A second attendant for the shop.
   await signInDemo(page, 'owner');
-  await page.goto('/staff/');
-  await expect(page.locator('[data-testid="staff-member"][data-name="Ngozi"]')).toBeVisible({ timeout: 15_000 });
-  await page.getByLabel('Their name (optional)').fill('Kemi');
-  await page.getByTestId('create-invite').click();
-  const code = (await page.getByTestId('invite-code').innerText()).trim();
+  const kemi = await addPerson(page, 'Kemi');
   await signOutVia(page);
 
   // Amaka counts and sends for review while offline, then signs out keeping it: it is held on the phone.
@@ -91,13 +87,7 @@ test('shared phone: a held count is shown to its counter and as Held to a manage
   await context.setOffline(false);
 
   // Kemi (another attendant) does not see it at all.
-  await page.getByTestId('auth-tab-join').click();
-  await page.getByTestId('join-code').fill(code);
-  await page.getByTestId('join-name').fill('Kemi');
-  await page.getByTestId('join-contact').fill(`+4477008${String(Date.now()).slice(-5)}${Math.floor(Math.random() * 10)}`);
-  await page.getByTestId('join-password').fill('kemi-password');
-  await page.getByTestId('auth-submit').click();
-  await expect(page.getByRole('link', { name: 'Record a sale' })).toBeVisible({ timeout: 20_000 });
+  await firstSignIn(page, kemi.login, kemi.password, 'kemi-own-password');
   await openCount(page);
   await expect(page.getByTestId('sync-pill')).toContainText('Synced', { timeout: 20_000 });
   await expect(page.getByTestId('count-reviews')).toHaveCount(0);

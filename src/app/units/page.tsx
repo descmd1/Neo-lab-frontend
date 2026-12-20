@@ -27,7 +27,7 @@ function Inner() {
     return (
       <div>
         <PageHeader title="Units" back={back} />
-        <EmptyState title="Only the owner or a manager can change units" body="Ask them if a unit or price looks wrong." />
+        <EmptyState title="Only the owner or an admin can change units" body="Ask them if a unit or price looks wrong." />
       </div>
     );
   }

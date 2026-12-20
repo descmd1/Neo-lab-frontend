@@ -6,6 +6,7 @@ import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { SignOutSheet } from '@/components/SharedPhone';
 import { useAuthState, useCan, useSession } from '@/lib/hooks';
 import type { AuthState } from '@/lib/auth/session';
+import { roleLabel } from '@/lib/auth/roles';
 
 const AUTH_TEXT: Record<AuthState, { badge: string; tone: 'ok' | 'warn' | 'danger' | 'neutral'; body: string }> = {
   active: { badge: 'Connected', tone: 'ok', body: 'Signed in with the server. Changes are sent when there is internet.' },
@@ -36,7 +37,7 @@ export default function MorePage() {
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="truncate font-semibold">{session.user.name}</p>
-              <p className="truncate text-sm text-ink-soft">{session.business.name} · {session.user.role}</p>
+              <p className="truncate text-sm text-ink-soft">{session.business.name} · {roleLabel(session.user.role)}</p>
               {(session.user.email ?? session.user.phone) && <p className="truncate text-sm text-ink-soft">{session.user.email ?? session.user.phone}</p>}
             </div>
             <Badge tone={a.tone}>{a.badge}</Badge>
@@ -51,7 +52,7 @@ export default function MorePage() {
           <li><Link className="block px-4 py-3 font-medium" href="/sync/">Sync status</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/products/">Products</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/units/">Units &amp; prices</Link></li>
-          {canStaff && <li><Link className="block px-4 py-3 font-medium" href="/staff/">Staff &amp; invites</Link></li>}
+          {canStaff && <li><Link className="block px-4 py-3 font-medium" href="/staff/">Staff</Link></li>}
         </ul>
       </Card>
       <Button block variant="secondary" onClick={() => setSigningOut(true)} data-testid="signout-open">Sign out</Button>
