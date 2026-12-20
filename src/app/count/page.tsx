@@ -143,7 +143,7 @@ function ActiveCount({ session, view }: { session: CountSession; view: LocalView
       } />
       <ConfirmSheet open={confirmStop} title="Stop this count?" body="What you typed will be thrown away." confirmLabel="Stop the count" cancelLabel="Keep counting" testid="count-stop-confirm"
         onCancel={() => setConfirmStop(false)} onConfirm={async () => { setConfirmStop(false); await db().counts.update(session.id, { status: 'cancelled' }); }} />
-      <div className="sticky top-[60px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 space-y-2 bg-surface px-4 pb-2 pt-1">
+      <div className="sticky top-[60px] lg:top-[72px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 space-y-2 bg-surface px-4 pb-2 pt-1">
         <div>
           <div className="flex justify-between text-sm"><span className="font-semibold">{counted} of {products.length} counted</span><span className="text-ink-soft">{pct}%</span></div>
           <div className="mt-1 h-2 overflow-hidden rounded-full bg-surface-sunk"><div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${pct}%` }} /></div>
