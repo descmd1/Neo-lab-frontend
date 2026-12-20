@@ -720,3 +720,29 @@ export interface CountConfirmRequest {
 export interface CountReturnRequest {
   reason: string;
 }
+
+// ---------- AUDIT LOG (backend D-074): GET /audit, owner and admin ----------
+
+/** access: sign-ins and passwords; staff: people, roles, invites; catalogue: products, units, suppliers,
+ * purchase orders; stock: counts, expired-stock approvals, sync decisions; other: alerts, notifications, exports */
+export type AuditCategory = 'access' | 'staff' | 'catalogue' | 'stock' | 'other';
+
+export interface AuditPerson { id: UUID; name: string }
+
+export interface AuditEntry {
+  id: UUID;
+  at: ISODateTime;
+  /** e.g. auth.signed_in, staff.created, product.updated */
+  action: string;
+  outcome: 'success' | 'denied';
+  /** who did it (null: unknown or signed-out caller, e.g. a failed sign-in) */
+  actor: AuditPerson | null;
+  /** the person it was done to, if any */
+  target: AuditPerson | null;
+  /** ids, field names, counts and fixed reasons only */
+  details: Record<string, string | number | boolean | null>;
+}
+
+export interface AuditPage { entries: AuditEntry[]; page: number; pageSize: number; total: number }
+
+export interface AuditQuery { page?: number; pageSize?: number; category?: AuditCategory }

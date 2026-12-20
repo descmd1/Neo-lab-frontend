@@ -15,7 +15,7 @@ import { relativeTime } from '@/lib/domain/dates';
 import { controlStatus, ensureControlled } from '@/lib/sw/control';
 import {
   IconAlert, IconBell, IconBox, IconChart, IconCheck, IconCloudOff, IconCount, IconHome, IconLogout, IconMore, IconSell,
-  IconSettings, IconSync, IconTag, IconTrash, IconTruck, IconUsers,
+  IconSettings, IconShield, IconSync, IconTag, IconTrash, IconTruck, IconUsers,
 } from './icons';
 import { cx, ToastProvider } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
@@ -64,7 +64,7 @@ const NAV: Array<{ title: string; items: NavItem[] }> = [
     items: [
       { href: '/reports/', label: 'Reports', icon: IconChart, need: 'viewReports' },
       { href: '/staff/', label: 'Staff', icon: IconUsers, need: 'manageStaff' },
-      { href: '/sync/', label: 'Sync status', icon: IconSync },
+      { href: '/audit/', label: 'Audit log', icon: IconShield, need: 'viewReports' },
       { href: '/more/', label: 'Settings', icon: IconSettings },
     ],
   },

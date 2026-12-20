@@ -27,6 +27,7 @@ export default function MorePage() {
   }, []);
   const a = AUTH_TEXT[auth];
   const canStaff = useCan('manageStaff');
+  const canAudit = useCan('viewReports');
   const [signingOut, setSigningOut] = useState(false);
 
   return (
@@ -49,6 +50,7 @@ export default function MorePage() {
         <ul className="divide-y divide-line">
           <li><Link className="block px-4 py-3 font-medium" href="/alerts/">Alerts &amp; notifications</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/activity/" data-testid="more-activity">Activity</Link></li>
+          {canAudit && <li><Link className="block px-4 py-3 font-medium" href="/audit/" data-testid="more-audit">Audit log</Link></li>}
           <li><Link className="block px-4 py-3 font-medium" href="/sync/">Sync status</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/products/">Products</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/units/">Units &amp; prices</Link></li>

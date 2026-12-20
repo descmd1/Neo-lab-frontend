@@ -3,7 +3,7 @@ import { createRenewer, type Renewer } from '../auth/renewal';
 import { getAccessToken, getAuthState, getRefreshStore, getSession, markSessionExpired, setSession } from '../auth/session';
 import {
   ApiError, NetworkError, SessionExpiredError,
-  type AcceptInviteInput, type CreateStaffInput, type ActivityPage, type ActivityQuery, type Alert, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
+  type AcceptInviteInput, type AuditPage, type AuditQuery, type CreateStaffInput, type ActivityPage, type ActivityQuery, type Alert, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
   type CostHistoryPoint, type CsvExportKind, type CurrencyCode, type Mutation, type PullResponse, type PushEventsRequest,
   type ProductWithUnits, type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type RegisterInput, type ReportQuery,
   type ReportSummary, type Role, type Session, type StaffInvite, type StaffMember, type StaffUpdate,
@@ -269,6 +269,14 @@ export class HttpApiClient implements ApiClient {
   // ---------- staff (owner / manager) ----------
   listStaff() { return this.request<StaffMember[]>('GET', '/staff'); }
   listInvites() { return this.request<StaffInvite[]>('GET', '/staff/invites'); }
+  listAudit(q: AuditQuery = {}) {
+    const qs = new URLSearchParams();
+    if (q.page) qs.set('page', String(q.page));
+    if (q.pageSize) qs.set('pageSize', String(q.pageSize));
+    if (q.category) qs.set('category', q.category);
+    const s = qs.toString();
+    return this.request<AuditPage>('GET', `/audit${s ? `?${s}` : ''}`);
+  }
   createStaff(input: CreateStaffInput) {
     const body: Record<string, unknown> = { role: input.role, displayName: input.displayName.trim(), temporaryPassword: input.temporaryPassword };
     if (input.email?.trim()) body.email = input.email.trim();

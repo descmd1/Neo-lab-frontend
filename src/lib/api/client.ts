@@ -17,6 +17,8 @@ import type {
   Role,
   RegisterInput,
   AcceptInviteInput,
+  AuditPage,
+  AuditQuery,
   CreateStaffInput,
   StaffMember,
   StaffInvite,
@@ -54,6 +56,8 @@ export interface ApiClient {
 
   // staff (FE-05.3): owner / manager
   listStaff(): Promise<StaffMember[]>;
+  /** GET /audit (D-074): the business's audit log, newest first. Owner and admin. */
+  listAudit(q?: AuditQuery): Promise<AuditPage>;
   /** POST /staff (D-073): add a person directly with a temporary password. Owner: admin or staff; admin: staff. */
   createStaff(input: CreateStaffInput): Promise<StaffMember>;
   listInvites(): Promise<StaffInvite[]>;
