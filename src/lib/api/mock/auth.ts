@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import {
   ApiError,
-  type AcceptInviteInput, type CreateStaffInput, type AlertKind, type Business, type CurrencyCode, type PushSubscriptionRequest, type RegisterInput, type Role,
+  type AcceptInviteInput, type AuditCategory, type AuditEntry, type AuditPage, type AuditQuery, type CreateStaffInput, type AlertKind, type Business, type CurrencyCode, type PushSubscriptionRequest, type RegisterInput, type Role,
   type Session, type StaffInvite, type StaffMember, type StaffUpdate, type User,
 } from '../contract';
 import { uuid } from '../../domain/ids';
@@ -80,6 +80,7 @@ class MockAuthDb extends Dexie {
   invites!: Table<MockInvite, string>;
   pushSubs!: Table<MockPushSub, string>;
   resetCodes!: Table<MockResetCode, string>;
+  audit!: Table<MockAuditRow, string>;
   constructor(name: string) {
     super(name);
     this.version(1).stores({ users: 'id, phone, businessId', businesses: 'id', invites: 'id, code, businessId' });
@@ -90,8 +91,30 @@ class MockAuthDb extends Dexie {
         if (u.status === 'removed') u.status = 'deactivated';
         if (!u.createdAt) u.createdAt = new Date(0).toISOString();
       }));
+    this.version(4).stores({ audit: 'id, businessId, at' }); // D-074 audit log
   }
 }
+
+/** One audit record in the demo backend (same fields as the real audit_log). */
+export interface MockAuditRow {
+  id: string;
+  businessId: string;
+  at: string;
+  action: string;
+  outcome: 'success' | 'denied';
+  actorId: string | null;
+  targetId: string | null;
+  details: Record<string, string | number | boolean | null>;
+}
+
+/** Same category rules as the real GET /audit (action-name prefixes). */
+const AUDIT_CATEGORIES: Record<AuditCategory, RegExp> = {
+  access: /^(auth|password|session)\./,
+  staff: /^(staff|invite|business)\.|^privilege_escalation_denied$/,
+  catalogue: /^(product|catalogue|supplier|purchase_order)\./,
+  stock: /^(stock|count|sync)\./,
+  other: /^(alert|push|report)\./,
+};
 
 const sixDigits = () => String(Math.floor(100000 + Math.random() * 900000));
 
@@ -168,8 +191,16 @@ export class MockAuth {
     const email = id.includes('@') ? id.toLowerCase() : undefined;
     const phone = email ? null : normalisePhone(id);
     const u = email ? await this.db.users.where('email').equals(email).first() : phone ? await this.db.users.where('phone').equals(phone).first() : undefined;
-    if (!u || u.password !== password) throw new ApiError(401, 'invalid_credentials', 'Wrong email, phone number or password.');
-    if (u.status !== 'active') throw new ApiError(403, 'deactivated', 'This account has been deactivated. Ask the shop owner or manager.');
+    if (!u) throw new ApiError(401, 'invalid_credentials', 'Wrong email, phone number or password.');
+    if (u.password !== password) {
+      await this.recordAudit(u.businessId, 'auth.sign_in_failed', 'denied', null, u.id, { reason: 'bad_password' });
+      throw new ApiError(401, 'invalid_credentials', 'Wrong email, phone number or password.');
+    }
+    if (u.status !== 'active') {
+      await this.recordAudit(u.businessId, 'auth.sign_in_failed', 'denied', null, u.id, { reason: 'deactivated' });
+      throw new ApiError(403, 'deactivated', 'This account has been deactivated. Ask the shop owner or manager.');
+    }
+    await this.recordAudit(u.businessId, 'auth.signed_in', 'success', u.id, u.id, { via: email ? 'email' : 'phone' });
     return this.session(u);
   }
 
@@ -189,6 +220,7 @@ export class MockAuth {
       await this.db.businesses.put(business);
       await this.db.users.put(owner);
     });
+    await this.recordAudit(business.id, 'business.registered', 'success', owner.id, owner.id, { currency: business.currency, openSignUp: true });
     return this.session(owner);
   }
 
@@ -222,9 +254,38 @@ export class MockAuth {
     if (!rc || rc.used || Date.parse(rc.expiresAt) <= Date.now()) throw new ApiError(400, 'invalid_code', 'That reset code is not valid or has expired. Ask for a new one.');
     MockAuth.checkPassword(newPassword);
     await this.db.transaction('rw', this.db.users, this.db.resetCodes, async () => {
-      await this.db.users.update(rc.userId, { password: newPassword });
+      await this.db.users.update(rc.userId, { password: newPassword, mustChangePassword: false });
       await this.db.resetCodes.update(rc.code, { used: true });
     });
+    const u = await this.db.users.get(rc.userId);
+    if (u) await this.recordAudit(u.businessId, 'password.reset_completed', 'success', u.id, u.id, {});
+  }
+
+  // ---------- audit log (D-074) ----------
+
+  /** Writes one audit record (the real backend does this inside the same transaction as the change). */
+  async recordAudit(
+    businessId: string, action: string, outcome: 'success' | 'denied', actorId: string | null, targetId: string | null,
+    details: Record<string, string | number | boolean | null>,
+  ): Promise<void> {
+    await this.db.audit.put({ id: uuid(), businessId, at: new Date().toISOString(), action, outcome, actorId, targetId, details });
+  }
+
+  /** GET /audit: owner and admin only, newest first, optional category, paged. */
+  async listAudit(by: MockUser, q: AuditQuery = {}): Promise<AuditPage> {
+    if (by.role === 'attendant') throw new ApiError(403, 'forbidden', 'Only the owner or an admin can see the audit log.');
+    const page = Math.max(1, q.page ?? 1);
+    const pageSize = Math.min(100, Math.max(1, q.pageSize ?? 50));
+    const rule = q.category ? AUDIT_CATEGORIES[q.category] : undefined;
+    const rows = (await this.db.audit.where('businessId').equals(by.businessId).toArray())
+      .filter((r) => !rule || rule.test(r.action))
+      .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1));
+    const people = new Map((await this.db.users.where('businessId').equals(by.businessId).toArray()).map((u) => [u.id, u.name]));
+    const person = (id: string | null) => (id ? { id, name: people.get(id) ?? 'Unknown' } : null);
+    const entries: AuditEntry[] = rows.slice((page - 1) * pageSize, page * pageSize).map((r) => ({
+      id: r.id, at: r.at, action: r.action, outcome: r.outcome, actor: person(r.actorId), target: person(r.targetId), details: r.details,
+    }));
+    return { entries, page, pageSize, total: rows.length };
   }
 
   // ---------- staff (owner / manager) ----------
@@ -275,6 +336,7 @@ export class MockAuth {
       expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000).toISOString(), status: 'pending',
     };
     await this.db.invites.put(invite);
+    await this.recordAudit(by.businessId, 'invite.created', 'success', by.id, null, { inviteId: invite.id, role });
     return { ...MockAuth.invite(invite), code: invite.code };
   }
 
@@ -295,6 +357,7 @@ export class MockAuth {
       status: 'active', createdAt: new Date().toISOString(), timezone: by.timezone, mustChangePassword: true,
     };
     await this.db.users.put(u);
+    await this.recordAudit(by.businessId, 'staff.created', 'success', by.id, u.id, { role: u.role });
     return MockAuth.member(u);
   }
 
@@ -304,6 +367,7 @@ export class MockAuth {
     MockAuth.checkPassword(newPassword);
     if (newPassword === currentPassword) throw new ApiError(400, 'same_password', 'Choose a password different from the temporary one.');
     await this.db.users.update(by.id, { password: newPassword, mustChangePassword: false });
+    await this.recordAudit(by.businessId, 'password.changed', 'success', by.id, by.id, {});
   }
 
   async revokeInvite(by: MockUser, id: string): Promise<void> {
@@ -312,6 +376,7 @@ export class MockAuth {
     if (!invite || invite.businessId !== by.businessId) throw new ApiError(404, 'not_found', 'Not found.');
     if (by.role === 'manager' && invite.role !== 'attendant') throw new ApiError(403, 'forbidden', 'Managers can manage attendants only.');
     await this.db.invites.update(id, { status: 'revoked', revokedAt: new Date().toISOString() });
+    await this.recordAudit(by.businessId, 'invite.revoked', 'success', by.id, null, { inviteId: id, role: invite.role });
   }
 
   /** Deactivate / reactivate, rename, or change role (owner only). A deactivated person loses access at once. */
@@ -326,6 +391,11 @@ export class MockAuth {
     if (patch.status === 'active' && u.status !== 'active') { changes.status = 'active'; changes.deactivatedAt = undefined; }
     await this.db.users.update(id, changes);
     if (changes.status === 'deactivated') await this.db.pushSubs.where('userId').equals(id).delete(); // no more alerts
+    const details: Record<string, string | boolean> = {};
+    if (changes.role) { details.fromRole = u.role; details.toRole = changes.role; }
+    if (changes.status) { details.fromStatus = u.status; details.toStatus = changes.status; }
+    if (changes.name && changes.name !== u.name) details.renamed = true;
+    await this.recordAudit(by.businessId, 'staff.updated', 'success', by.id, id, details);
     return MockAuth.member((await this.db.users.get(id))!);
   }
 
@@ -334,6 +404,7 @@ export class MockAuth {
     if (u.status !== 'active') throw new ApiError(400, 'deactivated', 'Reactivate this person first.');
     const rc: MockResetCode = { code: sixDigits(), userId: id, expiresAt: new Date(Date.now() + RESET_CODE_HOURS * 3_600_000).toISOString(), used: false };
     await this.db.resetCodes.put(rc);
+    await this.recordAudit(by.businessId, 'staff.reset_code_issued', 'success', by.id, id, {});
     return { code: rc.code, expiresAt: rc.expiresAt };
   }
 
