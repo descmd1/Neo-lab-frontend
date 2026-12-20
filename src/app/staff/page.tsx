@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { ApiError, NetworkError, type StaffInvite, type StaffMember } from '@/lib/api/contract';
 import { Badge, Button, Card, Chip, EmptyState, Field, PageHeader, Sheet, inputCls, useToast } from '@/components/ui';
 import { roleLabel } from '@/lib/auth/roles';
+import { Skeleton } from '@/components/ui';
 import { suggestPassword, toInternationalPhone } from '@/lib/domain/auth';
 import { useCan, useRole, useSession } from '@/lib/hooks';
 
@@ -65,7 +66,7 @@ export default function StaffPage() {
 
       <Card className="p-0">
         <h2 className="px-4 pt-3 font-bold">People</h2>
-        {!staff ? <p className="px-4 py-3 text-sm text-ink-soft">Loading…</p> : (
+        {!staff ? <div className="p-4 pt-3"><StaffRowsSkeleton /></div> : (
           <ul className="divide-y divide-line">
             {staff.map((m) => {
               const editable = m.id !== me && m.role !== 'owner' && (role === 'owner' || m.role === 'attendant');
@@ -200,5 +201,18 @@ function AddedCard({ added, onDone }: { added: Added; onDone: () => void }) {
         <Button className="flex-1" variant="secondary" onClick={onDone} data-testid="added-done">Done</Button>
       </div>
     </Card></div>
+  );
+}
+
+function StaffRowsSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: 3 }, (_, i) => (
+        <div key={i} className="space-y-2">
+          <div className="flex items-center gap-2"><Skeleton className="h-4 flex-1" /><Skeleton className="h-5 w-14" /></div>
+          <Skeleton className="h-3 w-40" />
+        </div>
+      ))}
+    </div>
   );
 }
