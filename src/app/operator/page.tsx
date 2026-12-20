@@ -7,8 +7,9 @@ import {
   operatorLogout, operatorMe, operatorRevokeAll, operatorStartEnrolment, operatorVerify, revokeRegistrationInvite,
   type CreatedRegistrationInvite, type InviteStatus, type OperatorMe, type RegistrationInvite, type RegistrationInvitePage,
 } from '@/lib/operator/client';
-import { Badge, Button, Card, Chip, ConfirmSheet, Field, inputCls, Sheet, cx } from '@/components/ui';
+import { Badge, Button, Card, Chip, ConfirmSheet, Field, inputCls, Sheet, Skeleton, cx } from '@/components/ui';
 import { QrCode } from '@/components/operator/QrCode';
+import { ListSkeleton } from '@/components/PageSkeleton';
 
 /**
  * Platform Operator area (backend D-070 to D-072). Its own screens, outside the business app: no
@@ -196,7 +197,7 @@ function Enrol({ onRecoveryCodes, onNotice }: { onRecoveryCodes: (codes: string[
     <Step title="Set up your authenticator" sub="Every operator sign-in needs a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…).">
       <Card className="space-y-4">
         {!setup ? (
-          error ? null : <p className="text-sm text-ink-soft">Preparing…</p>
+          error ? null : <div className="space-y-3" aria-busy="true" aria-label="Loading"><Skeleton className="mx-auto h-52 w-52" /><Skeleton className="h-10" /></div>
         ) : (
           <>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-soft">
@@ -377,7 +378,7 @@ function Dashboard({ onNotice }: { onNotice: (t: string | null) => void }) {
           </div>
           {listError && <div className="p-4"><ErrorBox text={listError} /></div>}
           {!data ? (
-            !listError && <p className="p-4 text-sm text-ink-soft">Loading…</p>
+            !listError && <div className="p-4"><ListSkeleton rows={4} className="border-0 p-0 shadow-none" /></div>
           ) : rows.length === 0 ? (
             <p className="p-4 text-sm text-ink-soft">{data.total === 0 ? 'No invitations yet. Create the first one.' : 'Nothing matches on this page.'}</p>
           ) : (

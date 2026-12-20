@@ -20,6 +20,7 @@ import {
 import { cx, ToastProvider } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
 import { HeaderSearch } from './HeaderSearch';
+import { PageSkeleton } from './PageSkeleton';
 import { FirstPassword } from './FirstPassword';
 import { roleLabel } from '@/lib/auth/roles';
 import { ClockSkewWarning } from './ClockSkewWarning';
@@ -140,12 +141,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (API_MISCONFIGURED) return <NotConfigured />;
   if (isOperatorArea(path)) return <ToastProvider>{children}</ToastProvider>; // its own full-page layout
-  if (!ready) return null;
+  // While starting, redirecting or preparing this person's data: a skeleton instead of a blank screen.
+  // Signed in: inside the app's frame (sidebar and placeholder header bars; nothing that reads data).
+  const waiting = session && !mustChoosePassword ? <SkeletonFrame /> : <BareSkeleton />;
+  if (!ready) return waiting;
   if (!session) {
-    if (!isPublic(path)) return null; // redirecting to /welcome/
+    if (!isPublic(path)) return waiting; // redirecting to /welcome/
     return <ToastProvider>{children}</ToastProvider>; // the sign-in screens have their own full-page layout
   }
-  if (isPublic(path) || dataFor !== who) return null; // redirecting home / preparing this person's data
+  if (isPublic(path) || dataFor !== who) return waiting; // redirecting home / preparing this person's data
   if (mustChoosePassword) return <ToastProvider><FirstPassword /></ToastProvider>;
 
   return (
@@ -163,6 +167,36 @@ export function AppShell({ children }: { children: ReactNode }) {
         <BottomNav />
       </div>
     </ToastProvider>
+  );
+}
+
+/** The app's frame with placeholder header bars and a page skeleton (signed in, while preparing). */
+function SkeletonFrame() {
+  return (
+    <>
+      <Sidebar />
+      <div className="flex min-h-dvh flex-col lg:pl-64">
+        <div className="sticky top-0 z-30 h-[60px] bg-brand-700 lg:hidden" aria-hidden />
+        <div className="sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line bg-surface-sunk/70 px-8 lg:flex xl:px-10" aria-hidden>
+          <div className="h-11 w-full max-w-md animate-pulse rounded-xl bg-white/80" />
+          <div className="flex-1" />
+          <div className="h-11 w-11 animate-pulse rounded-xl bg-white/80" />
+          <div className="h-10 w-10 animate-pulse rounded-full bg-white/80" />
+        </div>
+        <main className="flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-16 lg:pt-8 xl:px-10">
+          <div className="mx-auto w-full max-w-2xl lg:max-w-[1440px]"><PageSkeleton /></div>
+        </main>
+      </div>
+    </>
+  );
+}
+
+/** Signed out (or not yet known): a plain skeleton while the right screen opens. */
+function BareSkeleton() {
+  return (
+    <main className="mx-auto w-full max-w-2xl px-4 py-8 lg:max-w-4xl">
+      <PageSkeleton />
+    </main>
   );
 }
 
@@ -277,7 +311,6 @@ function DesktopTopBar() {
     <header className="sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line bg-surface-sunk/70 px-8 backdrop-blur-md lg:flex xl:px-10">
       <HeaderSearch pages={pages} />
       <div className="flex-1" />
-      <SyncPill light />
       <div className="grid h-11 w-11 place-items-center rounded-xl border border-line bg-white shadow-card">
         <AlertsBell light />
       </div>
