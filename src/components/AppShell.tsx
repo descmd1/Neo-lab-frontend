@@ -19,6 +19,7 @@ import {
 } from './icons';
 import { cx, ToastProvider } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
+import { HeaderSearch } from './HeaderSearch';
 import { FirstPassword } from './FirstPassword';
 import { roleLabel } from '@/lib/auth/roles';
 import { ClockSkewWarning } from './ClockSkewWarning';
@@ -263,12 +264,32 @@ function AccountCard() {
 }
 
 function DesktopTopBar() {
-  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const session = useSession();
+  const can = {
+    recordDelivery: useCan('recordDelivery'),
+    viewReports: useCan('viewReports'),
+    manageStaff: useCan('manageStaff'),
+  } as Partial<Record<Permission, boolean>>;
+  // the pages this person can open, for the search box (same rule as the sidebar)
+  const pages = NAV.flatMap((g) => g.items).filter((i) => !i.need || can[i.need]).map(({ href, label }) => ({ href, label }));
+  const name = session?.user.name ?? '';
   return (
-    <header className="sticky top-0 z-30 hidden h-[60px] items-center gap-4 border-b border-line bg-surface/80 px-8 backdrop-blur-md lg:flex xl:px-10">
-      <p className="flex-1 text-sm font-medium text-ink-soft">{today}</p>
-      <AlertsBell light />
+    <header className="sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line bg-surface-sunk/70 px-8 backdrop-blur-md lg:flex xl:px-10">
+      <HeaderSearch pages={pages} />
+      <div className="flex-1" />
       <SyncPill light />
+      <div className="grid h-11 w-11 place-items-center rounded-xl border border-line bg-white shadow-card">
+        <AlertsBell light />
+      </div>
+      <Link href="/more/" className="flex items-center gap-3 rounded-xl py-1 pl-1 pr-2 hover:bg-white/70" data-testid="header-account" title="Settings">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent-500 text-sm font-bold text-white">
+          {name.trim().charAt(0).toUpperCase() || '?'}
+        </span>
+        <span className="hidden min-w-0 leading-tight xl:block">
+          <span className="block max-w-[160px] truncate text-sm font-semibold text-ink">{name}</span>
+          <span className="block text-xs text-ink-soft">{roleLabel(session?.user.role)}</span>
+        </span>
+      </Link>
     </header>
   );
 }
