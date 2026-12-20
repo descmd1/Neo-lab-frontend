@@ -88,7 +88,7 @@ export function HeaderSearch({ pages }: { pages: SearchPage[] }) {
           onKeyDown={onKeyDown}
           placeholder="Search products and pages"
           className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-faint"
-          aria-label="Search products and pages"
+          aria-label="Quick search"
           role="combobox"
           aria-expanded={showList}
           aria-controls="header-search-results"
