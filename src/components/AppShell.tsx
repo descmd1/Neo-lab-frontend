@@ -202,7 +202,7 @@ function Sidebar() {
         </div>
       </div>
 
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-6">
+      <nav className="no-scrollbar flex-1 space-y-6 overflow-y-auto px-3 pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)] [@media(max-height:780px)]:space-y-3">
         {NAV.map((group) => {
           const items = group.items.filter(visible);
           if (!items.length) return null;
@@ -218,7 +218,7 @@ function Sidebar() {
                         href={href}
                         aria-current={active ? 'page' : undefined}
                         className={cx(
-                          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition [@media(max-height:780px)]:py-2',
                           active ? 'bg-white/10 text-white' : 'text-brand-100/80 hover:bg-white/5 hover:text-white',
                         )}
                       >
