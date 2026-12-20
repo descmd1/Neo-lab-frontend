@@ -163,6 +163,15 @@ export function setSession(s: Session | null): void {
   emit();
 }
 
+/** D-073: the person chose their own password; the app opens normally from now on. */
+export function markPasswordChosen(): void {
+  const p = getSession();
+  if (!p || !p.user.mustChangePassword) return;
+  profile = { ...p, user: { ...p.user, mustChangePassword: false } };
+  try { storage()?.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* ignore */ }
+  emit();
+}
+
 /** A usable access token, or null if there is none or it is (nearly) expired. */
 export function getAccessToken(now = Date.now()): string | null {
   if (!access) return null;

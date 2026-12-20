@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type { ApiClient, ClientContext } from '../client';
 import {
   ApiError, NetworkError, SessionExpiredError, PRODUCTS_BULK_MAX,
-  type ActivityPage, type ActivityQuery, type AcceptInviteInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
+  type ActivityPage, type ActivityQuery, type AcceptInviteInput, type CreateStaffInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
@@ -708,6 +708,8 @@ export class MockApiClient implements ApiClient {
   /** The mock keeps no server-side refresh state; logging out only needs the (simulated) network. */
   logout() { return this.net(async () => undefined); }
   listStaff() { return this.net(async () => { const { u } = await this.who(); return this.auth.listStaff(u); }); }
+  createStaff(input: CreateStaffInput) { return this.net(async () => { const { u } = await this.who(); return this.auth.createStaff(u, input); }); }
+  changePassword(currentPassword: string, newPassword: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.changePassword(u, currentPassword, newPassword); }); }
   listInvites() { return this.net(async () => { const { u } = await this.who(); return this.auth.listInvites(u); }); }
   createInvite(role: 'manager' | 'attendant', inviteeName?: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.createInvite(u, role, inviteeName); }); }
   revokeInvite(id: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.revokeInvite(u, id); }); }

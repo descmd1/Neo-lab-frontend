@@ -263,7 +263,7 @@ function Review({ session, products, view, done, onBack, onDone }: { session: Co
     try {
       await sendCountForReview(session.id);
       setSent(true);
-      toast({ text: 'Count sent for review. An owner or manager will confirm it.' });
+      toast({ text: 'Count sent for review. An owner or admin will confirm it.' });
       onDone();
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'danger' });
@@ -315,7 +315,7 @@ function Review({ session, products, view, done, onBack, onDone }: { session: Co
             : <Button size="lg" onClick={sendForReview} disabled={busy || !canRequest} className="flex-[2]" data-testid="send-for-review">Send for review</Button>}
         </div>
       )}
-      {!done && !canSubmit && <p className="text-center text-sm font-medium text-warn-600">Only an owner or manager can confirm a count. Send it for review: it is sent under your name, and stock changes only when they confirm it.</p>}
+      {!done && !canSubmit && <p className="text-center text-sm font-medium text-warn-600">Only an owner or admin can confirm a count. Send it for review: it is sent under your name, and stock changes only when they confirm it.</p>}
       {done && sent && <p className="text-center text-sm text-ink-soft" data-testid="sent-for-review-note">It is sent the next time this phone is online. You can follow it under “Counts sent for review”.</p>}
       {!done && canSubmit && <p className="text-center text-xs text-ink-faint">Confirming sets stock to what you counted. Sales made after you counted an item still count.</p>}
     </div>

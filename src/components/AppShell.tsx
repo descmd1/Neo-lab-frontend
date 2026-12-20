@@ -19,6 +19,8 @@ import {
 } from './icons';
 import { cx, ToastProvider } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
+import { FirstPassword } from './FirstPassword';
+import { roleLabel } from '@/lib/auth/roles';
 import { ClockSkewWarning } from './ClockSkewWarning';
 import { HeldChangesBanner, SignOutSheet } from './SharedPhone';
 
@@ -59,7 +61,7 @@ const NAV: Array<{ title: string; items: NavItem[] }> = [
     title: 'Business',
     items: [
       { href: '/reports/', label: 'Reports', icon: IconChart, need: 'viewReports' },
-      { href: '/staff/', label: 'Staff & invites', icon: IconUsers, need: 'manageStaff' },
+      { href: '/staff/', label: 'Staff', icon: IconUsers, need: 'manageStaff' },
       { href: '/sync/', label: 'Sync status', icon: IconSync },
       { href: '/more/', label: 'Settings', icon: IconSettings },
     ],
@@ -113,14 +115,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     void writeSwIdentity(session ? { userId: session.user.id, businessId: session.business.id } : null).catch(() => undefined);
   }, [session?.user.id, session?.business.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // D-073: someone with a temporary password must choose their own first (the server refuses the rest).
+  const mustChoosePassword = session?.user.mustChangePassword === true;
+
   // Sync starts only after start-up (which may discard a leftover demo session) and the ownership check.
   useEffect(() => {
-    if (!ready || !session || dataFor !== who) return;
+    if (!ready || !session || dataFor !== who || mustChoosePassword) return;
     void retryPushCleanup().catch(() => undefined); // server-side notification removals that failed earlier
     const stop = startSyncLoop();
     void registerBackgroundSync();
     return stop;
-  }, [ready, dataFor, who]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, dataFor, who, mustChoosePassword]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
@@ -140,6 +145,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return <ToastProvider>{children}</ToastProvider>; // the sign-in screens have their own full-page layout
   }
   if (isPublic(path) || dataFor !== who) return null; // redirecting home / preparing this person's data
+  if (mustChoosePassword) return <ToastProvider><FirstPassword /></ToastProvider>;
 
   return (
     <ToastProvider>
@@ -246,7 +252,7 @@ function AccountCard() {
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{session.user.name}</p>
-        <p className="text-xs capitalize text-brand-100/60">{session.user.role}</p>
+        <p className="text-xs text-brand-100/60">{roleLabel(session.user.role)}</p>
       </div>
       <button onClick={() => setSigningOut(true)} className="grid h-9 w-9 place-items-center rounded-lg text-brand-100/70 hover:bg-white/10 hover:text-white" aria-label="Sign out" title="Sign out">
         <IconLogout width={18} height={18} />
@@ -277,7 +283,7 @@ function MobileTopBar() {
     <header className="sticky top-0 z-30 flex items-center gap-3 bg-brand-700 px-4 py-2.5 text-white lg:hidden">
       <div className="min-w-0 flex-1">
         <p className="truncate text-base font-bold leading-tight">{session?.business.name}</p>
-        <p className="truncate text-xs text-brand-100">{session?.user.name} · {session?.user.role}</p>
+        <p className="truncate text-xs text-brand-100">{session?.user.name} · {roleLabel(session?.user.role)}</p>
       </div>
       <AlertsBell />
       <SyncPill />

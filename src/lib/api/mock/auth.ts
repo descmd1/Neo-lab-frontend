@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import {
   ApiError,
-  type AcceptInviteInput, type AlertKind, type Business, type CurrencyCode, type PushSubscriptionRequest, type RegisterInput, type Role,
+  type AcceptInviteInput, type CreateStaffInput, type AlertKind, type Business, type CurrencyCode, type PushSubscriptionRequest, type RegisterInput, type Role,
   type Session, type StaffInvite, type StaffMember, type StaffUpdate, type User,
 } from '../contract';
 import { uuid } from '../../domain/ids';
@@ -27,6 +27,8 @@ export interface MockUser {
   createdAt: string;
   deactivatedAt?: string;
   timezone?: string;
+  /** D-073: created by an owner/admin with a temporary password, not changed yet */
+  mustChangePassword?: boolean;
 }
 export interface MockInvite {
   id: string;
@@ -120,7 +122,7 @@ export class MockAuth {
 
   private async session(u: MockUser): Promise<Session> {
     const business = (await this.db.businesses.get(u.businessId))!;
-    const user: User = { id: u.id, name: u.name, phone: u.phone, email: u.email, role: u.role };
+    const user: User = { id: u.id, name: u.name, phone: u.phone, email: u.email, role: u.role, mustChangePassword: u.mustChangePassword === true };
     return {
       accessToken: `mock.${u.id}.${Date.now()}`, refreshToken: `mock-refresh.${u.id}`, expiresAt: Date.now() + 3600_000,
       user, business, timezone: u.timezone ?? 'Africa/Lagos', permissions: SERVER_PERMISSIONS[u.role],
@@ -171,11 +173,9 @@ export class MockAuth {
     return this.session(u);
   }
 
-  /** POST /auth/register: a new business and its owner. Invite-only: needs an operator registration code. */
+  /** POST /auth/register: a new business and its owner. Open sign-up (D-073): no code needed. */
   async register(req: RegisterInput): Promise<Session> {
     await this.seed();
-    // The mock can't know the operator's codes, so any non-empty code is accepted (documented demo rule).
-    if (!req.registrationCode.trim()) throw new ApiError(400, 'registration_code_required', 'Enter the registration code we sent you.');
     if (!req.businessName.trim() || !req.ownerName.trim()) throw new ApiError(400, 'missing_fields', 'Your name and the business name are needed.');
     if (!(['NGN', 'GHS', 'GBP', 'USD', 'EUR'] as CurrencyCode[]).includes(req.currency)) throw new ApiError(400, 'invalid_currency', 'Pick a currency.');
     const email = req.email.trim().toLowerCase();
@@ -244,7 +244,10 @@ export class MockAuth {
   }
 
   private static member(u: MockUser): StaffMember {
-    return { id: u.id, displayName: u.name, email: u.email ?? null, phone: u.phone ?? null, role: u.role, status: u.status, createdAt: u.createdAt, deactivatedAt: u.deactivatedAt ?? null };
+    return {
+      id: u.id, displayName: u.name, email: u.email ?? null, phone: u.phone ?? null, role: u.role, status: u.status, createdAt: u.createdAt,
+      deactivatedAt: u.deactivatedAt ?? null, awaitingFirstSignIn: u.mustChangePassword === true,
+    };
   }
 
   private static invite(i: MockInvite): StaffInvite {
@@ -273,6 +276,34 @@ export class MockAuth {
     };
     await this.db.invites.put(invite);
     return { ...MockAuth.invite(invite), code: invite.code };
+  }
+
+  /** POST /staff (D-073): owner adds an admin or staff; an admin adds staff. Temporary password, changed at first sign-in. */
+  async createStaff(by: MockUser, input: CreateStaffInput): Promise<StaffMember> {
+    MockAuth.staffOnly(by);
+    if (input.role !== 'manager' && input.role !== 'attendant') throw new ApiError(400, 'invalid_role', 'Pick admin or staff.');
+    if (by.role === 'manager' && input.role !== 'attendant') throw new ApiError(403, 'forbidden', 'Admins can add staff only.');
+    if (!input.displayName.trim()) throw new ApiError(400, 'missing_name', 'Enter their name.');
+    const email = input.email?.trim().toLowerCase() || undefined;
+    const phone = input.phone ? normalisePhone(input.phone) ?? undefined : undefined;
+    if (input.phone && !phone) throw new ApiError(400, 'invalid_phone', 'Enter the phone number in international format, e.g. +2348012345678.');
+    if (!email && !phone) throw new ApiError(400, 'missing_contact', 'Give an email address or a phone number for them to sign in with.');
+    MockAuth.checkPassword(input.temporaryPassword);
+    await this.inUse(email, phone);
+    const u: MockUser = {
+      id: uuid(), name: input.displayName.trim(), email, phone, role: input.role, businessId: by.businessId, password: input.temporaryPassword,
+      status: 'active', createdAt: new Date().toISOString(), timezone: by.timezone, mustChangePassword: true,
+    };
+    await this.db.users.put(u);
+    return MockAuth.member(u);
+  }
+
+  /** POST /auth/change-password: the signed-in person replaces their password (clears the D-073 flag). */
+  async changePassword(by: MockUser, currentPassword: string, newPassword: string): Promise<void> {
+    if (by.password !== currentPassword) throw new ApiError(401, 'invalid_credentials', 'Your current password is not correct.');
+    MockAuth.checkPassword(newPassword);
+    if (newPassword === currentPassword) throw new ApiError(400, 'same_password', 'Choose a password different from the temporary one.');
+    await this.db.users.update(by.id, { password: newPassword, mustChangePassword: false });
   }
 
   async revokeInvite(by: MockUser, id: string): Promise<void> {

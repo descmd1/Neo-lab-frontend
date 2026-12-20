@@ -17,6 +17,7 @@ import type {
   Role,
   RegisterInput,
   AcceptInviteInput,
+  CreateStaffInput,
   StaffMember,
   StaffInvite,
   StaffUpdate,
@@ -40,17 +41,21 @@ export interface ApiClient {
   // auth (FE-05). Shapes of the real API (see contract.ts "ACCOUNTS AND STAFF").
   /** POST /auth/login with an email or a phone number (E.164), then GET /me. */
   login(identifier: string, password: string): Promise<Session>;
-  /** POST /auth/register (needs an operator registration code), then GET /me. */
+  /** POST /auth/register (open sign-up, D-073: no code needed), then GET /me. */
   register(input: RegisterInput): Promise<Session>;
   /** POST /auth/accept-invite, then GET /me. */
   acceptInvite(input: AcceptInviteInput): Promise<Session>;
   /** POST /auth/reset-password with a one-time code from an owner or manager. */
   resetPassword(code: string, newPassword: string): Promise<void>;
+  /** POST /auth/change-password (signed in). Clears "must choose a password" (D-073). */
+  changePassword(currentPassword: string, newPassword: string): Promise<void>;
   /** POST /auth/logout. Best effort: revokes the refresh credential on the server. */
   logout(): Promise<void>;
 
   // staff (FE-05.3): owner / manager
   listStaff(): Promise<StaffMember[]>;
+  /** POST /staff (D-073): add a person directly with a temporary password. Owner: admin or staff; admin: staff. */
+  createStaff(input: CreateStaffInput): Promise<StaffMember>;
   listInvites(): Promise<StaffInvite[]>;
   /** The returned code is shown once. */
   createInvite(role: 'manager' | 'attendant', inviteeName?: string): Promise<StaffInvite & { code: string }>;

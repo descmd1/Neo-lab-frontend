@@ -3,7 +3,7 @@ import { createRenewer, type Renewer } from '../auth/renewal';
 import { getAccessToken, getAuthState, getRefreshStore, getSession, markSessionExpired, setSession } from '../auth/session';
 import {
   ApiError, NetworkError, SessionExpiredError,
-  type AcceptInviteInput, type ActivityPage, type ActivityQuery, type Alert, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
+  type AcceptInviteInput, type CreateStaffInput, type ActivityPage, type ActivityQuery, type Alert, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
   type CostHistoryPoint, type CsvExportKind, type CurrencyCode, type Mutation, type PullResponse, type PushEventsRequest,
   type ProductWithUnits, type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type RegisterInput, type ReportQuery,
   type ReportSummary, type Role, type Session, type StaffInvite, type StaffMember, type StaffUpdate,
@@ -81,7 +81,7 @@ interface TokensDto {
 }
 
 interface MeDto {
-  user: { id: string; displayName: string; email: string | null; phone: string | null; role: Role };
+  user: { id: string; displayName: string; email: string | null; phone: string | null; role: Role; mustChangePassword?: boolean };
   business: { id: string; name: string; currency: string; timezone: string };
   permissions: string[];
 }
@@ -194,7 +194,10 @@ export class HttpApiClient implements ApiClient {
       refreshToken: t.refreshToken,
       expiresAt: Date.parse(t.accessTokenExpiresAt),
       deviceId: t.deviceId,
-      user: { id: me.user.id, name: me.user.displayName, role: me.user.role, email: me.user.email ?? undefined, phone: me.user.phone ?? undefined },
+      user: {
+        id: me.user.id, name: me.user.displayName, role: me.user.role, email: me.user.email ?? undefined, phone: me.user.phone ?? undefined,
+        mustChangePassword: me.user.mustChangePassword === true,
+      },
       business,
       timezone: me.business.timezone,
       permissions: me.permissions,
@@ -236,7 +239,11 @@ export class HttpApiClient implements ApiClient {
     return this.complete(await this.tokens('/auth/login', { identifier: identifier.trim(), password }));
   }
   async register(input: RegisterInput): Promise<Session> {
-    return this.complete(await this.tokens('/auth/register', { ...input }));
+    // open sign-up (D-073): the code is sent only when one was given
+    const { registrationCode, ...rest } = input;
+    const body: Record<string, unknown> = { ...rest };
+    if (registrationCode?.trim()) body.registrationCode = registrationCode.trim();
+    return this.complete(await this.tokens('/auth/register', body));
   }
   async acceptInvite(input: AcceptInviteInput): Promise<Session> {
     const body: Record<string, unknown> = { code: input.code.trim(), displayName: input.displayName, password: input.password };
@@ -262,6 +269,15 @@ export class HttpApiClient implements ApiClient {
   // ---------- staff (owner / manager) ----------
   listStaff() { return this.request<StaffMember[]>('GET', '/staff'); }
   listInvites() { return this.request<StaffInvite[]>('GET', '/staff/invites'); }
+  createStaff(input: CreateStaffInput) {
+    const body: Record<string, unknown> = { role: input.role, displayName: input.displayName.trim(), temporaryPassword: input.temporaryPassword };
+    if (input.email?.trim()) body.email = input.email.trim();
+    if (input.phone?.trim()) body.phone = input.phone.trim();
+    return this.request<StaffMember>('POST', '/staff', body);
+  }
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await this.request<void>('POST', '/auth/change-password', { currentPassword, newPassword });
+  }
   createInvite(role: 'manager' | 'attendant', inviteeName?: string) {
     return this.request<StaffInvite & { code: string }>('POST', '/staff/invites', inviteeName ? { role, inviteeName } : { role });
   }
