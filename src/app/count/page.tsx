@@ -143,7 +143,7 @@ function ActiveCount({ session, view }: { session: CountSession; view: LocalView
       } />
       <ConfirmSheet open={confirmStop} title="Stop this count?" body="What you typed will be thrown away." confirmLabel="Stop the count" cancelLabel="Keep counting" testid="count-stop-confirm"
         onCancel={() => setConfirmStop(false)} onConfirm={async () => { setConfirmStop(false); await db().counts.update(session.id, { status: 'cancelled' }); }} />
-      <div className="sticky top-[60px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 space-y-2 bg-surface px-4 pb-2 pt-1">
+      <div className="sticky top-[60px] lg:top-[72px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 space-y-2 bg-surface px-4 pb-2 pt-1">
         <div>
           <div className="flex justify-between text-sm"><span className="font-semibold">{counted} of {products.length} counted</span><span className="text-ink-soft">{pct}%</span></div>
           <div className="mt-1 h-2 overflow-hidden rounded-full bg-surface-sunk"><div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${pct}%` }} /></div>
@@ -263,7 +263,7 @@ function Review({ session, products, view, done, onBack, onDone }: { session: Co
     try {
       await sendCountForReview(session.id);
       setSent(true);
-      toast({ text: 'Count sent for review. An owner or manager will confirm it.' });
+      toast({ text: 'Count sent for review. An owner or admin will confirm it.' });
       onDone();
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'danger' });
@@ -315,7 +315,7 @@ function Review({ session, products, view, done, onBack, onDone }: { session: Co
             : <Button size="lg" onClick={sendForReview} disabled={busy || !canRequest} className="flex-[2]" data-testid="send-for-review">Send for review</Button>}
         </div>
       )}
-      {!done && !canSubmit && <p className="text-center text-sm font-medium text-warn-600">Only an owner or manager can confirm a count. Send it for review: it is sent under your name, and stock changes only when they confirm it.</p>}
+      {!done && !canSubmit && <p className="text-center text-sm font-medium text-warn-600">Only an owner or admin can confirm a count. Send it for review: it is sent under your name, and stock changes only when they confirm it.</p>}
       {done && sent && <p className="text-center text-sm text-ink-soft" data-testid="sent-for-review-note">It is sent the next time this phone is online. You can follow it under “Counts sent for review”.</p>}
       {!done && canSubmit && <p className="text-center text-xs text-ink-faint">Confirming sets stock to what you counted. Sales made after you counted an item still count.</p>}
     </div>

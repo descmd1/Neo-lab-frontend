@@ -40,7 +40,7 @@ export default function SalePage() {
     <div>
       <PageHeader title="Sell" />
       <FirstRunTip id="sell" title="Selling takes two taps">Tap a product, check how much, then tap <b>Sell</b>. It works without internet: sales are sent when you are back online. Made a mistake? Tap <b>Undo</b>.</FirstRunTip>
-      <div className="sticky top-[60px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 bg-surface px-4 pb-2 pt-1">
+      <div className="sticky top-[60px] lg:top-[72px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 bg-surface px-4 pb-2 pt-1">
         <label className="relative block">
           <IconSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" width={20} height={20} />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search products" className={cx(inputCls, 'pl-10')} aria-label="Search products" />

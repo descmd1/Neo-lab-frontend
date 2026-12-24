@@ -38,13 +38,41 @@ describe('register, sign-in and invites (FE-05; mock with the real API shapes)',
     expect(pull.users.map((u) => u.name)).toEqual(['Ada']);
   });
 
-  it('AUD-ACCT-02 registering refuses an email already in use, a missing registration code, and bad input', async () => {
+  it('AUD-ACCT-02 registering needs no code (open sign-up, D-073) but refuses an email already in use and bad input', async () => {
     const req = registerReq();
     await acct.client.register(req);
     await expect(acct.client.register({ ...req, businessName: 'Other' })).rejects.toMatchObject({ status: 409, code: 'email_in_use' });
-    await expect(acct.client.register(registerReq({ registrationCode: ' ' }))).rejects.toMatchObject({ status: 400, code: 'registration_code_required' });
+    const { registrationCode: _none, ...noCode } = registerReq();
+    expect((await acct.client.register(noCode)).user.role).toBe('owner');
     await expect(acct.client.register(registerReq({ email: 'not-an-email' }))).rejects.toMatchObject({ status: 400, code: 'invalid_email' });
     await expect(acct.client.register(registerReq({ password: 'short' }))).rejects.toMatchObject({ status: 400, code: 'weak_password' });
+  });
+
+  it('AUD-ACCT-07 owner adds an admin and staff directly (D-073); they must choose a password at first sign-in', async () => {
+    await signInAs('owner');
+    const adminPhone = phone();
+    const admin = await acct.client.createStaff({ role: 'manager', displayName: 'Bisi', phone: adminPhone, temporaryPassword: 'bisi-temp-pass' });
+    expect(admin).toMatchObject({ role: 'manager', displayName: 'Bisi', phone: adminPhone, awaitingFirstSignIn: true });
+    const staff = await acct.client.createStaff({ role: 'attendant', displayName: 'Tolu', email: `${uid('tolu')}@example.test`, temporaryPassword: 'tolu-temp-pass' });
+    expect(staff.role).toBe('attendant');
+
+    // first sign-in: flagged; changing the password clears the flag and the old password stops working
+    const s = await acct.client.login(adminPhone, 'bisi-temp-pass');
+    expect(s.user.mustChangePassword).toBe(true);
+    await signIn(s);
+    await expect(acct.client.changePassword('wrong-temp-pass', 'bisi-own-password')).rejects.toMatchObject({ status: 401 });
+    await acct.client.changePassword('bisi-temp-pass', 'bisi-own-password');
+    expect((await acct.client.login(adminPhone, 'bisi-own-password')).user.mustChangePassword).toBe(false);
+    await expect(acct.client.login(adminPhone, 'bisi-temp-pass')).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('AUD-ACCT-08 an admin adds staff but not admins; staff add nobody; a phone or email is required', async () => {
+    await signInAs('manager');
+    await expect(acct.client.createStaff({ role: 'manager', displayName: 'No', phone: phone(), temporaryPassword: 'some-temp-pass' })).rejects.toMatchObject({ status: 403 });
+    expect((await acct.client.createStaff({ role: 'attendant', displayName: 'Yes', phone: phone(), temporaryPassword: 'some-temp-pass' })).role).toBe('attendant');
+    await expect(acct.client.createStaff({ role: 'attendant', displayName: 'Nobody', temporaryPassword: 'some-temp-pass' })).rejects.toMatchObject({ status: 400 });
+    await signInAs('attendant');
+    await expect(acct.client.createStaff({ role: 'attendant', displayName: 'No', phone: phone(), temporaryPassword: 'some-temp-pass' })).rejects.toMatchObject({ status: 403 });
   });
 
   it('AUD-ACCT-03 sign-in checks the password and accepts an email, or a phone number in any common format', async () => {

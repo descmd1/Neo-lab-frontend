@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type { ApiClient, ClientContext } from '../client';
 import {
   ApiError, NetworkError, SessionExpiredError, PRODUCTS_BULK_MAX,
-  type ActivityPage, type ActivityQuery, type AcceptInviteInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
+  type ActivityPage, type ActivityQuery, type AcceptInviteInput, type AuditQuery, type CreateStaffInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
@@ -269,11 +269,11 @@ export class MockServer {
 
   // ---------------- mutations ----------------
 
-  async applyMutation(mutationId: string, mut: Mutation, role: Role, userId?: string, actor?: Actor): Promise<void> {
+  async applyMutation(mutationId: string, mut: Mutation, role: Role, userId?: string, actor?: Actor): Promise<boolean> {
     return this.exclusive(async () => {
       await this.load();
       const m = this.meta!;
-      if (m.mutationIds.includes(mutationId)) return; // idempotent
+      if (m.mutationIds.includes(mutationId)) return false; // idempotent: already applied
       if (mut.kind === 'count.submit_for_review') {
         if (!actor) throw new ApiError(401, 'unauthorized', 'Not signed in.');
         const r = mut.review;
@@ -299,7 +299,7 @@ export class MockServer {
         }
         m.mutationIds.push(mutationId);
         await this.save();
-        return;
+        return true;
       }
       if (mut.kind === 'audit.record') {
         const r = mut.record;
@@ -310,7 +310,7 @@ export class MockServer {
         this.logActivity(mutationLogItem(mutationId, mut, { userId: r.byUserId, businessId: this.business.id }, new Date().toISOString()));
         m.mutationIds.push(mutationId);
         await this.save();
-        return;
+        return true;
       }
       if (role === 'attendant') throw new ApiError(403, 'forbidden', 'Attendants cannot change products or suppliers.');
       const now = new Date().toISOString();
@@ -376,6 +376,7 @@ export class MockServer {
       if (userId) this.logActivity(mutationLogItem(mutationId, mut, { userId, businessId: this.business.id }, now));
       m.mutationIds.push(mutationId);
       await this.save();
+      return true;
     });
   }
 
@@ -725,8 +726,17 @@ export class MockApiClient implements ApiClient {
   acceptInvite(input: AcceptInviteInput) { return this.net(() => this.auth.acceptInvite(input)); }
   resetPassword(code: string, newPassword: string) { return this.net(() => this.auth.resetPassword(code, newPassword)); }
   /** The mock keeps no server-side refresh state; logging out only needs the (simulated) network. */
-  logout() { return this.net(async () => undefined); }
+  logout() {
+    return this.net(async () => {
+      const id = this.ctx.getSession()?.user.id;
+      const u = id ? await this.auth.user(id) : undefined;
+      if (u) await this.auth.recordAudit(u.businessId, 'auth.signed_out', 'success', u.id, u.id, {});
+    });
+  }
+  listAudit(q?: AuditQuery) { return this.net(async () => { const { u } = await this.who(); return this.auth.listAudit(u, q); }); }
   listStaff() { return this.net(async () => { const { u } = await this.who(); return this.auth.listStaff(u); }); }
+  createStaff(input: CreateStaffInput) { return this.net(async () => { const { u } = await this.who(); return this.auth.createStaff(u, input); }); }
+  changePassword(currentPassword: string, newPassword: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.changePassword(u, currentPassword, newPassword); }); }
   listInvites() { return this.net(async () => { const { u } = await this.who(); return this.auth.listInvites(u); }); }
   createInvite(role: 'manager' | 'attendant', inviteeName?: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.createInvite(u, role, inviteeName); }); }
   revokeInvite(id: string) { return this.net(async () => { const { u } = await this.who(); return this.auth.revokeInvite(u, id); }); }
@@ -740,7 +750,10 @@ export class MockApiClient implements ApiClient {
     return this.net(async () => {
       const { u, server } = await this.who();
       if (getNetworkSim().refuseWrites && m.kind !== 'audit.record') throw new ApiError(422, 'demo_refused', 'Refused by the demo server (test switch).');
-      return server.applyMutation(id, m, u.role, u.id, actorOf(u));
+      const applied = await server.applyMutation(id, m, u.role, u.id, actorOf(u));
+      // A resent change (same id) was already applied and recorded: record it once, like the real server.
+      const note = applied ? auditNoteFor(m) : null;
+      if (note) await this.auth.recordAudit(u.businessId, note.action, 'success', u.id, null, note.details);
     });
   }
   pull(cursor: string | null) {
@@ -795,4 +808,17 @@ export function demoSession(role: Role): Session {
 /** The state of a shop with nothing in it yet (a new sign-up, or "Start from an empty shop" in the demo tools). */
 function emptyShopMeta(): ServerMeta {
   return { key: 'state', seq: 1, entitySeq: {}, products: [], conflicts: [], suppliers: [], purchaseOrders: [], mutationIds: [], seededFor: localDate(), auditRecords: [] };
+}
+
+/** What a catalogue or supplier change records in the audit log (D-074): ids and field names only. */
+function auditNoteFor(m: Mutation): { action: string; details: Record<string, string | number> } | null {
+  switch (m.kind) {
+    case 'product.create': return { action: 'product.created', details: { productId: m.productId } };
+    case 'product.update': return { action: 'product.updated', details: { productId: m.productId, fields: Object.keys(m.patch).sort().join(',') } };
+    case 'product.delete': return { action: 'product.deleted', details: { productId: m.productId } };
+    case 'units.replace': return { action: 'product.units_replaced', details: { productId: m.productId, unitCount: m.units.length } };
+    case 'supplier.upsert': return { action: 'supplier.saved', details: { supplierId: m.supplier.id } };
+    case 'po.upsert': return { action: 'purchase_order.saved', details: { purchaseOrderId: m.purchaseOrder.id, status: m.purchaseOrder.status } };
+    default: return null;
+  }
 }

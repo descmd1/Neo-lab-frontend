@@ -28,7 +28,7 @@ export default function CataloguePage() {
     return (
       <div>
         <PageHeader title="Common items" back="/products/" />
-        <EmptyState title="Only the owner or a manager can add products" />
+        <EmptyState title="Only the owner or an admin can add products" />
       </div>
     );
   }
@@ -114,7 +114,7 @@ function Picker({ templates, have }: { templates: CatalogueTemplate[]; have: Set
   return (
     <div className="pb-24 lg:max-w-4xl">
       <PageHeader title="Common items" back="/products/" sub="Tick what you sell. Units like cup, derica and bag are set up for you." />
-      <div className="sticky top-[60px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 bg-surface px-4 pb-2 pt-1">
+      <div className="sticky top-[60px] lg:top-[72px] z-20 -mx-4 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10 bg-surface px-4 pb-2 pt-1">
         <label className="relative block">
           <IconSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" width={20} height={20} />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search common items" className={cx(inputCls, 'pl-10')} aria-label="Search common items" />

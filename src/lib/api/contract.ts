@@ -36,6 +36,12 @@ export interface User {
   phone?: string;
   email?: string;
   role: Role;
+  /**
+   * Backend D-073: the account was created by an owner or admin with a temporary password. Until the
+   * person chooses their own, the server refuses everything except GET /me and change-password
+   * (403 password_change_required), so the app shows only the "choose your password" screen.
+   */
+  mustChangePassword?: boolean;
 }
 
 export interface Session {
@@ -384,7 +390,8 @@ export interface CostHistoryPoint {
 
 /** POST /auth/register (invite-only: needs a registration code from the platform operator) */
 export interface RegisterInput {
-  registrationCode: string;
+  /** Optional since backend D-073 (open sign-up). Codes issued by a platform operator still work. */
+  registrationCode?: string;
   businessName: string;
   currency: CurrencyCode;
   /** IANA time zone, e.g. Africa/Lagos */
@@ -414,6 +421,21 @@ export interface StaffMember {
   status: 'active' | 'deactivated';
   createdAt: ISODateTime;
   deactivatedAt: ISODateTime | null;
+  /** D-073: added directly by an owner or admin and has not signed in to choose a password yet */
+  awaitingFirstSignIn?: boolean;
+}
+
+/**
+ * POST /staff (backend D-073): the owner or an admin adds a person directly. They sign in with the
+ * email or phone and this temporary password, then must choose their own password.
+ */
+export interface CreateStaffInput {
+  role: 'manager' | 'attendant';
+  displayName: string;
+  email?: string;
+  /** E.164, e.g. +2348012345678 */
+  phone?: string;
+  temporaryPassword: string;
 }
 
 /** GET /staff/invites; POST /staff/invites returns one with its `code` (shown once). */
@@ -698,3 +720,29 @@ export interface CountConfirmRequest {
 export interface CountReturnRequest {
   reason: string;
 }
+
+// ---------- AUDIT LOG (backend D-074): GET /audit, owner and admin ----------
+
+/** access: sign-ins and passwords; staff: people, roles, invites; catalogue: products, units, suppliers,
+ * purchase orders; stock: counts, expired-stock approvals, sync decisions; other: alerts, notifications, exports */
+export type AuditCategory = 'access' | 'staff' | 'catalogue' | 'stock' | 'other';
+
+export interface AuditPerson { id: UUID; name: string }
+
+export interface AuditEntry {
+  id: UUID;
+  at: ISODateTime;
+  /** e.g. auth.signed_in, staff.created, product.updated */
+  action: string;
+  outcome: 'success' | 'denied';
+  /** who did it (null: unknown or signed-out caller, e.g. a failed sign-in) */
+  actor: AuditPerson | null;
+  /** the person it was done to, if any */
+  target: AuditPerson | null;
+  /** ids, field names, counts and fixed reasons only */
+  details: Record<string, string | number | boolean | null>;
+}
+
+export interface AuditPage { entries: AuditEntry[]; page: number; pageSize: number; total: number }
+
+export interface AuditQuery { page?: number; pageSize?: number; category?: AuditCategory }

@@ -12,10 +12,14 @@ import { syncPillState } from '@/lib/sync/pill';
 import { relativeTime } from '@/lib/domain/dates';
 import {
   IconAlert, IconBell, IconBox, IconChart, IconCheck, IconCloudOff, IconCount, IconHome, IconLogout, IconMore, IconSell,
-  IconSettings, IconSync, IconTag, IconTrash, IconTruck, IconUsers,
+  IconSettings, IconShield, IconSync, IconTag, IconTrash, IconTruck, IconUsers,
 } from './icons';
 import { cx } from './ui';
 import { SessionExpiredBanner } from './SessionExpired';
+import { HeaderSearch } from './HeaderSearch';
+import { PageSkeleton } from './PageSkeleton';
+import { FirstPassword } from './FirstPassword';
+import { roleLabel } from '@/lib/auth/roles';
 import { ClockSkewWarning } from './ClockSkewWarning';
 import { HeldChangesBanner, SignOutSheet } from './SharedPhone';
 import { markAppReady } from '@/lib/recovery/app-ready';
@@ -49,8 +53,8 @@ const NAV: Array<{ title: string; items: NavItem[] }> = [
     title: 'Business',
     items: [
       { href: '/reports/', label: 'Reports', icon: IconChart, need: 'viewReports' },
-      { href: '/staff/', label: 'Staff & invites', icon: IconUsers, need: 'manageStaff' },
-      { href: '/sync/', label: 'Sync status', icon: IconSync },
+      { href: '/staff/', label: 'Staff', icon: IconUsers, need: 'manageStaff' },
+      { href: '/audit/', label: 'Audit log', icon: IconShield, need: 'viewReports' },
       { href: '/more/', label: 'Settings', icon: IconSettings },
     ],
   },
@@ -80,19 +84,23 @@ export default function SignedInShell({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // D-073: someone with a temporary password must choose their own first (the server refuses the rest).
+  const mustChoosePassword = session.user.mustChangePassword === true;
+
   // Sync starts only after start-up (which may discard a leftover demo session) and the ownership check.
   useEffect(() => {
-    if (dataFor !== who) return;
+    if (dataFor !== who || mustChoosePassword) return;
     void retryPushCleanup().catch(() => undefined); // server-side notification removals that failed earlier
     const stop = startSyncLoop();
     void registerBackgroundSync();
     return stop;
-  }, [dataFor, who]);
+  }, [dataFor, who, mustChoosePassword]);
 
   // Load-failure recovery: the screen is rendering, so start-up is complete once its chunks have arrived.
   useEffect(() => { if (dataFor === who) markAppReady(); }, [dataFor, who]);
 
-  if (dataFor !== who) return null; // preparing this person's data
+  if (dataFor !== who) return mustChoosePassword ? <BareSkeletonPage /> : <SkeletonFrame />; // preparing this person's data
+  if (mustChoosePassword) return <FirstPassword />;
 
   return (
     <>
@@ -109,6 +117,36 @@ export default function SignedInShell({ children }: { children: ReactNode }) {
         <BottomNav />
       </div>
     </>
+  );
+}
+
+/** The app's frame with placeholder header bars and a page skeleton (signed in, while preparing). */
+export function SkeletonFrame() {
+  return (
+    <>
+      <Sidebar />
+      <div className="flex min-h-dvh flex-col lg:pl-64">
+        <div className="sticky top-0 z-30 h-[60px] bg-brand-700 lg:hidden" aria-hidden />
+        <div className="sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line bg-surface-sunk/70 px-8 lg:flex xl:px-10" aria-hidden>
+          <div className="h-11 w-full max-w-md animate-pulse rounded-xl bg-white/80" />
+          <div className="flex-1" />
+          <div className="h-11 w-11 animate-pulse rounded-xl bg-white/80" />
+          <div className="h-10 w-10 animate-pulse rounded-full bg-white/80" />
+        </div>
+        <main className="flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-16 lg:pt-8 xl:px-10">
+          <div className="mx-auto w-full max-w-2xl lg:max-w-[1440px]"><PageSkeleton /></div>
+        </main>
+      </div>
+    </>
+  );
+}
+
+/** A plain skeleton (before the first-password screen, which has no app frame). */
+function BareSkeletonPage() {
+  return (
+    <main className="mx-auto w-full max-w-2xl px-4 py-8 lg:max-w-4xl">
+      <PageSkeleton />
+    </main>
   );
 }
 
@@ -136,7 +174,7 @@ function Sidebar() {
         </div>
       </div>
 
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-6">
+      <nav className="no-scrollbar flex-1 space-y-6 overflow-y-auto px-3 pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)] [@media(max-height:780px)]:space-y-3">
         {NAV.map((group) => {
           const items = group.items.filter(visible);
           if (!items.length) return null;
@@ -152,7 +190,7 @@ function Sidebar() {
                         href={href}
                         aria-current={active ? 'page' : undefined}
                         className={cx(
-                          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition [@media(max-height:780px)]:py-2',
                           active ? 'bg-white/10 text-white' : 'text-brand-100/80 hover:bg-white/5 hover:text-white',
                         )}
                       >
@@ -186,7 +224,7 @@ function AccountCard() {
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{session.user.name}</p>
-        <p className="text-xs capitalize text-brand-100/60">{session.user.role}</p>
+        <p className="text-xs text-brand-100/60">{roleLabel(session.user.role)}</p>
       </div>
       <button onClick={() => setSigningOut(true)} className="grid h-9 w-9 place-items-center rounded-lg text-brand-100/70 hover:bg-white/10 hover:text-white" aria-label="Sign out" title="Sign out">
         <IconLogout width={18} height={18} />
@@ -197,12 +235,31 @@ function AccountCard() {
 }
 
 function DesktopTopBar() {
-  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const session = useSession();
+  const can = {
+    recordDelivery: useCan('recordDelivery'),
+    viewReports: useCan('viewReports'),
+    manageStaff: useCan('manageStaff'),
+  } as Partial<Record<Permission, boolean>>;
+  // the pages this person can open, for the search box (same rule as the sidebar)
+  const pages = NAV.flatMap((g) => g.items).filter((i) => !i.need || can[i.need]).map(({ href, label }) => ({ href, label }));
+  const name = session?.user.name ?? '';
   return (
-    <header className="sticky top-0 z-30 hidden h-[60px] items-center gap-4 border-b border-line bg-surface/80 px-8 backdrop-blur-md lg:flex xl:px-10">
-      <p className="flex-1 text-sm font-medium text-ink-soft">{today}</p>
-      <AlertsBell light />
-      <SyncPill light />
+    <header className="sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line bg-surface-sunk/70 px-8 backdrop-blur-md lg:flex xl:px-10">
+      <HeaderSearch pages={pages} />
+      <div className="flex-1" />
+      <div className="grid h-11 w-11 place-items-center rounded-xl border border-line bg-white shadow-card">
+        <AlertsBell light />
+      </div>
+      <Link href="/more/" className="flex items-center gap-3 rounded-xl py-1 pl-1 pr-2 hover:bg-white/70" data-testid="header-account" title="Settings">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent-500 text-sm font-bold text-white">
+          {name.trim().charAt(0).toUpperCase() || '?'}
+        </span>
+        <span className="hidden min-w-0 leading-tight xl:block">
+          <span className="block max-w-[160px] truncate text-sm font-semibold text-ink">{name}</span>
+          <span className="block text-xs text-ink-soft">{roleLabel(session?.user.role)}</span>
+        </span>
+      </Link>
     </header>
   );
 }
@@ -217,7 +274,7 @@ function MobileTopBar() {
     <header className="sticky top-0 z-30 flex items-center gap-3 bg-brand-700 px-4 py-2.5 text-white lg:hidden">
       <div className="min-w-0 flex-1">
         <p className="truncate text-base font-bold leading-tight">{session?.business.name}</p>
-        <p className="truncate text-xs text-brand-100">{session?.user.name} · {session?.user.role}</p>
+        <p className="truncate text-xs text-brand-100">{session?.user.name} · {roleLabel(session?.user.role)}</p>
       </div>
       <AlertsBell />
       <SyncPill />

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { api, loadDevTools } from '@/lib/api';
 import { ApiError, NetworkError, type CurrencyCode, type Session } from '@/lib/api/contract';
-import { toInternationalPhone } from '@/lib/domain/auth';
+import { registrationErrorMessage, toInternationalPhone } from '@/lib/domain/auth';
 import { Button, Card, cx, Field, inputCls } from './ui';
 import { IconCheck } from './icons';
 
@@ -82,11 +82,12 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           <h1 className="text-2xl font-bold text-brand-700 lg:hidden">Stock</h1>
           <p className="hidden text-3xl font-bold text-ink lg:block">{mode === 'signin' ? 'Welcome back' : mode === 'join' ? 'Join your shop' : 'Create your business'}</p>
           <p className="mt-1 text-ink-soft">
-            {mode === 'signin' ? 'Sign in to continue.' : mode === 'join' ? 'Use the invite code your owner or manager sent you.' : 'Set up your shop in a minute.'}
+            {mode === 'signin' ? 'Sign in to continue.' : mode === 'join' ? 'Use the invite code your owner or admin sent you.' : 'Set up your shop in a minute.'}
           </p>
         </div>
         <div className="flex justify-center gap-2 rounded-xl2 bg-surface-sunk p-1 lg:justify-start" role="tablist">
-          {([['signin', 'Sign in'], ['join', 'Join a shop'], ['register', 'New business']] as const).map(([m, label]) => (
+          {/* D-073: staff are added by their owner or admin, so there is no "Join a shop" tab (the /join/ address still works for old invite codes) */}
+          {(mode === 'join' ? ([['signin', 'Sign in'], ['join', 'Join a shop'], ['register', 'Create account']] as const) : ([['signin', 'Sign in'], ['register', 'Create account']] as const)).map(([m, label]) => (
             <Link
               key={m}
               href={ROUTE[m]}
@@ -122,13 +123,13 @@ function Form({ onSubmit, children, submit, busy, error }: { onSubmit: () => Pro
   );
 }
 
-function useSubmit(fn: () => Promise<void>) {
+function useSubmit(fn: () => Promise<void>, describe: (e: unknown) => string | null = () => null) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async () => {
     setBusy(true);
     setError(null);
-    try { await fn(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(describe(e) ?? message(e)); } finally { setBusy(false); }
   };
   return { busy, error, run };
 }
@@ -150,7 +151,7 @@ function ResetPassword({ onDone, onCancel }: { onDone: () => void; onCancel: () 
   });
   return (
     <Form onSubmit={run} submit="Set new password" busy={busy} error={error}>
-      <Field label="Reset code" hint="From the shop owner or manager.">
+      <Field label="Reset code" hint="From the shop owner or admin.">
         <input className={inputCls} value={code} onChange={(e) => setCode(e.target.value)} required autoComplete="one-time-code" data-testid="reset-code" />
       </Field>
       <Field label="New password" hint="At least 10 characters.">
@@ -181,7 +182,7 @@ function SignInForm({ onForgot, notice }: { onForgot: () => void; notice: string
         <input className={inputCls} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required data-testid="login-password" />
       </Field>
       {notice && <p className="rounded-xl bg-ok-100 px-3 py-2 text-sm font-medium text-ok-600">{notice}</p>}
-      <p className="text-xs text-ink-faint">Forgot your password? Ask the shop owner or manager for a reset code, then <button type="button" className="font-semibold text-brand-700" onClick={onForgot} data-testid="forgot-password">enter it here</button>.</p>
+      <p className="text-xs text-ink-faint">Forgot your password? Ask the shop owner or admin for a reset code, then <button type="button" className="font-semibold text-brand-700" onClick={onForgot} data-testid="forgot-password">enter it here</button>.</p>
     </Form>
   );
 }
@@ -200,7 +201,7 @@ function Join() {
   });
   return (
     <Form onSubmit={run} submit="Join the shop" busy={busy} error={error}>
-      <Field label="Invite code" hint="The code the owner or manager sent you.">
+      <Field label="Invite code" hint="The code the owner or admin sent you.">
         <input className={inputCls} value={code} onChange={(e) => setCode(e.target.value)} required autoComplete="one-time-code" data-testid="join-code" />
       </Field>
       <Field label="Your name">
@@ -218,7 +219,6 @@ function Join() {
 
 function Register() {
   const guessZone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'Africa/Lagos'; } })();
-  const [registrationCode, setCode] = useState('');
   const [businessName, setBusiness] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode>('NGN');
   const [timezone, setZone] = useState(ZONES.includes(guessZone) ? guessZone : 'Africa/Lagos');
@@ -226,14 +226,12 @@ function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const { busy, error, run } = useSubmit(async () => {
+    // open sign-up (backend D-073): no registration code
     const client = api();
-    await signIn(await client.register({ registrationCode: registrationCode.trim(), businessName: businessName.trim(), currency, timezone, ownerName: ownerName.trim(), email: email.trim(), password }));
-  });
+    await signIn(await client.register({ businessName: businessName.trim(), currency, timezone, ownerName: ownerName.trim(), email: email.trim(), password }));
+  }, registrationErrorMessage);
   return (
-    <Form onSubmit={run} submit="Create my business" busy={busy} error={error}>
-      <Field label="Registration code" hint="Sign-up is by invitation during the pilot. We send you this code.">
-        <input className={inputCls} value={registrationCode} onChange={(e) => setCode(e.target.value)} required data-testid="register-code" />
-      </Field>
+    <Form onSubmit={run} submit="Create my shop" busy={busy} error={error}>
       <Field label="Business name">
         <input className={inputCls} value={businessName} onChange={(e) => setBusiness(e.target.value)} required data-testid="register-business" />
       </Field>
@@ -252,11 +250,11 @@ function Register() {
       <Field label="Your name">
         <input className={inputCls} value={ownerName} onChange={(e) => setOwner(e.target.value)} required autoComplete="name" data-testid="register-owner" />
       </Field>
-      <Field label="Email" hint="The owner signs in with email.">
+      <Field label="Email" hint="You will sign in with it.">
         <input className={inputCls} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" data-testid="register-email" />
       </Field>
-      <Field label="Choose a password" hint="At least 10 characters.">
-        <input className={inputCls} type="password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" data-testid="register-password" />
+      <Field label="Choose a password" hint="At least 10 characters; not a common password, and not like your name or email.">
+        <input className={inputCls} type="password" minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" data-testid="register-password" />
       </Field>
     </Form>
   );

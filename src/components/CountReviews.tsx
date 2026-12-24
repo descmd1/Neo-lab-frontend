@@ -132,7 +132,7 @@ function ReviewSheet({ item, products, onClose, onChanged }: { item: CountReview
 
       {item.state === 'held' && <p className="mb-3 rounded-xl bg-warn-100 p-3 text-sm text-warn-600" data-testid="review-held-note">{item.countedBy.name} has not sent this count yet. Only they can send it, by signing in on this phone. It can be confirmed once it has been sent.</p>}
       {item.state === 'waiting_to_send' && <p className="mb-3 rounded-xl bg-surface-sunk p-3 text-sm">This count will be sent for review the next time this phone is online.</p>}
-      {item.state === 'awaiting_confirmation' && !item.canConfirm && <p className="mb-3 rounded-xl bg-surface-sunk p-3 text-sm">Waiting for an owner or manager to confirm it.</p>}
+      {item.state === 'awaiting_confirmation' && !item.canConfirm && <p className="mb-3 rounded-xl bg-surface-sunk p-3 text-sm">Waiting for an owner or admin to confirm it.</p>}
 
       {stale && (
         <div className="mb-3 rounded-xl border border-warn-600/40 bg-warn-100 p-3 text-sm" data-testid="stale-warning">
