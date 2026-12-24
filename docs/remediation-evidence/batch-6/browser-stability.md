@@ -360,3 +360,57 @@ recovery tests) all pass. Both builds pass: production at 1.78 MB with the bundl
 1.86 MB. The recovery e2e spec (`e2e/chunk-recovery.demo.spec.ts`, with service workers blocked so `page.route` can
 inject failures) passed 9/9 with `--repeat-each=3`. One full demo suite in bundled Chromium, 4 workers, retries 0,
 passed 69/69.
+
+## Integration with main and formal 12-run gate, attempt 1 (24 Dec 2026)
+
+**Integration:** `origin/main` (PRs #8–#13) was merged into this branch with a normal merge, `0a8e636`. Main's
+signed-in frame changes (sidebar, header search, role labels, Audit log nav entry, first-password screen, skeletons)
+were applied to `SignedInShell`, the lazily loaded part of the shell that Batch 6 split off. `AppShell` keeps the light
+start-up path, `markAppReady()` and main's operator-area routing. The operator area also marks start-up as complete.
+Checks on the merge:
+- typecheck and ESLint clean;
+- unit tests 581 passed, 9 skipped;
+- production build 2.00 MB with the bundle guard and no mock markers;
+- demo build 2.07 MB;
+- chunk-recovery e2e 9/9.
+
+The signed-out first load still contains no phone database, sync or signed-in code. In PR CI, the build job (which
+includes the e2e suite) passed and Lighthouse failed (the known 3G TTI criterion). PR #7 is mergeable.
+
+**Gate configuration:**
+- command: `npx playwright test --project=demo --workers=4 --retries=0`;
+- Playwright 1.65.2 with bundled Chromium 159.0.8154.6 (`PW_CHANNEL` unset);
+- service workers active;
+- no code, test or configuration changes.
+
+Recovery events were recorded by a launch-time observer loaded with `NODE_OPTIONS=--require`. It sits outside the
+repository and works per browser context, logging only when the recovery guard is written or the "did not finish
+loading" message appears. With it loaded, the chunk-recovery spec still passed 6/6 and produced exactly the expected
+events: one recovery attempt; one attempt plus one failed recovery; none.
+
+**Result: stopped at run 1** (23:44–23:54, 10.5 min, 64 passed, 4 failed, no connectivity change). Other load on the
+machine: about 2.6 of 8 cores were in use by an editor and a browser that were already open.
+
+| Failure | What the page showed | Classification |
+|---|---|---|
+| `account:100` deactivate staff | the click did not take effect; the row stayed `active` | intermittent defect that predates the merge. Run alone ×6 it failed 2/6 on the merged build and 2/6 on the pre-merge `0b24e5e` build (two rounds each). |
+| `full-suite:66` offline sale survives a reload | Sell screen, sync "Syncing…", no products for 20 s after sign-in | load-dependent: first sync not finished in time. Run alone 0/6 failures on either build. |
+| `smoke:31` expired sign-in | same as `full-suite:66` | same: 0/6 failures alone on either build. |
+| `full-suite:91` two devices | 60 s timeout; device A shows "1 to check" and the product "None left" | load-dependent (two tabs syncing one shop); not reproduced alone. |
+
+**Recovery events in run 1:** outside `chunk-recovery.demo.spec.ts` (whose 2 recovery attempts and 1 failed recovery
+are injected on purpose), there were **0 automatic recoveries, 0 failed recoveries and 0 blank pages**. None of the
+four failures involved chunk loading. The observer's raw count of 68 failed `/_next/static/` script requests is mostly
+route prefetches cancelled when tests navigate away. It is not a count of browser failures.
+
+**Before the gate:** two full-suite runs on the merged code, before pushing, also failed:
+- run A had 5 failures: 2 during a Wi-Fi drop (the demo backend saw the browser offline), `sw-control:24`,
+  `alerts:82` and `tips:14` (same "Syncing…" pattern);
+- run B had 4 failures: `alerts:110`, `alerts:138`, `sw-control:24` and `full-suite:167`.
+
+In `full-suite:167`, the browser cancelled scripts served by the service worker on two consecutive loads of the
+product form. The recovery reloaded once and then showed its message, as designed: **1 automatic recovery
+succeeded, then 1 failed recovery.** `sw-control:24` alone ×10 passed 10/10 on both the merged and the pre-merge
+builds.
+
+**Status:** the 12-run criterion has **not** passed. Batch 6 is not complete.
