@@ -5,15 +5,15 @@
 | Scope | Frontend completion only: implemented and tested with local tools and mock services. Server-dependent behaviour is in [`BACKEND_INTEGRATION_READINESS_REPORT.md`](BACKEND_INTEGRATION_READINESS_REPORT.md). **Mock results are not server results.** |
 | Plan | [`FRONTEND_REMEDIATION_PLAN.md`](FRONTEND_REMEDIATION_PLAN.md) revision 2 |
 | Tracker | [`FRONTEND_PLAN.md`](FRONTEND_PLAN.md) → Task status |
-| State | **After Batches 4, 5 and 6 (14 Dec 2026). The frontend is NOT complete:** Batch 6's criteria are not met (Lighthouse time to interactive over 3 s on simulated 3G; 12 consecutive clean full runs not reached), and PR #7 (Batch 6) is open. PRs #5 and #6 are merged. See [Batches 4–6](#batches-46-1314-dec-2026). |
+| State | **After the Batch 6 merge (25 Dec 2026). Batches 0–6 (with the DEF-024 change) are complete and on `main`**; Batch 6 is PR #7, merged as `76c46bf`. See [Batch 6 completion](#batch-6-completion-merged-25-dec-2026). **The frontend as a whole is NOT complete:** design, device, real-backend and approval items remain open ([still open](#still-open-after-batch-6)), and the task statuses below await re-assessment. |
 
-## Current status (after Batches 4–6, 14 Dec 2026)
+## Current status (task statuses as assessed on 14 Dec 2026; re-assessment after the Batch 6 merge pending)
 
 | Status | Count | Tasks |
 |---|---|---|
 | VERIFIED (LOCAL) | 5 | FE-03, FE-04, FE-05, FE-09, FE-15 (frontend part) |
 | IMPLEMENTED | 12 | FE-06, 07 (on the proposed catalogue), 08, 10, 11, 12, 13, 14, 16, 17, 18 (FE-18.3 merge pending), 19 |
-| IN PROGRESS | 3 | FE-02 (tokens placeholder until the UI kit), FE-20 (TTI over 3 s on simulated 3G), FE-21 (12 consecutive clean runs not reached) |
+| IN PROGRESS | 3 | FE-02 (tokens placeholder until the UI kit), FE-20 (revised Lighthouse criteria met 25 Dec 2026; status re-assessment pending), FE-21 (12 consecutive clean runs reached 25 Dec 2026; device testing external; status re-assessment pending) |
 | NOT STARTED | 0 | — |
 | BLOCKED | 1 | FE-01 (design) |
 
@@ -26,6 +26,7 @@ History:
 - **After the merge:** FE-03 and FE-09 → back to IMPLEMENTED, because the owner rated DEF-027 **High** (7 Dec 2026). They return only after its fix and 12 consecutive clean full runs.
 - **After the DEF-027 fix:** FE-03 and FE-09 → VERIFIED (LOCAL) again: fixed, and 12/12 consecutive full runs clean with retries off.
 - **After Batches 4–6:** FE-18 and FE-19 → IMPLEMENTED; FE-18 (DEF-007), FE-07 (DEF-011), FE-02 (DEF-013), FE-19 (DEF-014, DEF-018), FE-06/FE-13 (DEF-020), FE-10 (FE-10.3) and FE-21 (FE-21.3–21.5) done on the frontend. Nothing moves to VERIFIED (LOCAL): Batch 6's criteria are not met.
+- **After the Batch 6 merge (25 Dec 2026):** Batch 6's criteria are met (12 consecutive clean full runs; Lighthouse under the formally revised criteria) and PR #7 is merged. The task statuses above are **not** re-assessed in this update.
 
 Until Batch 3, this section also kept four older status tables that had lost their header rows. They were removed because the history list above already records the same changes.
 
@@ -844,6 +845,8 @@ Still **documented, not built**:
 
 ## Batches 4–6 (13–14 Dec 2026)
 
+> This section records the state on 14 Dec 2026. Batch 6 was completed and merged later: see [Batch 6 completion](#batch-6-completion-merged-25-dec-2026).
+
 ### Pull requests
 | PR | Content | Target | State | Merge commit / CI |
 |---|---|---|---|---|
@@ -884,3 +887,95 @@ Still **documented, not built**:
 4. **Open finding:** missing activity entries after a synced change (`catalogue:9`, `activity:165`); possible demo-backend race, not established. `account:125` also sells the first tile (outside the approved fix).
 6. **External, never claimed:** real backend for activity, bulk products, device audit records and push; product-owner approval of the catalogue; device tests (`DEVICE_TEST_SCRIPT.md`); real 3G timing; timed user tests; the backend `staging` migration reconciliation.
 
+---
+
+## Batch 6 completion (merged 25 Dec 2026)
+
+### Merge
+| | |
+|---|---|
+| Pull request | #7, `feat/batch-6-full-suite-ci` → `main` |
+| Merge commit | `76c46bf11269065e3b3ac5e57728be33d85a12a2` |
+| PR head merged | `093ec53` (the stability gate ran on `b2d21c4`; later commits change only CI, the Lighthouse script and docs) |
+| Strategy | Normal merge commit: no squash, no rebase, no force-push. `main`'s files are identical to the PR head |
+| Date | 25 Dec 2026 |
+
+### Completion criteria (plan, Batch 6)
+| Criterion | Result |
+|---|---|
+| 1. Everything green in CI | **Met.** On `093ec53`: `build` (lint, typecheck, unit tests, both builds with the bundle guard, browser suite), `lighthouse` and Vercel checks all passed |
+| 2. Lighthouse < 3 s under simulation | **Formally replaced, and the replacement is met.** See below. The original TTI < 3 s was **not** met |
+| 3. Completion report and readiness report published | **Met.** This report, [`browser-stability.md`](remediation-evidence/batch-6/browser-stability.md) and [`lighthouse.md`](remediation-evidence/batch-6/lighthouse.md) |
+
+### Browser stability: 12 consecutive clean full runs
+Gate attempt 3, 25 Dec 2026, on `b2d21c4`:
+- `npx playwright test --project=demo --workers=4 --retries=0`, Playwright 1.65.2, bundled Chromium 159.0.8154.6, service
+  workers active.
+- **12 of 12 consecutive runs passed, each 68/68.** No flaky tests and no retries.
+- **0 real chunk-load recoveries, 0 failed recoveries and 0 unresolved blank pages.** The chunk-recovery spec's 3
+  deliberately injected events per run are excluded.
+- Runs took 3.5–5.2 min.
+
+Earlier attempts:
+- Attempt 1 (24 Dec, on `0a8e636`) stopped at run 1. Cause: the demo backend wrote its shop in the first sync after
+  sign-in.
+- Attempt 2 (25 Dec, on `c686c9d`) passed runs 1–11 and stopped at run 12 on a test synchronisation defect in
+  `sellOneWithEnoughStock`.
+
+Both causes were fixed before attempt 3. Details: [`browser-stability.md`](remediation-evidence/batch-6/browser-stability.md).
+
+Changes in PR #7 after the 14 Dec state, for stability:
+
+| Area | Commits |
+|---|---|
+| Demo backend | read lock `ef4b208`; empty shop in one transaction `ec97f25`; shop stored before sign-in completes `e82984f`; concurrent reads shared `fb8dfdd` |
+| Start-up recovery | one-reload chunk-load recovery with a "Try again" message, `2e8e5b5` |
+| Test synchronisation | `520c75a`, `125aa7f`, `3285e71`, `9e52d6d`, `b2d21c4` (no assertion weakened, no timeout raised) |
+| Unit-test timing and portability | `0853031`, `c686c9d` |
+| Merge with `main` (PRs #8–#13) | `0a8e636` |
+
+### Lighthouse acceptance (revised, approved 25 Dec 2026)
+| Metric (simulated regular 3G: 300 ms RTT, 700 Kbps, 4x CPU; settings unchanged) | Criterion | CI on `093ec53` (/welcome/, /login/, /) |
+|---|---|---|
+| Largest Contentful Paint | < 2.5 s (blocking) | 1,513 / 1,523 / 1,519 ms |
+| Total Blocking Time | < 200 ms (blocking) | 109 / 148 / 142 ms |
+| Time to Interactive | diagnostic only, not blocking | 3,917 / 4,131 / 4,097 ms |
+
+- **The plan's original requirement, TTI < 3 s on simulated 3G, was not met and was formally replaced**, because TTI there
+  is bounded by downloading the framework runtime itself ([diagnosis](remediation-evidence/batch-6/lighthouse.md)).
+- Across four CI runs on the same application code, TBT ranged 73–163 ms. Its margin is the one to watch.
+- The CI Lighthouse job enforces the new criteria and is blocking since `05f5996`.
+
+### Evidence
+- Gate attempt 3: `C:\Users\joelo\Neo-lab-evidence\batch-6-gate3-2026-12-25` (outside the repository). It holds every
+  run's log and recovery-observer data, verified by hash after copying. With the gate's command Playwright keeps traces
+  only for failed tests, and no test failed, so there are no failed-test traces.
+- Earlier attempts and investigations: `batch-6-gate-2026-12-24`, `batch-6-gate2-2026-12-25`,
+  `batch-6-investigation-2026-12-25` and `batch-6-diagnostic3-2026-12-25` in the same folder.
+
+### Still open after Batch 6
+Batch 6 being complete does not make the frontend complete. Open items:
+
+1. **Task status re-assessment** (FE-01 to FE-21) after Batch 6: pending. The statuses in [Current status](#current-status-task-statuses-as-assessed-on-14-dec-2026-re-assessment-after-the-batch-6-merge-pending) are from 14 Dec 2026.
+2. **Design:**
+   - FE-01 is BLOCKED (wireframes and approval);
+   - FE-02's tokens are placeholders until the UI kit.
+3. **Backend endpoints pending on the real backend** (the demo backend implements them; mock results are not server
+   results):
+   - `GET /activity` (readiness row 23);
+   - `POST /audit/device-records` (row 27);
+   - `POST /products/bulk` (row 13);
+   - the push subscription endpoints and VAPID key (rows 20–22).
+4. **Real-backend integration:** IT-01 to IT-20 in the [readiness report](BACKEND_INTEGRATION_READINESS_REPORT.md), and
+   the reconciliation of the backend `staging` migrations.
+5. **Defects:**
+   - DEF-028 stays as recorded in [remediation plan §10.5](FRONTEND_REMEDIATION_PLAN.md#105-current-status-12-dec-2026);
+     it was not re-assessed in this update;
+   - DEF-008 (High): the frontend part is addressed.
+6. **External verification, never claimed from local runs:**
+   - device testing on two low-end Androids ([`DEVICE_TEST_SCRIPT.md`](DEVICE_TEST_SCRIPT.md), not run);
+   - staging and production verification;
+   - real-network 3G timing;
+   - push delivery;
+   - timed user tests.
+7. **Product-owner approval** of the proposed catalogue ([`PROPOSED_CATALOGUE.md`](PROPOSED_CATALOGUE.md)).
