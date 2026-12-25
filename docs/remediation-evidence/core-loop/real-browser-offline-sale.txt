@@ -1,0 +1,53 @@
+CORE OFFLINE WORKFLOW: REAL-BROWSER offline sale against a real backend
+========================================================================
+
+ENVIRONMENT: LOCAL AND CONTROLLED. This is NOT staging and NOT production. It uses the same setup as the core-loop
+run (real-backend-core-loop.txt), with the actual app in a real browser instead of Node.
+
+Run date            25 Dec 2026, 19:05-19:15 UTC
+Backend             descmd1/Neo-lab-backend main at c49963b. A clean copy (git archive), pnpm install
+                    --frozen-lockfile, pnpm build. node dist/src/main.js on 127.0.0.1:3100, APP_ENV=development,
+                    no .env file, a random per-process JWT secret, MEDIA_STORAGE=none,
+                    CORS_ORIGINS=http://127.0.0.1:4174,http://localhost:4174.
+Database            PostgreSQL 17.12 in a fresh Docker container (no volume, discarded after the run),
+                    127.0.0.1:55433. The runtime role afro_app is not a superuser and has no BYPASSRLS. Migrations
+                    0001..0016 were applied as the owner role, then the runtime role was granted its privileges.
+                    /ready reported the database up, migrations current and databaseRole ok. Passwords were random,
+                    held only in a temporary file, and deleted after the run.
+Frontend            main at e266d09 (includes the delta-pull fix, PR #17). Production build (no mock code;
+                    bundle guard passed) with NEXT_PUBLIC_API_URL=http://127.0.0.1:3100, served by
+                    scripts/serve-static.mjs on 127.0.0.1:4174.
+Browser             Playwright 1.65.2 with bundled Chromium 159.0.8154.6, the project's Pixel 5 emulation
+                    (user agent ... Chrome/159.0.8154.6 Mobile Safari/537.36). Service workers enabled; the page was
+                    controlled by the app's service worker. Retries 0.
+                    Offline = Playwright's context.setOffline(true): the browser has no network.
+
+PROCEDURE (the core-loop acceptance steps, through the app's screens)
+  1. Sign up a marked shop "CORE IT TEST browser <run>" (open sign-up, real POST /auth/register); the app opens.
+  2. A product with known stock: created on the product screen; a delivery of 10 kg on the delivery screen;
+     Sync screen, "Sync now", "All up to date". Server stock (GET /sync/pull): 10.
+  3. OFFLINE: on the Sell screen, sell 2 kg. At once the tile shows "8 kg left" and the sale is listed under
+     "Recent sales on this phone". No POST /sync/events was sent while offline.
+  4. Back online: normal sync, with no button pressed. The sync pill shows "Synced". The sale went in one
+     POST /sync/events. Server stock: 8.
+  5. Resubmission: the exact POST /sync/events request the browser sent, sent again with the same token. Answer:
+     200, duplicates contains the sale's id, accepted does not, nothing rejected. Server stock still 8.
+
+RESULT: passed (1 test, 10.0 s).
+  run my3da3ls7530; business 2335170a-482b-4d5a-b358-d5f7a2d32e12; product bd23448d-c6a2-4ebb-880f-a9c40d72a4e0;
+  sale 25368f48-e7a1-4d9d-9f8c-021af8e2b10c; the sale was sent in 1 request.
+  An earlier attempt (run 1) failed before going offline, in the script itself: it waited for the product grid while
+  the Sell screen showed its default "Favourites" view. The script was corrected to select "All" first. Nothing was
+  sold in that attempt.
+
+DATABASE CHECKS (psql as the owner role, after the run)
+  rows for the sale's client_event_id: 1
+    sale | product bd23448d-... | {"qty": 2, "qtyBase": 2, "totalMinor": 240000, "unitPriceMinor": 120000} | seq 2
+  events of that shop, in order: 1 stock_in (10), 2 sale (2). No second sale after the resubmission.
+  Whole database: no client_event_id stored more than once in any shop (2 shops, 3 events).
+
+EVIDENCE (outside the repository): C:\Users\joelo\Neo-lab-evidence\core-loop-real-browser-2026-12-25
+  It holds the run logs, the database checks, the frontend build log, the browser spec and its Playwright config,
+  and the passing run's Playwright trace. It contains no passwords.
+
+NOT COVERED: staging or production; real devices; push (the push contract fix is a separate change, PR #18).
