@@ -101,8 +101,20 @@ export class MockServer {
     return [...this.events];
   }
 
-  private async load(): Promise<void> {
-    if (!this.stale && this.meta) return;
+  /**
+   * Callers that need the stored state at the same time (a screen's own read and the sync's pull, when a page opens)
+   * share one read of it. Each used to read and project every stored event itself, and under load the second full
+   * read held up the demo backend's other calls for several seconds (stability runs, 25 Dec 2026: `alerts:82`).
+   * No write can happen while a read is in flight: reads hold the shared lock, writes wait for the exclusive one.
+   */
+  private loading: Promise<void> | null = null;
+  private load(): Promise<void> {
+    if (!this.stale && this.meta) return Promise.resolve();
+    if (!this.loading) this.loading = this.read().finally(() => { this.loading = null; });
+    return this.loading;
+  }
+
+  private async read(): Promise<void> {
     const meta = (await this.db.meta.get('state')) ?? (await this.createState());
     this.meta = meta;
     this.events = await this.db.events.toArray();
