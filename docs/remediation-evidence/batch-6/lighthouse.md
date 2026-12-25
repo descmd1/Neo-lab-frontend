@@ -87,3 +87,49 @@ What it would take (each needs a decision; none was made or implemented here):
    about 2.6–3.0 s: borderline, not a reliable pass.
 3. **Agreeing the criterion** (e.g. the LCP-based reading, or Lighthouse's default slow 4G, where every page passes):
    the product owner's decision; not changed here.
+
+## Revised acceptance criteria (approved 25 Dec 2026)
+
+**Decision (product owner):** the plan's criterion, "LCP and TTI < 3 s on simulated 3G", is replaced by:
+
+| Metric | Criterion |
+|---|---|
+| LCP, simulated regular 3G | below 2.5 s (release blocker) |
+| TBT, simulated regular 3G | below 200 ms (release blocker) |
+| TTI | measured and reported as a diagnostic, not a release blocker |
+
+Approval was conditional on the current measurements meeting the new criteria. They do (below).
+
+The original TTI requirement **was not met** and is not reported as passing. It is formally replaced because, on simulated
+3G, TTI is bounded by downloading the framework runtime itself (React DOM and the Next.js runtime, about 101 KB
+compressed), at about 3.7–4 s, whatever the app's own code. See "Diagnosis of the 3G TTI" above: removing all app code
+moved TTI by about 0.1–0.3 s.
+
+The simulated network conditions are unchanged: regular 3G with 300 ms RTT, 700 Kbps and 4x CPU slowdown, on the
+production build served with gzip, Lighthouse 13.8.0, mobile.
+
+**Measurements on the current code** (CI runs on GitHub's Ubuntu runner; application code is unchanged since
+`fb8dfdd`):
+
+| CI run (head) | Page | LCP | TBT | TTI (diagnostic) |
+|---|---|---:|---:|---:|
+| `c686c9d` | /welcome/ | 1,506 ms | 163 ms | 4,147 ms |
+| | /login/ | 1,511 ms | 146 ms | 4,135 ms |
+| | / | 1,532 ms | 73 ms | 3,997 ms |
+| `b2d21c4` | /welcome/ | 1,512 ms | 81 ms | 4,043 ms |
+| | /login/ | 1,507 ms | 98 ms | 4,055 ms |
+| | / | 1,510 ms | 80 ms | 4,044 ms |
+| `4e1d023` | /welcome/ | 1,504 ms | 104 ms | 4,058 ms |
+| | /login/ | 1,521 ms | 118 ms | 4,075 ms |
+| | / | 1,524 ms | 104 ms | 4,068 ms |
+
+- LCP is 1.50–1.53 s against a 2.5 s limit.
+- TBT is 73–163 ms against a 200 ms limit. TBT varies between runs on the same code (up to about 90 ms), so its
+  margin, at least 37 ms here, is the one to watch.
+- A local run on a busier machine (Windows, Playwright's Chromium) after the change also passed: LCP 1.51–1.54 s and
+  TBT 101–181 ms.
+
+**Enforcement:**
+- `scripts/lighthouse.mjs` now fails if any page's LCP is 2.5 s or more, or its TBT is 200 ms or more.
+- TTI stays in the report, marked as diagnostic.
+- The CI `lighthouse` job is now blocking (`continue-on-error` removed).
