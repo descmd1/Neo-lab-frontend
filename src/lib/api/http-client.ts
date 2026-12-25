@@ -25,7 +25,7 @@ import {
  *
  * Data:
  *  POST   /sync/events                     PushEventsRequest → PushEventsResponse   (Idempotent by event id)
- *  GET    /sync/pull?cursor=               → PullResponse
+ *  GET    /sync/pull?since=                → PullResponse (+ changeCursor; D-058, see pull())
  *  POST   /sync/conflicts/:id/resolve      ConflictResolution → Conflict
  *  PUT    /products/:id/units              Unit[]                                    (Idempotency-Key header)
  *  PATCH  /products/:id                    Partial<Product>                          (Idempotency-Key header)
@@ -67,6 +67,9 @@ export const PENDING_ENDPOINTS = [
   'GET /activity',
   'POST /products/bulk',
 ] as const;
+
+/** Prefix of the pull cursors this client stores (the backend's D-058 change cursor). */
+const CHANGE_CURSOR = 'change:';
 
 /** Backend token response (register, login, accept-invite, refresh). */
 interface TokensDto {
@@ -320,8 +323,17 @@ export class HttpApiClient implements ApiClient {
     const res = await this.request<{ created: string[]; rejected?: Array<{ id: string; code: string; message: string }> }>('POST', '/products/bulk', { products }, k);
     if (res?.rejected?.length) throw new ApiError(422, 'bulk_rejected', `The shop refused ${res.rejected.length} of ${products.length} new products: ${res.rejected[0].message}`);
   }
-  pull(cursor: string | null) {
-    return this.request<PullResponse>('GET', `/sync/pull${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, undefined, { timeoutMs: 60_000 });
+  /**
+   * The backend's delta pull (D-058): send the `changeCursor` of an earlier pull as `since`; it accepts nothing else
+   * (an unknown query key is refused). The cursor stored on the phone is that `changeCursor`, tagged, so a cursor
+   * stored by an earlier version of this client (the event sequence, sent as `?cursor=` and refused) is never sent as
+   * `since`: the next pull is a full one instead. Found by the first real-backend run of the core workflow, 25 Dec 2026.
+   */
+  async pull(cursor: string | null): Promise<PullResponse> {
+    const since = cursor?.startsWith(CHANGE_CURSOR) ? cursor.slice(CHANGE_CURSOR.length) : null;
+    const res = await this.request<PullResponse & { changeCursor?: string }>('GET', `/sync/pull${since ? `?since=${encodeURIComponent(since)}` : ''}`, undefined, { timeoutMs: 60_000 });
+    const { changeCursor, ...rest } = res;
+    return { ...rest, cursor: changeCursor ? `${CHANGE_CURSOR}${changeCursor}` : '' }; // '' = next pull is a full one
   }
   resolveConflict(id: string, r: ConflictResolution) {
     return this.request<Conflict>('POST', `/sync/conflicts/${id}/resolve`, r);
