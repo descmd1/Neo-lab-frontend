@@ -1,0 +1,69 @@
+CORE OFFLINE WORKFLOW: real-backend integration evidence
+=========================================================
+
+ENVIRONMENT: LOCAL AND CONTROLLED. This is NOT staging and NOT production. It was set up the same way as the DEF-028
+A17 run (remediation-evidence/def-028/staging-suite.txt).
+
+Run date            25 Dec 2026, 18:30-18:55 UTC
+Backend             descmd1/Neo-lab-backend main at c49963b (merge of backend PR #10). Built from a clean copy
+                    (git archive) in a temporary folder; pnpm install --frozen-lockfile; pnpm build. Run with
+                    node dist/src/main.js on 127.0.0.1:3100, APP_ENV=development, no .env file, a random
+                    per-process JWT secret, MEDIA_STORAGE=none.
+Database            PostgreSQL 17.12 in a fresh Docker container (no volume, discarded after the run),
+                    127.0.0.1:55433, database afro_core_it. The runtime role afro_app is not a superuser and has
+                    no BYPASSRLS. Migrations 0001..0016 were applied by the backend migrator as the owner role,
+                    then the runtime role was granted its privileges. /ready reported the database up, migrations
+                    current and databaseRole ok. No shared, staging or production database was used.
+                    Passwords were random, held only in a temporary file for the run, and deleted afterwards.
+Test shops          Registered by the test itself through the real POST /auth/register (open sign-up, D-073),
+                    named "CORE IT TEST <run>". Variables are listed here by name only:
+                    CORE_IT_API_URL=http://127.0.0.1:3100, CORE_IT_CONFIRM, CORE_IT_EMAIL_DOMAIN=example.test
+Frontend            main at 97e7900 plus this change. The real HttpApiClient, the phone's outbox and the sync
+                    engine (no mocks). "Offline" means fetch fails as a browser's does without a connection.
+
+COMMAND
+  npx vitest run tests/staging/core-loop.staging.test.ts --reporter=verbose
+
+DEFECT FOUND (run 2, before the fix)
+  Steps 1-2 passed: register, sign in, GET /me; product created through the outbox (POST /products); first pull.
+  Every later pull failed with: Unrecognized key: "cursor".
+  Cause: the client sent GET /sync/pull?cursor=<cursor>. The backend's strict query schema accepts only
+  ?since=<changeCursor> (D-058). The client also stored the response's cursor (the event sequence) instead of its
+  changeCursor. Effect: against a real backend, sync stops after the first cycle.
+  Fix (src/lib/api/http-client.ts, pull()): send ?since=<changeCursor>, and store the changeCursor tagged
+  ("change:<n>"). A cursor stored by the earlier client is never sent as since; the next pull is then a full one.
+  Regression test: tests/http-client-pull.test.ts (4 tests). All 4 fail on the client before the fix and pass with it.
+  (Run 1 failed earlier, in the test's own data: its password contained the email, which the backend's password
+  rule correctly refuses. Fixed in the test.)
+
+RESULTS AFTER THE FIX (run 3; repeated as run 4 with a second fresh shop: same results)
+  1. registers a marked test shop, then signs in: tokens, GET /me                                   passed
+  2. creates a product through the phone's outbox and sync (POST /products); a pull returns it      passed
+  3. records stock in and sends it (POST /sync/events); the server holds 10                         passed
+  4. a later sync (a pull after an earlier pull) succeeds                                           passed
+  5. a sale recorded OFFLINE waits on the phone (the phone shows 8), then reaches the server
+     once back online; server stock 10 - 2 = 8                                                       passed
+  6. sending the same sale again is recognised as a duplicate (duplicates contains its id,
+     accepted does not); server stock unchanged                                                     passed
+  Tests  6 passed (6)
+
+DATABASE CHECKS (psql as the owner role, after the runs)
+  Run 3 offline sale 3d5f5411-32c4-4813-bb03-e1ed9701eea0: stored rows = 1
+    sale | product f301cfa9-... | {"qty": 2, "qtyBase": 2, "totalMinor": 240000, "unitPriceMinor": 120000} | seq 2
+    events of that shop, in order: 1 stock_in, 2 sale (no second sale row after the deliberate resend)
+  Run 4 offline sale 20877235-f0d5-4e21-b207-56c0d7d8798b: stored rows = 1;
+    events of that shop: 1 stock_in, 2 sale
+  Whole database: no client_event_id stored more than once in any shop (3 test shops, 5 events)
+
+OTHER CHECKS ON THIS CHANGE
+  typecheck clean; ESLint clean; unit tests 590 passed, 15 skipped (the opt-in real-backend tests are skipped
+  without their variables); production build 2.00 MB, bundle guard: no mock code; production browser smoke test
+  passed.
+
+NOT COVERED BY THIS EVIDENCE
+  - A browser (service worker, real IndexedDB) against the real backend. This run drives the same outbox, sync
+    engine and HttpApiClient from Node.
+  - Staging or production.
+  - Two phones and conflicts (oversell) on the real backend; spoilage, adjustments, counts other than DEF-028;
+    product edit and unit replacement; reports; alerts; push.
+  - The push mismatches found by the static comparison (readiness report §2.0). They are not touched here.
