@@ -9,6 +9,8 @@
 
 ## Current status (task statuses as assessed on 14 Dec 2026; re-assessment after the Batch 6 merge pending)
 
+> **Reassessed on 25 Dec 2026:** see [`FRONTEND_TASK_REASSESSMENT.md`](FRONTEND_TASK_REASSESSMENT.md) (Complete 2 · Partial 14 · Blocked 5 · Not started 0). The table below is kept as the 14 Dec 2026 record.
+
 | Status | Count | Tasks |
 |---|---|---|
 | VERIFIED (LOCAL) | 5 | FE-03, FE-04, FE-05, FE-09, FE-15 (frontend part) |
