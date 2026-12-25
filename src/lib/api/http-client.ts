@@ -32,8 +32,8 @@ import {
  *  POST   /products                        ProductWithUnits (client id)              (Idempotency-Key header) PENDING
  *  DELETE /products/:id                    soft delete                               (Idempotency-Key header) PENDING
  *  POST   /audit/device-records            DeviceAuditRecord (Idempotency-Key header) → 204                PENDING
- *  POST   /push/subscriptions              PushSubscriptionRequest → 204 (upsert by endpoint)              PENDING
- *  DELETE /push/subscriptions              { endpoint } → 204                                              PENDING
+ *  POST   /push/subscriptions              { endpoint, keys } → { id, … } (upsert by endpoint)            PENDING
+ *  DELETE /push/subscriptions/:id          → 204 (id from the registration)                               PENDING
  *  POST   /stock/counts                    CountReviewRequest (Idempotency-Key) → CountReview               DEF-028
  *  GET    /stock/counts?status= | /stock/counts/:id → CountReview[] | CountReview                        DEF-028
  *  POST   /stock/counts/:id/confirm | /return  CountConfirmRequest | CountReturnRequest → CountReview      DEF-028
@@ -96,6 +96,19 @@ function storedDeviceId(): string | undefined {
 }
 function storeDeviceId(id: string) {
   try { globalThis.localStorage?.setItem(DEVICE_KEY, id); } catch { /* ignore */ }
+}
+/**
+ * The backend's id of each push subscription this browser registered, by endpoint (not a secret): removal is
+ * DELETE /push/subscriptions/:id, and the app identifies a subscription by its endpoint.
+ */
+const PUSH_IDS_KEY = 'afroinv.pushSubscriptionIds';
+function pushIds(): Record<string, string> {
+  try { return JSON.parse(globalThis.localStorage?.getItem(PUSH_IDS_KEY) ?? '{}') as Record<string, string>; } catch { return {}; }
+}
+function setPushId(endpoint: string, id: string | null) {
+  const ids = pushIds();
+  if (id) ids[endpoint] = id; else delete ids[endpoint];
+  try { globalThis.localStorage?.setItem(PUSH_IDS_KEY, JSON.stringify(ids)); } catch { /* ignore */ }
 }
 function deviceLabel(): string | undefined {
   if (typeof navigator === 'undefined') return undefined;
@@ -340,10 +353,25 @@ export class HttpApiClient implements ApiClient {
   }
   listCatalogueTemplates() { return this.request<CatalogueTemplate[]>('GET', '/catalogue/templates'); }
   listAlerts() { return this.request<Alert[]>('GET', '/alerts'); }
-  /** @pending POST /push/subscriptions */
-  subscribePush(req: PushSubscriptionRequest) { return this.request<void>('POST', '/push/subscriptions', req); }
-  /** @pending DELETE /push/subscriptions */
-  unsubscribePush(req: PushUnsubscribeRequest) { return this.request<void>('DELETE', '/push/subscriptions', req); }
+  /**
+   * @pending POST /push/subscriptions. The backend accepts the browser's subscription only (`endpoint`, `keys`;
+   * its schema is strict), so `deviceId` and `kinds` are not sent. Registering an endpoint again returns the same id,
+   * which is kept for removal.
+   */
+  async subscribePush(req: PushSubscriptionRequest): Promise<void> {
+    const res = await this.request<{ id?: string } | undefined>('POST', '/push/subscriptions', { endpoint: req.endpoint, keys: req.keys });
+    if (res?.id) setPushId(req.endpoint, res.id);
+  }
+  /**
+   * @pending DELETE /push/subscriptions/:id, by the id the registration returned. Without a stored id this browser
+   * never registered the endpoint with the backend, so there is nothing to remove there.
+   */
+  async unsubscribePush(req: PushUnsubscribeRequest): Promise<void> {
+    const id = pushIds()[req.endpoint];
+    if (!id) return;
+    await this.request<void>('DELETE', `/push/subscriptions/${encodeURIComponent(id)}`);
+    setPushId(req.endpoint, null);
+  }
   // ---------- stock count review (DEF-028) ----------
   listCountReviews(q: { status?: CountReviewStatus } = {}) {
     return this.request<CountReview[]>('GET', `/stock/counts${q.status ? `?status=${q.status}` : ''}`);
