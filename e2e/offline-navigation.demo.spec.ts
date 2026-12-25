@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signInDemo, waitOfflineReady } from './helpers';
+import { sellOneWithEnoughStock, signInDemo, waitOfflineReady } from './helpers';
 
 // Batch 2: sign in first (demo builds no longer sign in automatically).
 test.beforeEach(async ({ page }) => { await signInDemo(page); });
@@ -143,8 +143,7 @@ test.describe('service-worker cache holds only the app shell (DEF-025)', () => {
     await page.goto('/sale/');
     await waitOfflineReady(page);
     await expect(page.getByTestId('sale-grid')).toBeVisible({ timeout: 20_000 });
-    await page.getByTestId('sale-grid').locator('button').first().click();
-    await page.getByTestId('sell-button').click();
+    await sellOneWithEnoughStock(page); // a product with enough stock, not "the first tile" (its demo stock depends on the date)
     await expect(page.getByTestId('sync-pill')).toContainText('Synced', { timeout: 20_000 });
     const result = await page.evaluate(async () => {
       // Same-origin GETs the old worker would have stored: a non-shell file, an authenticated request, API-looking paths.

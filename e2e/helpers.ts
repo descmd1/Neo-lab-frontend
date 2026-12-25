@@ -45,6 +45,9 @@ export async function signInDemo(page: Page, role: 'owner' | 'manager' | 'attend
  */
 export async function sellOneWithEnoughStock(page: Page): Promise<string> {
   const tiles = page.getByTestId('sale-grid').locator('li > button');
+  // Count only once the grid has drawn its products: right after a page (re)load the sync pill can already say
+  // "Synced" (saved state) while the grid is still empty (gate attempt 2, run 12, 25 Dec 2026: `sync:73`).
+  await expect(tiles.first()).toBeVisible({ timeout: 20_000 });
   const n = await tiles.count();
   for (let i = 0; i < n; i++) {
     const tile = tiles.nth(i);

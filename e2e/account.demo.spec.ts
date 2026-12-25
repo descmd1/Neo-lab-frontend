@@ -118,8 +118,7 @@ test('shared phone: unsent changes are kept for their owner, held while someone 
   await expect(page.getByTestId('sale-grid')).toBeVisible({ timeout: 20_000 });
   await waitOfflineReady(page); // More is opened while offline
   await context.setOffline(true);
-  await page.getByTestId('sale-grid').locator('button').first().click();
-  await page.getByTestId('sell-button').click();
+  await sellOneWithEnoughStock(page); // a product with enough stock, not "the first tile" (its demo stock depends on the date)
   await signOutVia(page);
   await expect(page.getByTestId('signout-unsent')).toContainText('1 change not sent yet');
   await expect(page.getByTestId('signout-unsent')).toContainText('1 sale');
