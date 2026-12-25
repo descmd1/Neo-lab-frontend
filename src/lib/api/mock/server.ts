@@ -103,28 +103,45 @@ export class MockServer {
 
   private async load(): Promise<void> {
     if (!this.stale && this.meta) return;
-    let meta = await this.db.meta.get('state');
-    if (!meta && !this.seedDemo) {
-      // A newly signed-up shop: empty catalogue, no history.
-      meta = emptyShopMeta();
-      await this.db.meta.put(meta);
-    }
-    if (!meta) {
-      const seed = buildSeed();
-      meta = {
-        key: 'state', seq: 1, entitySeq: {}, products: seed.products, conflicts: [], suppliers: seed.suppliers,
-        purchaseOrders: seed.purchaseOrders, mutationIds: [], seededFor: localDate(),
-      };
-      await this.db.transaction('rw', this.db.meta, this.db.events, async () => {
-        await this.db.events.bulkPut(seed.events);
-        await this.db.meta.put(meta!);
-      });
-    }
+    const meta = (await this.db.meta.get('state')) ?? (await this.createState());
     this.meta = meta;
     this.events = await this.db.events.toArray();
     this.eventIds = new Set(this.events.map((e) => e.id));
     this.state = project(this.events);
     this.stale = false;
+  }
+
+  /** Writes this shop's first stored state: the demo shop's seed, or an empty shop for a new sign-up. */
+  private async createState(): Promise<ServerMeta> {
+    if (!this.seedDemo) {
+      // A newly signed-up shop: empty catalogue, no history.
+      const meta = emptyShopMeta();
+      await this.db.meta.put(meta);
+      return meta;
+    }
+    const seed = buildSeed();
+    const meta: ServerMeta = {
+      key: 'state', seq: 1, entitySeq: {}, products: seed.products, conflicts: [], suppliers: seed.suppliers,
+      purchaseOrders: seed.purchaseOrders, mutationIds: [], seededFor: localDate(),
+    };
+    await this.db.transaction('rw', this.db.meta, this.db.events, async () => {
+      await this.db.events.bulkPut(seed.events);
+      await this.db.meta.put(meta);
+    });
+    return meta;
+  }
+
+  /**
+   * Makes sure this shop's stored state exists, as a real server's data exists before anyone signs in. Called when
+   * someone signs in, before the sign-in completes. Before this, the demo shop (about 2,500 stock events) was written
+   * by the first sync after sign-in: leaving the page in that moment abandoned the write, the next page wrote it all
+   * again, and every other demo-backend call on that page waited behind it (stability runs, 24 Dec 2026:
+   * `account:100`, `full-suite:66`, `full-suite:91`, `smoke:31`). Under the write lock; reads nothing back.
+   */
+  async ensureState(): Promise<void> {
+    await this.exclusive(async () => {
+      if (!(await this.db.meta.get('state'))) await this.createState();
+    });
   }
 
   /**
@@ -717,13 +734,23 @@ export class MockApiClient implements ApiClient {
       throw new SessionExpiredError(u ? 'Your account was deactivated. Ask the shop owner or manager.' : undefined);
     }
     const business = (await this.auth.business(u.businessId)) ?? DEMO_BUSINESS;
-    return { u, server: this.fixedServer && business.id === this.fixedServer.business.id ? this.fixedServer : mockServerFor(business) };
+    return { u, server: this.serverFor(business) };
+  }
+
+  private serverFor(business: Business): MockServer {
+    return this.fixedServer && business.id === this.fixedServer.business.id ? this.fixedServer : mockServerFor(business);
+  }
+
+  /** Signing in completes once the shop's data exists on the (demo) server (MockServer.ensureState). */
+  private async withShopReady(session: Session): Promise<Session> {
+    await this.serverFor(session.business).ensureState();
+    return session;
   }
 
   // Same shapes as the real API (contract.ts "ACCOUNTS AND STAFF").
-  login(identifier: string, password: string) { return this.net(() => this.auth.login(identifier, password)); }
-  register(input: RegisterInput) { return this.net(() => this.auth.register(input)); }
-  acceptInvite(input: AcceptInviteInput) { return this.net(() => this.auth.acceptInvite(input)); }
+  login(identifier: string, password: string) { return this.net(async () => this.withShopReady(await this.auth.login(identifier, password))); }
+  register(input: RegisterInput) { return this.net(async () => this.withShopReady(await this.auth.register(input))); }
+  acceptInvite(input: AcceptInviteInput) { return this.net(async () => this.withShopReady(await this.auth.acceptInvite(input))); }
   resetPassword(code: string, newPassword: string) { return this.net(() => this.auth.resetPassword(code, newPassword)); }
   /** The mock keeps no server-side refresh state; logging out only needs the (simulated) network. */
   logout() {
