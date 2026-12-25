@@ -23,10 +23,23 @@ function countLoads(page: Page) {
 
 test('a page load that spans the first activation becomes controlled without a reload, and that tab then works offline', async ({ page, context }) => {
   const loads = countLoads(page);
+  const registered = context.waitForEvent('serviceworker');
   await page.goto('/welcome/'); // first visit: the worker starts installing
-  // Delay the next page's document so its load starts during install and finishes after activation (the race).
+  // The app registers its worker once the page has started; leaving before that would leave nothing to install.
+  const worker = await registered;
+  // Hold the next page's document so its load starts during install and finishes after activation (the race).
+  // It is released once the worker is activated (its activate step, clients.claim() included, has finished), not
+  // after a fixed time: under load, installing took longer than the 6 s this used to wait, the page then existed
+  // before activation, claim() caught it and the race never happened (stability runs, 25 Dec 2026).
   let delayed = 0;
-  await page.route((u) => u.pathname === '/', async (route) => { delayed += 1; await new Promise((r) => setTimeout(r, 6000)); await route.continue(); });
+  await page.route((u) => u.pathname === '/', async (route) => {
+    delayed += 1;
+    await expect.poll(
+      () => worker.evaluate(() => (self as unknown as { registration: ServiceWorkerRegistration }).registration.active?.state ?? null),
+      { timeout: 30_000 },
+    ).toBe('activated');
+    await route.continue();
+  });
   await page.goto('/');
   expect(delayed).toBe(1); // the load really went to the network: no active worker when it started
   await page.unroute((u) => u.pathname === '/');
