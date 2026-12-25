@@ -488,3 +488,106 @@ bundled Chromium 159.0.8154.6, service workers active, with the recovery observe
   spec's deliberate events: 2 attempts and 1 failed recovery, as designed.
 
 The formal 12-run sequence has not been restarted. Batch 6 is not complete.
+
+## Remaining risks before the gate: alerts, sw-control:24, two devices, consecutive cancellations (25 Dec 2026)
+
+Evidence for this section is preserved at `C:\Users\joelo\Neo-lab-evidence\batch-6-investigation-2026-12-25`.
+Instrumented scratch builds (outside the repository) logged the demo backend's and the push steps' timings.
+
+**`alerts:82/110/138` (card stays "Turning on…" or "off"): confirmed.**
+- Turning notifications on ends with registering the subscription with the demo backend. That registration queued in
+  IndexedDB behind the demo backend's full reads.
+- Before `e82984f`, on the pre-fix build, `alerts:110` failed 2/6. In those runs the `/alerts/` page wrote the 2,476
+  seed events twice at once: the sync's pull and the page's own read each found no shop. That took 8.6–17.3 s, and the
+  other backend calls waited 13–21 s. `e82984f` removed this.
+- After it, `alerts:82` still failed 1/8 under load. Measured near-misses show the reason: the page still read all
+  stored events twice at the same time (sync pull plus page read; `MockServer.load()` had no in-flight sharing). The
+  subscription's `who()` lookup waited for the second read: up to 7.0 s, with turn-on taking up to 7.5 s.
+- Fix `fb8dfdd`: concurrent callers share one read. It is safe with the existing locks, because reads hold the shared
+  lock and writes wait for the exclusive one.
+- Regression test `tests/mock-server-shared-read.test.ts`: 3 concurrent calls read the stored events once (3 times on
+  the old code), and a write still forces a new read.
+
+| Heavier mix, same instrumentation | Without sharing | With sharing (heavier load, CPU up to 87%) |
+|---|---|---|
+| Concurrent full reads avoided | 0 | 45 |
+| Turn-on (median / p90 / max) | 1,445 / 6,411 / 7,546 ms | 469 / 2,288 / 3,314 ms |
+| `who()` lookup (median) | 990 ms | 15 ms |
+
+**`sw-control:24` (`already-controlled` instead of `claimed`): confirmed test timing defect.**
+- The test held the next page for a fixed 6 s, assuming the worker would activate within that time.
+- Across 8 instrumented runs the outcome followed the order exactly:
+  - activated before release (2.4–5.6 s against 6.9–7.6 s): `claimed` (6 runs);
+  - activated after release (18.0 s / 8.0 s against 9.8 s / 7.3 s): `already-controlled` (2 runs). The worker's own
+    `clients.claim()` then caught the page, the race under test never happened, and the app behaved correctly.
+- Fix `9e52d6d`:
+  - the test waits until the welcome page has registered the worker;
+  - it holds `/` until that worker is `activated` (which is after its `clients.claim()`), with a 30 s bound;
+  - all assertions are unchanged.
+- A first version, without the registration wait, deadlocked once under extreme load: the worker had not been
+  registered before the test navigated away. The committed version fixes that.
+- Results:
+  - 8/8 under load (CPU 80–84%);
+  - against a scratch build in which the app never sends its claim request, the test still fails 2/2 at "becomes
+    controlled", so it still detects DEF-027.
+
+**`full-suite:91` two devices (measured; no change made):**
+- Alone (CPU about 80% from other programs): 24–31 s. This breaks down as:
+  - each sign-in: 1.7–2.7 s;
+  - first Sell grid: about 1.5 s (the 14.5 s seed wait of gate run 1 is gone);
+  - each "Sync now": 1.5–2.3 s, because the button waits for the sync that every newly opened `/sync/` page starts.
+- The test opens about 11 pages. Each new page gives the demo backend an empty cache, and its first call reads all
+  2,476 events. Under four workers each such read took 0.8–7.5 s, giving 40–72 s in total; under heavy load it
+  failed 1/6 and 4/6.
+- The "1 to check" conflict is correct behaviour: the second device sells more than was left. It is unchanged.
+- There is no sync defect. The remaining time is the per-page demo-backend read, scaled by machine load.
+- No timeout was changed.
+
+**Consecutive browser cancellations (review; no change made):**
+
+| Source | Recoveries | Failed recoveries |
+|---|---:|---:|
+| Controlled 240-run experiment (3,840 product-form loads) | 2 | 0 |
+| Full-suite runs since the recovery (18 Dec, two pre-push runs, gate run 1, two diagnostic runs) | 3 (`full-suite:167`, then `smoke:25` in diagnostic run 2) | 1 (`full-suite:167`, pre-push run B) |
+| Focused runs on 25 Dec (`tips:5`) | 1 | 0 |
+
+- In the one failed recovery, the reload's own webpack runtime was cancelled 0.4 s after the first cancellation. The
+  two events were correlated, not independent.
+- The retry state was shown correctly: an alert with "Try again".
+- Data: the reload happens only during start-up, before the screen is usable, and clears nothing (unit-tested). Saved
+  changes are already in IndexedDB before any page change, so no saved data or completed operation can be lost.
+- One failed recovery is not enough evidence to change the guard or the reload limit. A second automatic reload
+  straight away would likely meet the same correlated cancellation.
+
+**Demo-backend initialisation (`e82984f`) re-verified:**
+- login, register and accept-invite each await `ensureState` (under the exclusive lock, one transaction) before
+  returning;
+- the first sync reads (2 regression tests);
+- concurrent sign-ins keep one consistent shop (regression test);
+- the production bundle contains none of `ensureState`, `withShopReady`, `createState` or `afroinv-mock-server`.
+
+**Checks:**
+- typecheck and ESLint clean;
+- unit tests 586 passed, 9 skipped;
+- production build 2.00 MB with the bundle guard;
+- demo build 2.07 MB;
+- chunk-recovery 9/9;
+- focused run of `alerts:82/110/138`, `account:100`, `smoke:31` and `sw-control:24` ×6: 36/36, with CPU 85% before
+  and 100% after.
+
+**Diagnostic full suite 2 (not the gate): FAILED, 53 passed / 15 failed.**
+- It ran on `fb8dfdd` plus the first `sw-control` version (before `9e52d6d`). It took 21.8 min (02:43–03:05) against
+  5.0 min on 25 Dec, with CPU at 100% at the start (an editor was using about 4 of 8 cores) and no connectivity change.
+- Classification:
+
+| Failures | Tests | Cause |
+|---|---|---|
+| 6 | `alerts:158`, `dialogs:56`, `full-suite:116`, `offline-navigation:50/69/171`, `sync:22` | the welcome page's demo sign-in button was not clickable within 60 s: starvation before any sign-in |
+| 5 | `account:80`, `alerts:71`, `alerts:138`, `dialogs:37` | sign-in did not reach Home within 20 s; since `e82984f` the one-time shop write is part of sign-in, which took up to 23.7 s at 87% CPU |
+| 2 | `full-suite:167` (600 s), `alerts:200` | timed out under the same load |
+| 1 | `smoke:25` | one successful automatic recovery, then its 10 s wait ran out |
+| 1 | `sw-control:24` | the deadlock in the first test version; fixed in `9e52d6d` |
+
+- It was not rerun, per instructions.
+
+**Status:** the 12-run gate has not been started. Batch 6 is not complete.
