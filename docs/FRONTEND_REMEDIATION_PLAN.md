@@ -348,6 +348,7 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 **Completion criteria:**
 1. Everything is green in CI.
 2. Lighthouse shows < 3 s **under simulation**. Real-3G and device results stay external.
+   *25 Dec 2026: formally replaced by the product owner. On simulated regular 3G (settings unchanged): LCP < 2.5 s and TBT < 200 ms are blocking; TTI is reported as a diagnostic. The original TTI < 3 s was **not met** (bounded by the framework runtime download); see [`lighthouse.md`](remediation-evidence/batch-6/lighthouse.md).*
 3. `FRONTEND_COMPLETION_REPORT.md` and the updated `BACKEND_INTEGRATION_READINESS_REPORT.md` are published.
 
 **Risk:** CI run time (mitigated with sharding and caching).
@@ -392,17 +393,19 @@ New tests: AUD-ENG-03 (spies on add/remove event listener; DEF-019) and AUD-SYNC
 
 | Batch | Status | Date | Report |
 |---|---|---|---|
-| 0: Foundations | **Complete.** All 6 completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 0](FRONTEND_COMPLETION_REPORT.md#batch-0-foundations-complete-6-dec-2026) |
-| 1: Sync correctness and mock fidelity | **Complete.** All completion criteria passed (details in the report) | 6 Dec 2026 | [Frontend completion report → Batch 1](FRONTEND_COMPLETION_REPORT.md#batch-1-sync-correctness-and-mock-fidelity-complete-6-dec-2026) |
-| DEF-024 change (separate, approved after Batch 1) | **Complete.** DEF-024 and DEF-025 fixed; DEF-026 recorded | 6 Dec 2026 | [Frontend completion report → DEF-024 change](FRONTEND_COMPLETION_REPORT.md#def-024-change-offline-navigation-and-service-worker-caching-complete-6-dec-2026) |
-| 2: Authentication, onboarding, staff, shared phones, data isolation | **Complete.** All completion criteria passed | 6 Dec 2026 | [Frontend completion report → Batch 2](FRONTEND_COMPLETION_REPORT.md#batch-2-authentication-onboarding-staff-shared-phones-data-isolation-complete-6-dec-2026) |
-| 3: Push permission, subscription and alerts centre | **Complete.** All completion criteria passed; real push delivery is external (IT-17) | 7 Dec 2026 | [Frontend completion report → Batch 3](FRONTEND_COMPLETION_REPORT.md#batch-3-push-permission-subscription-and-alerts-centre-complete-7-dec-2026) |
+| 0: Foundations | **Complete.** All 6 completion criteria passed. On `main` (`091a707`) | 6 Dec 2026 | [Frontend completion report → Batch 0](FRONTEND_COMPLETION_REPORT.md#batch-0-foundations-complete-6-dec-2026) |
+| 1: Sync correctness and mock fidelity | **Complete.** All completion criteria passed (details in the report). On `main` (`c524bb8`) | 6 Dec 2026 | [Frontend completion report → Batch 1](FRONTEND_COMPLETION_REPORT.md#batch-1-sync-correctness-and-mock-fidelity-complete-6-dec-2026) |
+| DEF-024 change (separate, approved after Batch 1) | **Complete.** DEF-024 and DEF-025 fixed; DEF-026 recorded. On `main` (`34d874a`) | 6 Dec 2026 | [Frontend completion report → DEF-024 change](FRONTEND_COMPLETION_REPORT.md#def-024-change-offline-navigation-and-service-worker-caching-complete-6-dec-2026) |
+| 2: Authentication, onboarding, staff, shared phones, data isolation | **Complete.** All completion criteria passed. On `main` (`20c81be`) | 6 Dec 2026 | [Frontend completion report → Batch 2](FRONTEND_COMPLETION_REPORT.md#batch-2-authentication-onboarding-staff-shared-phones-data-isolation-complete-6-dec-2026) |
+| 3: Push permission, subscription and alerts centre | **Complete.** All completion criteria passed; real push delivery is external (IT-17). On `main` (`b399861`) | 7 Dec 2026 | [Frontend completion report → Batch 3](FRONTEND_COMPLETION_REPORT.md#batch-3-push-permission-subscription-and-alerts-centre-complete-7-dec-2026) |
 | 3 review follow-up | **Complete.** Regression tests added (before-fix runs fail). The intermittent E2E failure was reproduced (6 of 12 full runs, retries off) and traced to one cause, **DEF-027** (open, fix proposed) | 7 Dec 2026 | [Frontend completion report → Batch 3 review follow-up](FRONTEND_COMPLETION_REPORT.md#batch-3-review-follow-up-7-dec-2026) |
 | Merge with `origin/main` (Chris's real-backend connection and desktop layout) | **Complete.** Integrated per the owner's decisions; DEF-028 found (not fixed) | 7 Dec 2026 | [Frontend completion report → Merge](FRONTEND_COMPLETION_REPORT.md#merge-with-originmain-7-dec-2026) |
 | DEF-027 fix (separate, approved; rated High) | **Complete.** 12/12 consecutive clean full runs, retries off; FE-03 and FE-09 VERIFIED (LOCAL) again | 7 Dec 2026 | [Frontend completion report → DEF-027 fix](FRONTEND_COMPLETION_REPORT.md#def-027-fix-service-worker-control-recovery-complete-7-dec-2026) |
 | DEF-028 and role changes: decisions approved | **Approach and acceptance criteria documented (§10); not built.** Contract defined (`@pending`), 10 acceptance tests written as expected failures | 7 Dec 2026 | [§10](#10-def-028-and-role-changes-approach-and-acceptance-criteria-for-review-before-batch-4) |
 | DEF-028 implementation | **In progress, not complete.** Frontend 19/19 acceptance tests pass; backend B1–B4 merged on `main` (PR #5, `404a45b`); real-backend acceptance (A17) **passed in a local controlled environment**. 12 clean browser runs outstanding | 11–12 Dec 2026 | [§10.5](#105-current-status-12-dec-2026) |
-| 4–6 | Not started (after DEF-028) | — | — |
+| 4: Activity log | **Complete; merged.** PRs #3 (`9f4a0cb`), #4 (`81e7374`), #5 (`232f0ff`). `GET /activity` and `POST /audit/device-records` remain pending on the real backend | 13–14 Dec 2026 | [Frontend completion report → Batches 4–6](FRONTEND_COMPLETION_REPORT.md#batches-46-1314-dec-2026) |
+| 5: Catalogue, terminology, tokens, dialogs, first-run tips | **Complete; merged.** PR #6 (`6fad9e2`). Catalogue awaits product-owner approval; `POST /products/bulk` pending on the real backend | 14 Dec 2026 | [Frontend completion report → Batches 4–6](FRONTEND_COMPLETION_REPORT.md#batches-46-1314-dec-2026) |
+| 6: Full E2E suite, attendant audit, performance, CI, final reports | **Complete; merged.** PR #7, merge commit `76c46bf` (normal merge commit). 12 consecutive clean full runs; Lighthouse criterion 2 formally replaced (below) and met | 25 Dec 2026 | [Frontend completion report → Batch 6 completion](FRONTEND_COMPLETION_REPORT.md#batch-6-completion-merged-25-dec-2026) |
 
 **Batch 0 deviations from this plan (for review):**
 1. `api()` stays synchronous, and `initApi()` runs once at start-up, instead of an asynchronous `apiReady()` with call-site changes. Same isolation, with no screen or sync-engine changes.
