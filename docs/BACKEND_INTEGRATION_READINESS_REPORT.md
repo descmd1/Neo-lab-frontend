@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Date | 6 Dec 2026 · first written at `6f0b901`; updated after frontend Batches 0, 1, the DEF-024 change, 2 and **Batch 3**; DEF-028 rows 30–34 updated 12 Dec 2026 |
+| Date | 6 Dec 2026 · first written at `6f0b901`; updated after frontend Batches 0, 1, the DEF-024 change, 2 and **Batch 3**; DEF-028 rows 30–34 updated 12 Dec 2026; **compared route by route with backend `main` on 25 Dec 2026 (§2.0)** |
 | Purpose | What has to be agreed, built and tested before the PWA can run against the Nest.js API. Kept separate from frontend completion on purpose: **mock results are not evidence of integration.** |
 | Audience | Timi and Hammed (backend), Chris and Pascal (frontend) |
-| Status | **Not ready for integration.** The frontend contract is a proposal that the backend hasn't confirmed (BE-03 not yet published), and no endpoint has been called against a real server. |
+| Status | **Not ready for integration.** As of 25 Dec 2026, the backend implements most of the routes the frontend calls (§2.0), but **two confirmed mismatches break core flows** (sync pull, push subscriptions), five frontend calls have no backend route, and only the DEF-028 count endpoints have been exercised against a real server (A17, local and controlled). Earlier status (12 Dec): the frontend contract was a proposal the backend hadn't confirmed. |
 | Updates | This report will be revised after the frontend remediation batches ([plan](FRONTEND_REMEDIATION_PLAN.md)). Items marked *(Batch n)* will be added to `contract.ts` as **PENDING CONFIRMATION** in that batch. |
 
 ## 1. Readiness summary
@@ -30,6 +30,77 @@
 No screen should need changes. That's the test of the architecture.
 
 ## 2. Endpoint inventory
+
+### 2.0 Comparison with backend `main` (25 Dec 2026)
+
+**Method:**
+- Every request the frontend's real-backend client makes (`src/lib/api/http-client.ts`, `src/lib/operator/client.ts`,
+  frontend `main` at `97e7900`) was compared with backend `descmd1/Neo-lab-backend` `main` at `c49963b`.
+- Sources: the backend's generated OpenAPI (`openapi/openapi.json`, kept in step with the code by `openapi:check` and
+  `test/unit/openapi.test.ts`), plus its request-validation schemas and contract types where the OpenAPI schema is
+  empty.
+- This is a **static** comparison. "Matches" means the method, path and field names agree; it is **not** runtime
+  verification. Nothing in this table is verified at runtime except the DEF-028 count endpoints (A17, 12 Dec 2026,
+  local controlled environment).
+
+Status key:
+- **Matches (unverified)**: route exists, and the request and response agree statically;
+- **Mismatch**: route exists, but the frontend's request or response handling disagrees with it;
+- **Missing**: no backend route;
+- **Verified (local)**: exercised against a real backend in a controlled environment.
+
+| Area | Frontend call | Backend `main` | Status | Notes |
+|---|---|---|---|---|
+| Auth | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/reset-password`, `/auth/accept-invite` | same routes | Matches (unverified) | Login returns tokens and `user`; the frontend then calls `GET /me` for the business and permissions |
+| Auth | `POST /auth/register` | same | Matches (unverified) | `registrationCode` is optional on the backend (open sign-up, D-073); the frontend no longer sends it. Row 3 below is out of date on this |
+| Auth | `POST /auth/change-password` (first password, D-073) | same | Matches (unverified) | **Not listed in the 12 Dec inventory** (added by frontend PR #9) |
+| Auth | `GET /me` | same | Matches (unverified) | `user { id, displayName, email, phone, role, mustChangePassword }`, `business`, `permissions` |
+| Staff | `GET /staff`, `PATCH /staff/:id`, `POST /staff/:id/reset-code`, `GET`/`POST`/`DELETE /staff/invites` | same | Matches (unverified) | — |
+| Staff | `POST /staff` (add a person directly, D-073) | same | Matches (unverified) | **Not listed in the 12 Dec inventory** (frontend PR #9). Body `{ displayName, role, temporaryPassword, email?, phone? }` |
+| Audit | `GET /audit?page&pageSize&category` (audit log page, D-074) | same | Matches (unverified) | **Not listed in the 12 Dec inventory** (frontend PR #13) |
+| Operator | 12 `/platform/operator/*` calls (sign-in, MFA, password, sessions, `me`, registration invites) | same | Matches (unverified) | **Not listed in the 12 Dec inventory** (frontend PR #8); a separate operator application |
+| Sync | `POST /sync/events` | same | Matches (unverified) | The backend accepts up to 500 events per request (the frontend sends ≤ 100); the event `type`s agree (`stock_in`, `sale`, `sale_void`, `spoilage`, `adjustment`, `count`) |
+| Sync | `GET /sync/pull?cursor=…` | `GET /sync/pull?since=…` | **Mismatch: breaks incremental sync** | The backend's query schema is strict and accepts only `since`, and expects the response's **`changeCursor`** (D-058) to be sent back. The frontend sends `cursor=` with the response's `cursor` (the event sequence). The first pull (no parameter) works; **every later pull would be refused with a validation error.** To be confirmed at runtime, then fixed on the frontend |
+| Sync | `POST /sync/conflicts/:id/resolve` | same | Matches (unverified) | Body discriminated by `action`; whether attendants are refused (§6) to be verified at runtime |
+| Products | `POST /products`, `DELETE /products/:id` | same | Matches (unverified) | **Implemented on the backend**, although the frontend still marks them `@pending` in `PENDING_ENDPOINTS` |
+| Products | `PATCH /products/:id`, `PUT /products/:id/units` | same | Matches (unverified) | Product fields agree: `name`, `category`, `sku`, `barcode`, `reorderLevelBase`, `isFavourite`, `photoUrl`, `id`, `units` |
+| Products | `POST /products/bulk` (FE-07.2) | — | **Missing** | The backend has `POST /products/from-catalogue`, a different contract (creates from catalogue templates). Decide which one the frontend uses |
+| Products | photos as a data URL in `photoUrl` | `PUT`/`GET`/`DELETE /products/:id/photo` | To decide | `POST /uploads/photo` (row 17) does not exist; the backend has a per-product photo route instead. Whether `photoUrl` accepts a data URL needs checking |
+| Catalogue | `GET /catalogue/templates` | same | Matches (unverified) | — |
+| Alerts | `GET /alerts` | same | Matches (unverified) | The backend adds `status` (`open`/`read`/`dismissed`) and `PATCH /alerts/:id`, which the frontend does not use |
+| Push | `POST /push/subscriptions` `{ endpoint, keys, deviceId, kinds }` | same route | **Mismatch: registration refused** | The backend schema is strict and accepts only `endpoint`, `keys`, `expirationTime?`, `userAgent?`. The frontend's `deviceId` and `kinds` would be refused |
+| Push | `DELETE /push/subscriptions` with `{ endpoint }` | `DELETE /push/subscriptions/:id` | **Mismatch** | Removal is by subscription id |
+| Push | VAPID public key | no route in the OpenAPI | To decide | The frontend reads `NEXT_PUBLIC_VAPID_PUBLIC_KEY` at build time |
+| Activity | `GET /activity` | — | **Missing** | FE-18 is built against the demo backend only. The backend's `GET /audit` is a different, owner/admin-only record |
+| Audit | `POST /audit/device-records` | — | **Missing** | Shared-phone discard records (FE-04.5) |
+| Reports | `GET /reports/summary?from&to`, `GET /reports/export.csv?kind&from&to` | same | Matches (unverified) | The CSV `kind` values to be checked against the backend's list |
+| Suppliers / POs | `PUT /suppliers/:id`, `PUT /purchase-orders/:id`, `GET /suppliers/cost-history` | same | Matches (unverified) | P1 |
+| Stock counts (DEF-028) | `POST`/`GET /stock/counts`, `GET /stock/counts/:id`, `POST …/confirm`, `POST …/return` | same | **Verified (local)** | A17, 12 Dec 2026, local controlled environment; not staging or production |
+
+**Backend routes the frontend does not call** (for reference; not required by the MVP screens as built):
+- `GET /products`, `GET /products/:id`, `POST /products/:id/restore`, `GET /products/:id/convert`;
+- `/categories`;
+- `/stock`, `/stock/:productId/batches|movements` and the expired-batch approval;
+- `GET /sync/conflicts`;
+- the other `/reports/*`;
+- `PATCH /alerts/:id`;
+- `GET /catalogue`;
+- `/health`, `/ready`.
+
+**What follows from this:**
+1. **Sync pull** blocks every frontend task that depends on sync (FE-04, 06, 09, 11, 12, 13, 14, 16, 17). It is the first
+   thing the core-workflow integration must confirm and fix.
+2. **Push** registration and removal need a frontend change, or a backend change, before FE-15 can work.
+3. **Missing:**
+   - `GET /activity`;
+   - `POST /audit/device-records`;
+   - `POST /products/bulk`, or adopting `/products/from-catalogue`;
+   - the photo route decision;
+   - the VAPID key source.
+4. The frontend's `PENDING_ENDPOINTS` list is out of date: `POST /products`, `DELETE /products/:id` and
+   `POST /push/subscriptions` now exist on the backend.
+
+### 2.1 Endpoint inventory as of 12 Dec 2026 (superseded by §2.0 for route status)
 
 Status key:
 - **Proposed (FE)**: in `contract.ts` / `http-client.ts`, awaiting backend confirmation.
