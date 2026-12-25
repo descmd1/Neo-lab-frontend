@@ -591,3 +591,69 @@ Instrumented scratch builds (outside the repository) logged the demo backend's a
 - It was not rerun, per instructions.
 
 **Status:** the 12-run gate has not been started. Batch 6 is not complete.
+
+## Formal 12-run gate, attempt 3: PASSED (25 Dec 2026)
+
+**Code under test:** `b2d21c4`, frozen. Application code is unchanged since `fb8dfdd`. After it, only two test commits
+were made:
+- `c686c9d`: the shared-read unit test no longer depends on Web Locks (CI uses Node 22);
+- `b2d21c4`: `sellOneWithEnoughStock` waits for the Sell grid's first product before counting.
+
+**Earlier attempts:**
+- Attempt 2 (same code before `b2d21c4`) passed runs 1–11 at 68/68. It stopped at run 12 on `sync:73`: the helper
+  counted the Sell grid while the reloaded page had not yet drawn it. This was a test synchronisation defect, fixed in
+  `b2d21c4`.
+- Evidence: `C:\Users\joelo\Neo-lab-evidence\batch-6-gate2-2026-12-25`.
+
+**Configuration:**
+- command: `npx playwright test --project=demo --workers=4 --retries=0`;
+- Playwright 1.65.2 with bundled Chromium 159.0.8154.6 (`PW_CHANNEL` unset);
+- service workers active;
+- demo build `out-demo`, built from source identical to `fb8dfdd` (no build input has changed since);
+- launch-time recovery observer.
+
+The my-portfolio dev servers, Codex sessions and Edge were stopped before the gate. VS Code (this session's host)
+remained open: CPU at the start of each run was 16–73%, and free RAM was 5.1–6.0 GB.
+
+| Run | Start | Duration | Result | CPU at start | Free RAM | Real recoveries / failed / blank |
+|---:|---|---:|---|---:|---:|---|
+| 1 | 17:25 | 4.9 min | 68/68 | 28% | 6.0 GB | 0 / 0 / 0 |
+| 2 | 17:30 | 5.2 min | 68/68 | 73% | 5.5 GB | 0 / 0 / 0 |
+| 3 | 17:35 | 3.5 min | 68/68 | 61% | 5.9 GB | 0 / 0 / 0 |
+| 4 | 17:39 | 3.6 min | 68/68 | 34% | 5.6 GB | 0 / 0 / 0 |
+| 5 | 17:43 | 4.1 min | 68/68 | 18% | 5.7 GB | 0 / 0 / 0 |
+| 6 | 17:47 | 4.1 min | 68/68 | 70% | 5.5 GB | 0 / 0 / 0 |
+| 7 | 17:51 | 3.8 min | 68/68 | 46% | 5.7 GB | 0 / 0 / 0 |
+| 8 | 17:55 | 3.7 min | 68/68 | 26% | 5.8 GB | 0 / 0 / 0 |
+| 9 | 17:58 | 3.8 min | 68/68 | 16% | 6.0 GB | 0 / 0 / 0 |
+| 10 | 18:02 | 3.7 min | 68/68 | 38% | 5.5 GB | 0 / 0 / 0 |
+| 11 | 18:06 | 3.8 min | 68/68 | 54% | 5.4 GB | 0 / 0 / 0 |
+| 12 | 18:10 | 3.7 min | 68/68 | 23% | 5.1 GB | 0 / 0 / 0 |
+
+**Results:**
+- No failures, retries or flaky tests in any run, and no connectivity changes.
+- In each run, `chunk-recovery.demo.spec.ts` produced its 3 deliberately injected recovery events (2 attempts, 1
+  failed recovery), as designed. These are not counted above.
+
+**Previously unstable tests, range across the 12 runs:**
+
+| Test | Duration range |
+|---|---|
+| `account:100` | 9.6–21.3 s |
+| `full-suite:66` | 12.7–21.3 s |
+| `full-suite:91` | 26.4–37.9 s (limit 60 s) |
+| `full-suite:167` | 35.4–47.3 s |
+| `smoke:31` | 7.9–14.6 s |
+| `tips:5` | 12.2–18.6 s |
+| `sw-control:24` | 5.4–12.7 s |
+| `sync:73` | 14.7–23.8 s |
+| `alerts:82` | 5.1–29.2 s |
+| `alerts:110` | 21.9–30.9 s |
+| `alerts:138` | 7.3–26.9 s |
+
+**Evidence:** every run's log and observer file is preserved, verified by hash, at
+`C:\Users\joelo\Neo-lab-evidence\batch-6-gate3-2026-12-25`. With the gate's exact command, Playwright keeps traces
+only for failed tests, and no test failed.
+
+**Status:** the 12-consecutive-run browser stability criterion is met. The Lighthouse 3G TTI criterion remains unmet
+and is an open acceptance decision, so Batch 6 is not marked complete.
