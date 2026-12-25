@@ -414,3 +414,77 @@ succeeded, then 1 failed recovery.** `sw-control:24` alone ×10 passed 10/10 on 
 builds.
 
 **Status:** the 12-run criterion has **not** passed. Batch 6 is not complete.
+
+## Gate attempt 1 failures: cause, fix and diagnostic run (25 Dec 2026)
+
+The original gate logs, traces and observer script are preserved unchanged, and verified by hash, at
+`C:\Users\joelo\Neo-lab-evidence\batch-6-gate-2026-12-24` (outside the repository).
+
+**Confirmed cause, shared by all three problems:**
+- The demo backend wrote the demo shop (2,476 stock events, one IndexedDB transaction) lazily, inside the first sync
+  after sign-in.
+- The tests, like a person, move to another page straight after signing in. Under load the write had not finished,
+  so leaving the page abandoned it.
+- The next page found no shop and wrote it all again. Every other demo-backend call on that page queued in
+  IndexedDB behind the write.
+
+Evidence comes from an instrumented scratch build (outside the repository) under the four-worker mix:
+
+| | Alone | Under four-worker load |
+|---|---|---|
+| Seed written in the first page | yes, 0.22–0.28 s | started but never finished (page left) |
+| Re-seed in the next page: write + read back | — | 2.7–4.1 s + 0.8–1.0 s |
+| `mock.load` in the first sync | 0.13–0.50 s | 3.9–10.3 s |
+| Projection of the events (JavaScript) | 3–6 ms | 6–11 ms |
+| App's write of the pull | 15–18 ms | 45–155 ms |
+
+During a slow sync the page's main thread was almost idle (one long task of 258 ms), while a trivial IndexedDB read on a
+separate probe database did not complete for over 7 s.
+
+- **`account:100`:** an instrumented copy of the test failed 4/8 under load. The staff list loaded, then the Deactivate
+  click came 0.4 s after the 10.3 s re-seed began. The deactivation's own request queued behind it and finished only
+  after the test's 10 s wait. When checked afterwards, the status had changed but the audit record was not yet
+  written. Ruled out: the click missing its target (Playwright found the button visible, enabled and stable),
+  permissions, a confirmation dialog, a remount of the page (the row element was never replaced), a page reload, and a
+  stale cached read (the staff calls read IndexedDB directly).
+- **First sync (`full-suite:66`, `smoke:31`, `tips:14`):** the same re-seed inside the first sync. The Sell screen
+  waits for it.
+- **Two devices (`full-suite:91`):** in gate run 1 the first Sell grid after sign-in took 14.5 s of the 60 s budget,
+  the same symptom on the same path. The rest of the test was slow under load and it timed out during its final read.
+  The "1 to check" conflict is expected (the second sale took more than was left). This classification rests on the
+  trace and the shared path; that test was not separately instrumented.
+
+**Fix (demo backend only, `src/lib/api/mock/server.ts`):**
+- Signing in through the demo backend (login, register, accept invite) now makes sure the shop's data is stored
+  before the sign-in completes. It runs under the existing write lock, in one transaction, and reads nothing back
+  (`MockServer.ensureState`), as a real server's data exists before anyone signs in.
+- The first sync then only reads.
+- No test, timeout or assertion was changed. Production builds contain no demo backend; the bundle guard checks this.
+- Regression test: `tests/mock-sign-in-shop-ready.test.ts`. 2 of its 3 tests fail on the old code: no stored state
+  after sign-in, and a second write of all 2,476 events.
+
+**Focused results (four workers, retries 0; `account:100`, `smoke:31`, `full-suite:66`, `full-suite:91`, `tips:5` and
+a timing probe, ×8 each):**
+
+| Build | Failures | Opening Sell → products shown | Sign-in → Home |
+|---|---|---|---|
+| Unfixed `f45facd` | `account:100` 1/8 | 2.8–10.8 s | 2.0–4.3 s |
+| Fixed | 0/48 (and 0/96 in two earlier rounds) | 1.6–2.9 s | 2.8–7.0 s (the write now happens once, here) |
+
+**Checks:**
+- typecheck and ESLint clean;
+- unit tests 584 passed, 9 skipped;
+- production build 2.00 MB with the bundle guard and no mock markers;
+- demo build 2.07 MB. One demo build attempt exited 1 with its output not captured; the rebuild passed.
+- chunk-recovery e2e 9/9.
+
+**Diagnostic full suite (not the formal gate):** `npx playwright test --project=demo --workers=4 --retries=0`,
+bundled Chromium 159.0.8154.6, service workers active, with the recovery observer.
+- Result: **68/68 passed** in 5.0 min (01:16–01:21). CPU was 26% at the start (lighter than gate run 1), and there was
+  no connectivity change.
+- Durations: `account:100` 16.0 s, `full-suite:66` 18.4 s, `smoke:31` 11.0 s, `full-suite:91` 40.6 s (limit 60 s),
+  `tips:5` 17.2 s.
+- Recovery events outside the chunk-recovery spec: 0 automatic recoveries, 0 failed recoveries, 0 blank pages. The
+  spec's deliberate events: 2 attempts and 1 failed recovery, as designed.
+
+The formal 12-run sequence has not been restarted. Batch 6 is not complete.
