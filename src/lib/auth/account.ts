@@ -1,10 +1,9 @@
 import { api } from '../api';
-import type { DeviceAuditRecord, Session, StockEvent } from '../api/contract';
-import { db, deviceId, type OutboxEntry } from '../db/local-db';
+import type { DeviceAuditRecord, Session } from '../api/contract';
+import { db, type OutboxEntry } from '../db/local-db';
 import { ensureDataBelongsTo, wipeCachedShopData } from '../sync/isolation';
-import { uuid } from '../domain/ids';
-import { enqueueMutation } from '../sync/actions';
 import { cancelScheduledSync, syncNow } from '../sync/engine';
+import { dropWithRecord } from '../sync/refused';
 import { can, getRefreshStore, getSession, setSession } from './session';
 import { releasePushForPersonChange } from '../push/push';
 
@@ -83,35 +82,7 @@ export async function discardUnsent(opts: { ofUserId: string; ofUserName?: strin
       .filter((o) => UNSENT.includes(o.status) && (o.businessId ?? o.event?.businessId) === s.business.id);
     if (mine.some((o) => o.status === 'sending')) throw new DiscardError('Some of these changes are being sent right now. Try again in a moment.');
     if (!mine.length) throw new DiscardError('There is nothing to throw away.');
-    const products = new Map((await d.products.toArray()).map((p) => [p.id, p]));
-    const counts: Record<string, number> = {};
-    const items: DeviceAuditRecord['items'] = mine.map((o) => {
-      counts[kindOf(o)] = (counts[kindOf(o)] ?? 0) + 1;
-      if (o.kind === 'event') {
-        const e = o.event as StockEvent;
-        const p = products.get(e.productId);
-        const unitId = 'unitId' in e.payload ? e.payload.unitId : undefined;
-        const qty = 'qty' in e.payload ? e.payload.qty : e.type === 'count' ? e.payload.countedQty : e.type === 'adjustment' ? e.payload.qtyBaseDelta : undefined;
-        return { kind: e.type, id: e.id, productName: p?.name, qty, unitName: p?.units.find((u) => u.id === unitId)?.name, occurredAt: e.occurredAt };
-      }
-      const m = o.mutation!;
-      const name = m.kind === 'product.create' ? m.product.name : m.kind === 'products.createMany' ? m.products.map((p) => p.name).join(', ') : 'productId' in m ? products.get(m.productId)?.name : undefined;
-      return { kind: m.kind, id: o.id, productName: name, occurredAt: o.createdAt };
-    });
-    const record: DeviceAuditRecord = {
-      id: uuid(), at: new Date().toISOString(), deviceId: deviceId(), businessId: s.business.id, action: 'outbox.discard',
-      byUserId: s.user.id, byUserName: s.user.name, byRole: s.user.role, ofUserId: opts.ofUserId, ofUserName: own ? s.user.name : opts.ofUserName,
-      counts, items,
-    };
-    await d.deviceAudit.add(record);
-    await d.outbox.bulkDelete(mine.map((o) => o.seq!));
-    for (const o of mine) {
-      if (o.mutation?.kind === 'product.create') await d.products.delete(o.mutation.productId); // optimistic product goes too
-      if (o.mutation?.kind === 'products.createMany') await d.products.bulkDelete(o.mutation.products.map((p) => p.id));
-      if (o.event?.type === 'sale') await d.journal.update(o.event.id, { voided: true });
-    }
-    await enqueueMutation({ kind: 'audit.record', record }); // reaches the server under the person who threw them away
-    return record;
+    return dropWithRecord(s, mine, { id: opts.ofUserId, name: own ? s.user.name : opts.ofUserName }); // reaches the server under the person who threw them away
   });
 }
 

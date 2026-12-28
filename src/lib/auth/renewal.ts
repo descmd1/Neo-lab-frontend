@@ -1,4 +1,4 @@
-import { ApiError, NetworkError, SessionExpiredError } from '../api/contract';
+import { ApiError, NetworkError, RateLimitedError, SessionExpiredError } from '../api/contract';
 import { markSessionExpired } from './session';
 
 /**
@@ -8,6 +8,7 @@ import { markSessionExpired } from './session';
  *  - Single flight: concurrent callers share one renewal.
  *  - Network failure: retried after each delay in `retryDelaysMs` (default 1 s, then 3 s), so
  *    3 attempts at most, then NetworkError. The session is KEPT (the phone is probably offline).
+ *  - Too many requests (429): not retried here, since asking again at once cannot help. The session is KEPT.
  *  - Refused (400/401/403): the session is marked expired and SessionExpiredError is thrown.
  *    Data on the phone is not touched.
  *  - Anything else (e.g. 404 misconfiguration): rethrown as-is, session kept.
@@ -41,7 +42,7 @@ export function createRenewer(
           markSessionExpired();
           throw new SessionExpiredError();
         }
-        if (e instanceof NetworkError && attempt < delays.length) {
+        if (e instanceof NetworkError && !(e instanceof RateLimitedError) && attempt < delays.length) {
           await sleep(delays[attempt]);
           continue;
         }

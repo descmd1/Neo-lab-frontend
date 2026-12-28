@@ -148,7 +148,7 @@ describe('bulk add as one products.createMany change (FE-07.2, pending POST /pro
     expect(sizes).toEqual([PRODUCTS_BULK_MAX, 5]);
   });
 
-  it('a refused batch removes all its products from the phone; "Try again" puts them all back', async () => {
+  it('a batch refused as a whole keeps its products on the phone, and "Try again" sends them all again', async () => {
     await pullChanges();
     const products = pick(3, 'bad');
     products[1] = { ...products[1], units: products[1].units.map((u) => ({ ...u, isBase: false })) }; // invalid: no base unit
@@ -156,7 +156,7 @@ describe('bulk add as one products.createMany change (FE-07.2, pending POST /pro
     await pushOutbox();
     const [entry] = await db().outbox.toArray();
     expect(entry.status).toBe('rejected');
-    expect((await loadLocalView()).products.filter((p) => p.id.startsWith('bad-'))).toHaveLength(0);
+    expect((await loadLocalView()).products.filter((p) => p.id.startsWith('bad-'))).toHaveLength(3);
     expect((await server.pull(null, 'owner')).products.filter((p) => p.id.startsWith('bad-'))).toHaveLength(0); // all or nothing
     await retryRejected(entry.seq!);
     expect((await db().products.toArray()).filter((p) => p.id.startsWith('bad-'))).toHaveLength(3);
@@ -172,7 +172,7 @@ describe('bulk add as one products.createMany change (FE-07.2, pending POST /pro
     await expect(server.applyMutation('m-att', { kind: 'products.createMany', products: pick(1, 'att') }, 'attendant')).rejects.toMatchObject({ status: 403 });
   });
 
-  it('the real-backend client sends one POST /products/bulk with the change id as Idempotency-Key; a refused item refuses the change', async () => {
+  it('the real-backend client sends one POST /products/bulk with the change id as Idempotency-Key; a refused item is reported alone', async () => {
     const calls: Array<{ url: string; method?: string; body?: unknown; key?: string | null }> = [];
     let reply: unknown = { created: ['h-0', 'h-1'], rejected: [] };
     const realFetch = globalThis.fetch;
@@ -190,7 +190,7 @@ describe('bulk add as one products.createMany change (FE-07.2, pending POST /pro
       expect(calls.some((c) => c.url.endsWith('/products'))).toBe(false); // never one POST /products per product
       expect(bulk[0]).toEqual({ url: 'https://api.example.test/products/bulk', method: 'POST', key: 'mut-1', body: { products: JSON.parse(JSON.stringify(products)) } });
       reply = { created: ['h-0'], rejected: [{ id: 'h-1', code: 'invalid', message: 'Bad unit' }] };
-      await expect(client.applyMutation('mut-2', { kind: 'products.createMany', products })).rejects.toMatchObject({ status: 422 });
+      expect(await client.applyMutation('mut-2', { kind: 'products.createMany', products })).toEqual(reply);
       expect(PENDING_ENDPOINTS).toContain('POST /products/bulk');
     } finally {
       globalThis.fetch = realFetch;

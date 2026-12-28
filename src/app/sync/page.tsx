@@ -1,16 +1,18 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import type { Conflict, StockEvent } from '@/lib/api/contract';
+import type { Conflict, ProductWithUnits, StockEvent } from '@/lib/api/contract';
 import { ApiError, NetworkError } from '@/lib/api/contract';
 import { api } from '@/lib/api';
-import { Badge, Button, Card, cx, EmptyState, PageHeader, useToast } from '@/components/ui';
+import { Badge, Button, Card, ConfirmSheet, cx, EmptyState, PageHeader, useToast } from '@/components/ui';
 import { IconAlert, IconCheck, IconCloudOff, IconSync } from '@/components/icons';
 import { db, type OutboxEntry } from '@/lib/db/local-db';
 import { relativeTime } from '@/lib/domain/dates';
 import { formatQty } from '@/lib/domain/units';
-import { useCan, useLive, useLocalView, useOnline, useOutboxCounts, useSession, useSyncStatus, useTick } from '@/lib/hooks';
-import { discardRejected, retryRejected } from '@/lib/sync/actions';
+import { useCan, useLive, useLocalView, useOnline, useSession, useSyncStatus, useTick } from '@/lib/hooks';
+import { retryRejected } from '@/lib/sync/actions';
+import { dependentsOf, productsCreatedBy, unacceptedProducts } from '@/lib/sync/holds';
+import { discardRejected, moveToExistingProduct, planUseExisting, throwAwayList, type UseExistingPlan } from '@/lib/sync/refused';
 import { ClockSkewWarning } from '@/components/ClockSkewWarning';
 import { pullChanges, syncNow } from '@/lib/sync/engine';
 
@@ -23,7 +25,6 @@ import { pullChanges, syncNow } from '@/lib/sync/engine';
 export default function SyncPage() {
   const online = useOnline();
   const status = useSyncStatus();
-  const counts = useOutboxCounts();
   const view = useLocalView();
   const canFix = useCan('adjustStock');
   useTick(10_000);
@@ -32,7 +33,9 @@ export default function SyncPage() {
   const outbox = useLive(async () => (await db().outbox.orderBy('seq').reverse().toArray()).filter((o) => o.userId === me), [me]);
   const conflicts = useLive(() => db().conflicts.where('status').equals('open').toArray());
   const names = new Map(view?.products.map((p) => [p.id, p]) ?? []);
-  const waiting = (outbox ?? []).filter((o) => o.status !== 'rejected');
+  // Changes for a new product the shop refused wait under that product, not in the "will send by themselves" list.
+  const held = new Set(dependentsOf(unacceptedProducts(outbox ?? [], { refusedOnly: true }), outbox ?? []).map((o) => o.seq));
+  const waiting = (outbox ?? []).filter((o) => o.status !== 'rejected' && !held.has(o.seq));
   const rejected = (outbox ?? []).filter((o) => o.status === 'rejected');
 
   const headline = !online
@@ -61,13 +64,13 @@ export default function SyncPage() {
         <h2 className="mb-2 flex items-center gap-2 font-bold">Needs checking <Badge tone={(conflicts?.length ?? 0) + rejected.length ? 'danger' : 'ok'}>{(conflicts?.length ?? 0) + rejected.length}</Badge></h2>
         <div className="space-y-2">
           {conflicts?.map((c) => <ConflictCard key={c.id} c={c} productName={names.get(c.productId)?.name} canFix={canFix} baseUnit={names.get(c.productId)?.units.find((u) => u.isBase)?.name} onHand={view?.levels.get(c.productId)?.qtyOnHandBase} />)}
-          {rejected.map((o) => <RejectedCard key={o.id} o={o} productName={o.event ? names.get(o.event.productId)?.name : o.mutation?.kind === 'product.create' ? o.mutation.product.name : o.mutation?.kind === 'products.createMany' ? `${o.mutation.products.length} new products` : o.mutation && 'productId' in o.mutation ? names.get(o.mutation.productId)?.name : undefined} />)}
+          {rejected.map((o) => <RejectedCard key={o.id} o={o} outbox={outbox ?? []} productNames={(id) => names.get(id)?.name} productName={o.event ? names.get(o.event.productId)?.name : o.mutation?.kind === 'product.create' ? o.mutation.product.name : o.mutation?.kind === 'products.createMany' ? `${o.mutation.products.length} new products` : o.mutation && 'productId' in o.mutation ? names.get(o.mutation.productId)?.name : undefined} />)}
           {!conflicts?.length && !rejected.length && <EmptyState title="Nothing to check" body="When two phones disagree, or the server refuses something, it shows up here." />}
         </div>
       </section>
 
       <section>
-        <h2 className="mb-2 font-bold">Waiting on this phone ({counts.waiting})</h2>
+        <h2 className="mb-2 font-bold">Waiting on this phone ({waiting.length})</h2>
         {waiting.length ? (
           <ul className="divide-y divide-line rounded-xl2 border border-line bg-white" data-testid="outbox-list">
             {waiting.slice(0, 50).map((o) => (
@@ -140,16 +143,82 @@ function ItemState({ o }: { o: OutboxEntry }) {
   return <Badge tone={s.tone}>{s.text}{o.status === 'pending' && o.attempts > 0 ? ` · tried ${o.attempts}×` : ''}</Badge>;
 }
 
-function RejectedCard({ o, productName }: { o: OutboxEntry; productName?: string }) {
+function RejectedCard({ o, outbox, productName, productNames }: { o: OutboxEntry; outbox: OutboxEntry[]; productName?: string; productNames: (id: string) => string | undefined }) {
+  const toast = useToast();
+  const canEdit = useCan('editProducts');
+  const [asking, setAsking] = useState<'discard' | UseExistingPlan>();
+  const [busy, setBusy] = useState(false);
+  const created = productsCreatedBy(o);
+  const lost = throwAwayList(o, outbox);
+  const waiting = lost.length - 1;
+  const line = (x: OutboxEntry) => describe(x, (id) => created.find((p) => p.id === id)?.name ?? productNames(id));
+
+  const run = async (work: () => Promise<void>, done: string) => {
+    setBusy(true);
+    try {
+      await work();
+      toast({ text: done }, 2500);
+    } catch (e) {
+      toast({ text: e instanceof Error ? e.message : 'Something went wrong', tone: 'danger' });
+    } finally { setBusy(false); setAsking(undefined); }
+  };
+  const askUseExisting = async () => {
+    const plan = await planUseExisting(o.seq!);
+    if (plan.ok) setAsking(plan); else toast({ text: plan.reason, tone: 'danger' });
+  };
+
   return (
-    <Card className="border-warn-600/30">
+    <div data-testid="refused-change"><Card className="border-warn-600/30">
       <div className="flex items-center gap-2"><p className="flex-1 font-bold">Not accepted{productName ? ` · ${productName}` : ''}</p><ItemState o={o} /></div>
-      <p className="mt-0.5 text-sm text-ink-soft">{describe(o, () => productName)} — {o.lastError ?? 'the server refused it'}.</p>
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" variant="secondary" onClick={() => retryRejected(o.seq!)}>Try again</Button>
-        <Button size="sm" variant="ghost" onClick={() => discardRejected(o.seq!)}>Throw away</Button>
+      <p className="mt-0.5 text-sm text-ink-soft">{line(o)} — {(o.lastError ?? 'the server refused it').replace(/\.$/, '')}.</p>
+      {waiting > 0 && <p className="mt-1 text-sm" data-testid="refused-waiting">{waiting} {waiting === 1 ? 'change' : 'changes'} for {created.length === 1 ? 'this product' : 'these products'} will be sent once this is sorted. Nothing is lost.</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {canEdit && o.mutation?.kind === 'product.create' && <Link href={`/products/edit/?id=${o.mutation.productId}`}><Button size="sm" disabled={busy} data-testid="refused-rename">Change name or code</Button></Link>}
+        {canEdit && o.refusal?.existingProductId && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void askUseExisting()} data-testid="refused-use-existing">Use the one you have</Button>}
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void retryRejected(o.seq!)}>Try again</Button>
+        {o.mutation?.kind !== 'audit.record' && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking('discard')} data-testid="refused-discard">Throw away</Button>}
       </div>
-    </Card>
+
+      <ConfirmSheet open={asking === 'discard'} title={lost.length === 1 ? 'Throw this away?' : `Throw away ${lost.length} changes?`} confirmLabel="Throw away" busy={busy} testid="refused-discard-confirm"
+        onCancel={() => setAsking(undefined)} onConfirm={() => void run(() => discardRejected(o.seq!), 'Thrown away')}
+        body={<><p className="mb-2">The shop never received {lost.length === 1 ? 'this. It' : 'these. They'} will be lost for good:</p><ChangeList entries={lost} line={line} /></>} />
+
+      {typeof asking === 'object' && asking.ok && (
+        <ConfirmSheet open title={`Use the ${asking.existing.name} you already have?`} confirmLabel="Yes, it is the same product" cancelLabel="Keep separate" busy={busy} testid="refused-use-existing-confirm"
+          onCancel={() => setAsking(undefined)} onConfirm={() => void run(() => moveToExistingProduct(o.seq!), 'Moved')}
+          body={
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <ProductUnits title="Added on this phone" p={asking.local} />
+                <ProductUnits title="Already in the shop" p={asking.existing} />
+              </div>
+              {asking.move.length > 0
+                ? <div><p className="mb-1 font-semibold text-ink">Will be recorded for the one in the shop:</p><ChangeList entries={asking.move} line={line} /></div>
+                : <p>Nothing has been recorded for the one on this phone.</p>}
+              {asking.recount.length > 0 && <div><p className="mb-1 font-semibold text-danger-600">Will not be carried over. Please count again:</p><ChangeList entries={asking.recount} line={line} /></div>}
+            </div>
+          } />
+      )}
+    </Card></div>
+  );
+}
+
+function ChangeList({ entries, line }: { entries: OutboxEntry[]; line: (o: OutboxEntry) => string }) {
+  return (
+    <ul className="max-h-60 space-y-1 overflow-y-auto">
+      {entries.map((x) => <li key={x.id} className="flex justify-between gap-3"><span>{line(x)}</span><span className="shrink-0 text-xs text-ink-faint">{relativeTime(x.event?.occurredAt ?? x.createdAt)}</span></li>)}
+    </ul>
+  );
+}
+
+function ProductUnits({ title, p }: { title: string; p: ProductWithUnits }) {
+  const base = p.units.find((u) => u.isBase)?.name;
+  return (
+    <div>
+      <p className="text-xs text-ink-faint">{title}</p>
+      <p className="font-semibold text-ink">{p.name}</p>
+      <ul>{p.units.map((u) => <li key={u.id}>{u.name}{u.isBase ? '' : ` = ${formatQty(u.factor)} ${base ?? ''}`}</li>)}</ul>
+    </div>
   );
 }
 

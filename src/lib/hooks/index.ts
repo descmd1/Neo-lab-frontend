@@ -5,6 +5,7 @@ import type { Role } from '../api/contract';
 import { can, getAuthState, onSessionChange, type AuthState, type Permission } from '../auth/session';
 import { db, kvGet } from '../db/local-db';
 import { CLOCK_SKEW_KEY, type ClockSkew } from '../sync/clock';
+import { unacceptedProducts } from '../sync/holds';
 import { getSyncStatus, onSyncStatus, type SyncStatus } from '../sync/engine';
 import { loadLocalView, type LocalView } from '../sync/local-stock';
 import { isForcedOffline, onConnectivityChange } from '../api/connectivity';
@@ -60,6 +61,11 @@ export function useOutboxCounts(): OutboxCounts {
     const [pending, sending, acked, rejected] = [n('pending'), n('sending'), n('acked'), n('rejected')];
     return { pending, sending, acked, rejected, conflicts, waiting: pending + sending + acked };
   }, [me]) ?? NO_COUNTS;
+}
+
+/** New products the server refused: still usable on this phone, but not in the shop until sorted out on the Sync screen. */
+export function useRefusedProducts(): Set<string> | undefined {
+  return useLive(async () => unacceptedProducts(await db().outbox.where('status').equals('rejected').toArray(), { refusedOnly: true }));
 }
 
 /** Last measured phone-vs-server clock difference (FE-17.1), or undefined if never measured. */

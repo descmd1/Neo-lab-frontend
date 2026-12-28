@@ -10,7 +10,7 @@ import { expiryLabel, localDate } from '@/lib/domain/dates';
 import { formatMoney } from '@/lib/domain/money';
 import { matchesProduct } from '@/lib/domain/products';
 import { defaultSaleUnit, formatInBestUnit } from '@/lib/domain/units';
-import { useCan, useLocalView, useSession } from '@/lib/hooks';
+import { useCan, useLocalView, useRefusedProducts, useSession } from '@/lib/hooks';
 import { FirstRunTip } from '@/components/FirstRunTip';
 
 /** FE-06 product list: search, filter by category, open a product to edit. Works offline. */
@@ -23,6 +23,7 @@ export default function ProductsPage() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const today = localDate();
+  const refused = useRefusedProducts();
 
   const categories = useMemo(() => [...new Set((view?.products ?? []).map((p) => p.category).filter(Boolean))].sort(), [view]);
   // a search looks across every category; the chips filter only when not searching
@@ -91,7 +92,7 @@ export default function ProductsPage() {
                       </p>
                       <p className="truncate text-sm text-ink-soft">{p.category || 'No category'} · {defaultSaleUnit(p.units) ? formatInBestUnit(level?.qtyOnHandBase ?? 0, p.units) : 'no price yet'}</p>
                     </div>
-                    <StatusBadge p={p} level={level} today={today} />
+                    {refused?.has(p.id) ? <Badge tone="danger">Not accepted</Badge> : <StatusBadge p={p} level={level} today={today} />}
                     {canEdit && <IconChevron width={18} height={18} className="text-ink-faint" />}
                   </button>
                 </li>
@@ -136,7 +137,7 @@ export default function ProductsPage() {
                         {unit?.sellPriceMinor != null ? <>{formatMoney(unit.sellPriceMinor, currency)} <span className="text-ink-faint">/ {unit.name}</span></> : <span className="text-ink-faint">no price yet</span>}
                       </td>
                       {canCost && <td className="px-4 py-3 text-right tabular-nums text-ink-soft">{level?.valueMinor != null ? formatMoney(level.valueMinor, currency) : '—'}</td>}
-                      <td className="px-4 py-3"><StatusBadge p={p} level={level} today={today} /></td>
+                      <td className="px-4 py-3">{refused?.has(p.id) ? <Badge tone="danger">Not accepted</Badge> : <StatusBadge p={p} level={level} today={today} />}</td>
                       <td className="px-4 py-3 text-ink-faint">{canEdit && <IconChevron width={18} height={18} />}</td>
                     </tr>
                   );

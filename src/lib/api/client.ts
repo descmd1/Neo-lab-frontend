@@ -1,4 +1,5 @@
 import type {
+  BulkCreateResult,
   ActivityPage,
   ActivityQuery,
   Alert,
@@ -72,7 +73,8 @@ export interface ApiClient {
 
   // sync (FE-04)
   pushEvents(req: PushEventsRequest): Promise<PushEventsResponse>;
-  applyMutation(mutationId: string, m: Mutation): Promise<void>;
+  /** `products.createMany` answers product by product; every other change is accepted (resolves) or refused (throws). */
+  applyMutation(mutationId: string, m: Mutation): Promise<BulkCreateResult | void>;
   pull(cursor: string | null): Promise<PullResponse>;
   resolveConflict(id: string, resolution: ConflictResolution): Promise<Conflict>;
 

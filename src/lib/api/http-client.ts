@@ -2,8 +2,8 @@ import type { ApiClient } from './client';
 import { createRenewer, type Renewer } from '../auth/renewal';
 import { getAccessToken, getAuthState, getRefreshStore, getSession, markSessionExpired, setSession } from '../auth/session';
 import {
-  ApiError, NetworkError, SessionExpiredError,
-  type AcceptInviteInput, type AuditPage, type AuditQuery, type CreateStaffInput, type ActivityPage, type ActivityQuery, type Alert, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
+  ApiError, NetworkError, RateLimitedError, SessionExpiredError,
+  type AcceptInviteInput, type AuditPage, type AuditQuery, type CreateStaffInput, type ActivityPage, type ActivityQuery, type Alert, type ApiErrorDetail, type BulkCreateResult, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
   type CostHistoryPoint, type CsvExportKind, type CurrencyCode, type Mutation, type PullResponse, type PushEventsRequest,
   type ProductWithUnits, type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type RegisterInput, type ReportQuery,
   type ReportSummary, type Role, type Session, type StaffInvite, type StaffMember, type StaffUpdate,
@@ -159,13 +159,13 @@ export class HttpApiClient implements ApiClient {
       if (getAuthState() === 'expired') throw new SessionExpiredError();
       token = getAccessToken();
       if (!token) {
-        await this.renewer.renew();
+        await this.renew();
         token = getAccessToken();
       }
     }
     let res = await this.send(method, path, body, opts, token);
     if (res.status === 401 && authed) {
-      if (getAccessToken() === token) await this.renewer.renew(); // skip if another request already renewed
+      if (getAccessToken() === token) await this.renew(); // skip if another request already renewed
       token = getAccessToken();
       res = await this.send(method, path, body, opts, token);
       if (res.status === 401) {
@@ -176,22 +176,37 @@ export class HttpApiClient implements ApiClient {
     return this.parse<T>(res, opts);
   }
 
+  /**
+   * Renew before a request. Whatever goes wrong here is about the sign-in, never about the request that was waiting
+   * for it: it must not look like the server refusing that change, so it is always "try again later" or "expired".
+   */
+  private async renew(): Promise<void> {
+    try {
+      await this.renewer.renew();
+    } catch (e) {
+      if (e instanceof ApiError && !(e instanceof SessionExpiredError)) throw new NetworkError(e.message);
+      throw e;
+    }
+  }
+
   private async parse<T>(res: Response, opts: RequestOpts): Promise<T> {
     if (res.status >= 500 || res.status === 408) throw new NetworkError(`Server ${res.status}`);
     if (!res.ok) {
       let code = res.status === 429 ? 'rate_limited' : 'error';
+      let details: ApiErrorDetail[] | undefined;
       let message = res.status === 429 ? 'Too many attempts. Wait a little and try again.' : res.statusText;
       try {
         const j = await res.json();
         code = j.code ?? code;
         message = j.message ?? message;
         // validation errors carry the specific reason per field (e.g. phone format, weak password)
-        const details = Array.isArray(j.details) ? (j.details as Array<{ message?: string }>).map((d) => d.message).filter(Boolean) : [];
-        if (details.length) message = [...new Set(details)].join(' ');
+        if (Array.isArray(j.details)) details = j.details as ApiErrorDetail[];
+        const reasons = (details ?? []).map((d) => d.message).filter(Boolean);
+        if (reasons.length) message = [...new Set(reasons)].join(' ');
       } catch { /* not json */ }
       // 429 on data calls is temporary: let the sync engine back off and retry. On sign-in it is shown.
-      if (res.status === 429 && opts.auth !== false) throw new NetworkError(message);
-      throw new ApiError(res.status, code, message);
+      if (res.status === 429 && opts.auth !== false) throw new RateLimitedError(message);
+      throw new ApiError(res.status, code, message, details);
     }
     if (opts.raw) return (await res.blob()) as T;
     if (res.status === 204) return undefined as T;
@@ -229,12 +244,21 @@ export class HttpApiClient implements ApiClient {
   /**
    * Calls POST /auth/refresh ONCE and stores the new tokens. Used only through the renewer (single flight):
    * the backend's refresh tokens are single use, so a second parallel refresh would revoke the session.
+   * The renewer covers this tab; the lock covers the others. The token is read inside the lock, so a tab that
+   * waited uses the one the previous tab has just stored, never the one it spent.
    */
   private async refreshOnce(): Promise<void> {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (locks) await locks.request('afroinv-refresh', () => this.refreshExclusive());
+    else await this.refreshExclusive();
+  }
+
+  private async refreshExclusive(): Promise<void> {
     const store = getRefreshStore();
     const refreshToken = store.get();
     if (store.kind === 'storage' && !refreshToken) throw new ApiError(401, 'no_refresh_token', 'Not signed in on the server');
     const res = await this.send('POST', '/auth/refresh', store.kind === 'storage' ? { refreshToken } : {}, { auth: false, withCookies: store.kind === 'cookie' }, null);
+    if (res.status === 429) throw new RateLimitedError(); // too many phones on this address: wait, stay signed in
     const t = await this.parse<TokensDto>(res, { auth: false });
     const p = getSession();
     if (!p) { setSession(await this.complete(t)); return; }
@@ -313,7 +337,7 @@ export class HttpApiClient implements ApiClient {
   pushEvents(req: PushEventsRequest) {
     return this.request<PushEventsResponse>('POST', '/sync/events', req, { timeoutMs: 30_000 });
   }
-  applyMutation(id: string, m: Mutation) {
+  applyMutation(id: string, m: Mutation): Promise<BulkCreateResult | void> {
     const k = { idempotencyKey: id };
     switch (m.kind) {
       case 'units.replace': return this.request<void>('PUT', `/products/${m.productId}/units`, m.units, k);
@@ -328,13 +352,12 @@ export class HttpApiClient implements ApiClient {
     }
   }
   /**
-   * @pending POST /products/bulk (row 13) → { created, rejected }. Partial-success semantics are not agreed yet, so any
-   * refused item refuses the change on the phone: its products are removed, and those the shop did create come back
-   * with the next pull. "Try again" resends the same ids (the shop treats a known id as already created).
+   * POST /products/bulk → { created, rejected }, one answer per product. Sending the same product ids again is safe:
+   * the server lists the ones it already has as created.
    */
-  private async createMany(products: ProductWithUnits[], k: { idempotencyKey: string }): Promise<void> {
-    const res = await this.request<{ created: string[]; rejected?: Array<{ id: string; code: string; message: string }> }>('POST', '/products/bulk', { products }, k);
-    if (res?.rejected?.length) throw new ApiError(422, 'bulk_rejected', `The shop refused ${res.rejected.length} of ${products.length} new products: ${res.rejected[0].message}`);
+  private async createMany(products: ProductWithUnits[], k: { idempotencyKey: string }): Promise<BulkCreateResult> {
+    const res = await this.request<Partial<BulkCreateResult> | undefined>('POST', '/products/bulk', { products }, k);
+    return { created: res?.created ?? [], rejected: res?.rejected ?? [] };
   }
   /**
    * The backend's delta pull (D-058): send the `changeCursor` of an earlier pull as `since`; it accepts nothing else
