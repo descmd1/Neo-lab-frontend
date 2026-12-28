@@ -1,9 +1,9 @@
-import type { DeviceAuditRecord, ProductWithUnits, StockEvent, Unit } from '../api/contract';
+import type { DeviceAuditRecord, ProductWithUnits, Unit } from '../api/contract';
 import { getSession, type SessionProfile } from '../auth/session';
-import { db, deviceId, type OutboxEntry } from '../db/local-db';
-import { uuid } from '../domain/ids';
+import { db, type OutboxEntry } from '../db/local-db';
 import { toBase } from '../domain/units';
 import { enqueueMutation } from './actions';
+import { buildDiscardRecords, isDiscardRecord } from './discard-records';
 import { requestSync } from './engine';
 import { dependentsOf, productsCreatedBy } from './holds';
 
@@ -14,41 +14,16 @@ import { dependentsOf, productsCreatedBy } from './holds';
  *  - Throw it away: throwAwayList() to show everything that would be lost, then discardRejected().
  */
 
-const kindOf = (o: OutboxEntry) => (o.kind === 'event' ? o.event!.type : o.mutation!.kind);
-
-/** The record of unsent changes thrown away on this phone (FE-04.5): what, how much and when. Never any cost. */
-export function buildDiscardRecord(s: SessionProfile, entries: OutboxEntry[], products: Map<string, ProductWithUnits>, of: { id: string; name?: string }): DeviceAuditRecord {
-  const counts: Record<string, number> = {};
-  const items: DeviceAuditRecord['items'] = entries.map((o) => {
-    counts[kindOf(o)] = (counts[kindOf(o)] ?? 0) + 1;
-    if (o.kind === 'event') {
-      const e = o.event as StockEvent;
-      const p = products.get(e.productId);
-      const unitId = 'unitId' in e.payload ? e.payload.unitId : undefined;
-      const qty = 'qty' in e.payload ? e.payload.qty : e.type === 'count' ? e.payload.countedQty : e.type === 'adjustment' ? e.payload.qtyBaseDelta : undefined;
-      return { kind: e.type, id: e.id, productId: e.productId, productName: p?.name, qty, unitName: p?.units.find((u) => u.id === unitId)?.name, occurredAt: e.occurredAt };
-    }
-    const m = o.mutation!;
-    const productId = 'productId' in m ? m.productId : undefined;
-    const name = m.kind === 'product.create' ? m.product.name : m.kind === 'products.createMany' ? m.products.map((p) => p.name).join(', ') : productId ? products.get(productId)?.name : undefined;
-    return { kind: m.kind, id: o.id, productId, productName: name, occurredAt: o.createdAt };
-  });
-  return {
-    id: uuid(), at: new Date().toISOString(), deviceId: deviceId(), businessId: s.business.id, action: 'outbox.discard',
-    byUserId: s.user.id, byUserName: s.user.name, byRole: s.user.role, ofUserId: of.id, ofUserName: of.name, counts, items,
-  };
-}
-
-/** Removes entries from the phone and keeps a record of them, here and queued for the server. Call in a transaction. */
-export async function dropWithRecord(s: SessionProfile, entries: OutboxEntry[], of: { id: string; name?: string }): Promise<DeviceAuditRecord> {
+/** Removes entries from the phone and keeps the record of them (several if it is long), here and queued for the server. Call in a transaction. */
+export async function dropWithRecord(s: SessionProfile, entries: OutboxEntry[], of: { id: string; name?: string }): Promise<DeviceAuditRecord[]> {
   const d = db();
-  const record = buildDiscardRecord(s, entries, new Map((await d.products.toArray()).map((p) => [p.id, p])), of);
-  await d.deviceAudit.add(record);
+  const records = buildDiscardRecords(s, entries, new Map((await d.products.toArray()).map((p) => [p.id, p])), of);
+  await d.deviceAudit.bulkAdd(records);
   await d.outbox.bulkDelete(entries.map((o) => o.seq!));
   await d.products.bulkDelete(entries.flatMap(productsCreatedBy).map((p) => p.id)); // new products go with their creation
   for (const o of entries) if (o.event?.type === 'sale') await d.journal.update(o.event.id, { voided: true });
-  await enqueueMutation({ kind: 'audit.record', record });
-  return record;
+  for (const record of records) await enqueueMutation({ kind: 'audit.record', record });
+  return records;
 }
 
 /** A refused change and, for a new product, everything recorded for it: they are thrown away together or not at all. */
@@ -65,7 +40,7 @@ export async function discardRejected(seq: number): Promise<void> {
     const entry = await d.outbox.get(seq);
     if (entry?.status !== 'rejected') return;
     // The record of what was thrown away is the only copy: it can be sent again, never dropped.
-    if (entry.mutation?.kind === 'audit.record') throw new Error('This note is kept until the shop has it.');
+    if (isDiscardRecord(entry)) throw new Error('This note is kept until the shop has it.');
     const list = throwAwayList(entry, await d.outbox.toArray());
     if (list.some((o) => o.userId !== s.user.id)) throw new Error("Some of these changes are someone else's.");
     if (list.some((o) => o.status === 'sending')) throw new Error('Some of these changes are being sent right now. Try again in a moment.');

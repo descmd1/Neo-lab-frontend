@@ -184,7 +184,7 @@ export class HttpApiClient implements ApiClient {
     try {
       await this.renewer.renew();
     } catch (e) {
-      if (e instanceof ApiError && !(e instanceof SessionExpiredError)) throw new NetworkError(e.message);
+      if (e instanceof RateLimitedError || (e instanceof ApiError && !(e instanceof SessionExpiredError))) throw new NetworkError(e.message);
       throw e;
     }
   }

@@ -1,8 +1,9 @@
 import { api } from '../api';
-import { ApiError, NetworkError, SessionExpiredError, type BulkCreateResult, type Mutation, type ProductWithUnits, type PullResponse, type StockEvent } from '../api/contract';
+import { ApiError, NetworkError, RateLimitedError, SessionExpiredError, type BulkCreateResult, type Mutation, type ProductWithUnits, type PullResponse, type StockEvent } from '../api/contract';
 import { getAuthState, getSession } from '../auth/session';
 import { db, deviceId, kvGet, kvSet, type OutboxEntry } from '../db/local-db';
 import { uuid } from '../domain/ids';
+import { isDiscardRecord, isPutOff } from './discard-records';
 import { productsCreatedBy, productsNeededBy, unacceptedProducts } from './holds';
 import { measureClockSkew, recordClockSkew } from './clock';
 import { ensureDataBelongsTo } from './isolation';
@@ -153,6 +154,7 @@ const inFlightSeqs = new Set<number>();
  * Undo can only delete a 'pending' sale, so a sale that is (or may be) on its way to the server is
  * never silently dropped: undo sends a void instead. Two concurrent pushes (or two tabs) can never
  * claim the same entry.
+ * Discard records go last, so trouble with one never holds up a sale.
  * Changes for a new product the server has not accepted yet are skipped (see holds.ts), not sent to be refused.
  */
 async function claimNext(d: ReturnType<typeof db>): Promise<OutboxEntry[]> {
@@ -163,7 +165,8 @@ async function claimNext(d: ReturnType<typeof db>): Promise<OutboxEntry[]> {
   return d.transaction('rw', d.outbox, async () => {
     const all = await d.outbox.orderBy('seq').toArray();
     const waitFor = unacceptedProducts(all);
-    const pending = all.filter((e) => e.status === 'pending' && e.userId === me && !productsNeededBy(e).some((id) => waitFor.has(id)));
+    const ready = all.filter((e) => e.status === 'pending' && e.userId === me && !isPutOff(e) && !productsNeededBy(e).some((id) => waitFor.has(id)));
+    const pending = [...ready.filter((e) => !isDiscardRecord(e)), ...ready.filter(isDiscardRecord)];
     if (!pending.length) return [];
     const batch: OutboxEntry[] = [];
     if (pending[0].kind === 'mutation') batch.push(pending[0]);
@@ -240,6 +243,23 @@ function withLocalEdits(product: ProductWithUnits, edits: Mutation[]): ProductWi
   }, product);
 }
 
+/** How long discard records wait after the server's daily limit. The limit counts the last 24 hours, so room comes back bit by bit. */
+export const PUT_OFF_MS = 6 * 3_600_000;
+
+/** Too many records today (429), or a server that does not take them yet (404). */
+const mustPutOff = (o: OutboxEntry, e: unknown): boolean =>
+  isDiscardRecord(o) && (e instanceof RateLimitedError || (e instanceof ApiError && e.status === 404));
+
+/** The limit is per person and per phone, so every record this person has waiting is put off together. */
+async function putOffRecords(d: ReturnType<typeof db>, entry: OutboxEntry): Promise<void> {
+  const notBefore = Date.now() + PUT_OFF_MS;
+  await d.transaction('rw', d.outbox, async () => {
+    await d.outbox.update(entry.seq!, { status: 'pending', sendingSince: undefined });
+    const waiting = (await d.outbox.where('status').equals('pending').toArray()).filter((o) => isDiscardRecord(o) && o.userId === entry.userId);
+    await d.outbox.bulkUpdate(waiting.map((o) => ({ key: o.seq!, changes: { notBefore } })));
+  });
+}
+
 async function sendClaim(d: ReturnType<typeof db>, batch: OutboxEntry[]): Promise<void> {
   if (batch[0].kind === 'mutation') {
     const entry = batch[0];
@@ -248,6 +268,7 @@ async function sendClaim(d: ReturnType<typeof db>, batch: OutboxEntry[]): Promis
       if (entry.mutation?.kind === 'products.createMany' && res) await settleBulk(d, entry, entry.mutation.products, res);
       else await d.outbox.update(entry.seq!, { status: 'acked', sendingSince: undefined });
     } catch (e) {
+      if (mustPutOff(entry, e)) { await putOffRecords(d, entry); return; }
       if (isRetryable(e)) throw e; // DEF-010: 401 / expiry / network keep the change queued
       const err = e as ApiError;
       const dup = err.details?.find((x) => x.rule === 'duplicate_name');

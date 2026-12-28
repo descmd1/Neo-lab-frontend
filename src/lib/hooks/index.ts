@@ -5,6 +5,7 @@ import type { Role } from '../api/contract';
 import { can, getAuthState, onSessionChange, type AuthState, type Permission } from '../auth/session';
 import { db, kvGet } from '../db/local-db';
 import { CLOCK_SKEW_KEY, type ClockSkew } from '../sync/clock';
+import { isPutOff } from '../sync/discard-records';
 import { unacceptedProducts } from '../sync/holds';
 import { getSyncStatus, onSyncStatus, type SyncStatus } from '../sync/engine';
 import { loadLocalView, type LocalView } from '../sync/local-stock';
@@ -47,7 +48,7 @@ export function useSyncStatus(): SyncStatus {
   return useSyncExternalStore(onSyncStatus, getSyncStatus, () => initialSync);
 }
 
-/** Outbox totals. `waiting` = not yet confirmed by a pull: pending + sending + acked. */
+/** Outbox totals. `waiting` = not yet confirmed by a pull: pending + sending + acked. Discard records put off until later are not counted. */
 export interface OutboxCounts { pending: number; sending: number; acked: number; rejected: number; conflicts: number; waiting: number }
 const NO_COUNTS: OutboxCounts = { pending: 0, sending: 0, acked: 0, rejected: 0, conflicts: 0, waiting: 0 };
 /** The SIGNED-IN person's outbox (FE-04.5). Other people's held changes are shown separately (HeldChangesBanner). */
@@ -55,7 +56,7 @@ export function useOutboxCounts(): OutboxCounts {
   const me = useSession()?.user.id;
   return useLive(async () => {
     const d = db();
-    const mine = me ? await d.outbox.where('userId').equals(me).toArray() : [];
+    const mine = me ? (await d.outbox.where('userId').equals(me).toArray()).filter((o) => !isPutOff(o)) : [];
     const n = (s: string) => mine.filter((o) => o.status === s).length;
     const conflicts = await d.conflicts.where('status').equals('open').count();
     const [pending, sending, acked, rejected] = [n('pending'), n('sending'), n('acked'), n('rejected')];
