@@ -8,6 +8,7 @@ import { db, deviceId, type CountSession } from '../db/local-db';
 import { uuid } from '../domain/ids';
 import { round4, toBase } from '../domain/units';
 import { requestSync } from './engine';
+import { productsCreatedBy } from './holds';
 
 /**
  * WRITE API for every screen (FE-04). Each call appends to the outbox and returns immediately —
@@ -169,9 +170,15 @@ export async function createProducts(products: ProductWithUnits[]): Promise<void
   });
 }
 
+/** The refused change that should have created this product, if the server refused it. */
+async function refusedCreate(productId: string) {
+  return (await db().outbox.where('status').equals('rejected').toArray()).find((o) => productsCreatedBy(o).some((p) => p.id === productId));
+}
+
 /** Soft delete: hidden everywhere; sales recorded for it on other phones are flagged by the server. */
 export async function deleteProduct(productId: string): Promise<void> {
   const d = db();
+  if (await refusedCreate(productId)) throw new Error('This product was never accepted. Open Sync to throw it away.');
   const now = new Date().toISOString();
   await d.transaction('rw', d.products, d.outbox, async () => {
     await d.products.update(productId, { deletedAt: now, updatedAt: now });
@@ -179,12 +186,27 @@ export async function deleteProduct(productId: string): Promise<void> {
   });
 }
 
+/**
+ * Change a product's details. If the server refused to create it (say, the name is taken), nothing was stored there:
+ * the change goes into the product being created, which is then sent again with the same product id, so the sales
+ * held for it follow. A creation that may have reached the server is never altered; the edit is sent after it.
+ */
 export async function updateProduct(productId: string, patch: ProductPatch): Promise<void> {
   const d = db();
   await d.transaction('rw', d.products, d.outbox, async () => {
     await d.products.update(productId, { ...patch, updatedAt: new Date().toISOString() });
-    await enqueueMutation({ kind: 'product.update', productId, patch });
+    const refused = await refusedCreate(productId);
+    if (!refused) { await enqueueMutation({ kind: 'product.update', productId, patch }); return; }
+    // Edits queued before the refusal go in too, or an older name would be sent after the new one.
+    const queued = (await d.outbox.orderBy('seq').toArray()).filter((o) => o.mutation?.kind === 'product.update' && o.mutation.productId === productId);
+    const all: ProductPatch = Object.assign({}, ...queued.map((o) => (o.mutation as { patch: ProductPatch }).patch), patch);
+    const fix = (p: ProductWithUnits): ProductWithUnits => (p.id === productId ? { ...p, ...all, sku: (all.sku ?? p.sku) || undefined, photoUrl: (all.photoUrl ?? p.photoUrl) || undefined } : p);
+    const m = refused.mutation!;
+    const mutation: Mutation = m.kind === 'product.create' ? { ...m, product: fix(m.product) } : m.kind === 'products.createMany' ? { ...m, products: m.products.map(fix) } : m;
+    await d.outbox.bulkDelete(queued.map((o) => o.seq!));
+    await d.outbox.update(refused.seq!, { mutation, status: 'pending', lastError: undefined, refusal: undefined });
   });
+  requestSync();
 }
 
 export async function upsertSupplier(s: Supplier): Promise<void> {
@@ -203,18 +225,15 @@ export async function upsertPurchaseOrder(po: PurchaseOrder): Promise<void> {
   });
 }
 
-/** Rejected items: try again (e.g. after a role change) or throw away. */
+/** A refused change: try it again unchanged (e.g. after a role change). To throw it away, see refused.ts. */
 export async function retryRejected(seq: number): Promise<void> {
   const d = db();
   await d.transaction('rw', d.outbox, d.products, async () => {
     const entry = await d.outbox.get(seq);
-    // A refused new product was removed from the phone (DEF-017); trying again puts it back.
-    if (entry?.mutation?.kind === 'product.create') await d.products.put(entry.mutation.product);
-    if (entry?.mutation?.kind === 'products.createMany') await d.products.bulkPut(entry.mutation.products);
-    await d.outbox.update(seq, { status: 'pending', lastError: undefined });
+    if (entry?.status !== 'rejected') return;
+    // Earlier versions of the app removed a refused product from the phone: put it back.
+    for (const p of productsCreatedBy(entry)) if (!(await d.products.get(p.id))) await d.products.put(p);
+    await d.outbox.update(seq, { status: 'pending', lastError: undefined, refusal: undefined });
   });
   requestSync(0);
-}
-export async function discardRejected(seq: number): Promise<void> {
-  await db().outbox.delete(seq);
 }

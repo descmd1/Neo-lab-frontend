@@ -260,6 +260,13 @@ export type Mutation =
   | { kind: 'supplier.upsert'; supplier: Supplier }
   | { kind: 'po.upsert'; purchaseOrder: PurchaseOrder };
 
+/** Answer to `products.createMany` (POST /products/bulk): each product is accepted or refused on its own. */
+export interface BulkCreateResult {
+  /** ids the shop now has, including ones it already had */
+  created: UUID[];
+  rejected: Array<{ id: UUID; code: string; message: string; existingProductId?: UUID }>;
+}
+
 // ---------- Sync pull (BE-12) / conflicts (BE-13) ----------
 
 export type ConflictKind = 'negative_stock' | 'product_deleted' | 'out_of_order';
@@ -479,7 +486,7 @@ export interface DeviceAuditRecord {
   ofUserName?: string;
   /** e.g. { sale: 3, stock_in: 1, 'product.update': 1 } */
   counts: Record<string, number>;
-  items: Array<{ kind: string; id: string; productName?: string; qty?: number; unitName?: string; occurredAt?: ISODateTime }>;
+  items: Array<{ kind: string; id: string; productId?: UUID; productName?: string; qty?: number; unitName?: string; occurredAt?: ISODateTime }>;
 }
 
 /** Kinds of alert a person can choose to be notified about (FE-15). */
@@ -525,9 +532,26 @@ export class NetworkError extends Error {
   }
 }
 
+/** The server asked us to slow down (429). Temporary like any network problem, but retrying at once cannot help. */
+export class RateLimitedError extends NetworkError {
+  constructor(message = 'Too many attempts. Wait a little and try again.') {
+    super(message);
+    this.name = 'RateLimitedError';
+  }
+}
+
+/** One reason in an error response. Branch on `rule`, never on the message. */
+export interface ApiErrorDetail {
+  field?: string;
+  rule?: string;
+  message?: string;
+  /** with rule `duplicate_name`: the shop's product that already has the name */
+  existingProductId?: UUID;
+}
+
 /** Thrown for 4xx responses. Not retried. */
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string) {
+  constructor(public status: number, public code: string, message: string, public details?: ApiErrorDetail[]) {
     super(message);
     this.name = 'ApiError';
   }

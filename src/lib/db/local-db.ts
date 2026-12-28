@@ -30,6 +30,8 @@ export interface OutboxEntry {
   createdAt: string;
   attempts: number;
   lastError?: string;
+  /** why the server refused it, for the ways out offered on the Sync screen */
+  refusal?: { code: string; rule?: string; existingProductId?: string };
   /** epoch ms when the entry was claimed for sending; lets a crashed send be recovered safely */
   sendingSince?: number;
   /**

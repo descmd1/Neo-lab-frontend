@@ -1,7 +1,9 @@
 import { api } from '../api';
-import { ApiError, NetworkError, SessionExpiredError, type PullResponse, type StockEvent } from '../api/contract';
+import { ApiError, NetworkError, SessionExpiredError, type BulkCreateResult, type Mutation, type ProductWithUnits, type PullResponse, type StockEvent } from '../api/contract';
 import { getAuthState, getSession } from '../auth/session';
 import { db, deviceId, kvGet, kvSet, type OutboxEntry } from '../db/local-db';
+import { uuid } from '../domain/ids';
+import { productsCreatedBy, productsNeededBy, unacceptedProducts } from './holds';
 import { measureClockSkew, recordClockSkew } from './clock';
 import { ensureDataBelongsTo } from './isolation';
 
@@ -16,6 +18,8 @@ import { ensureDataBelongsTo } from './isolation';
  *    dropped response never creates duplicates (BE-10 "same batch twice creates no duplicates").
  *  - Network failures back off exponentially (2 s → 5 min, with jitter) and retry automatically.
  *  - 4xx rejections are parked as 'rejected' and shown on the Sync screen; they never block the queue.
+ *  - A new product the server refused stays on the phone, and everything recorded for it waits, in order,
+ *    until the person sorts it out on the Sync screen. Nothing is deleted without them saying so.
  *  - Acked events stay in the local projection until the next pull returns the server's new
  *    snapshot, so stock on screen never "jumps back".
  */
@@ -149,6 +153,7 @@ const inFlightSeqs = new Set<number>();
  * Undo can only delete a 'pending' sale, so a sale that is (or may be) on its way to the server is
  * never silently dropped: undo sends a void instead. Two concurrent pushes (or two tabs) can never
  * claim the same entry.
+ * Changes for a new product the server has not accepted yet are skipped (see holds.ts), not sent to be refused.
  */
 async function claimNext(d: ReturnType<typeof db>): Promise<OutboxEntry[]> {
   // FE-04.5 sync boundary: only the signed-in person's own changes are ever sent. Anyone else's are
@@ -156,7 +161,9 @@ async function claimNext(d: ReturnType<typeof db>): Promise<OutboxEntry[]> {
   const me = getSession()?.user.id;
   if (!me) return [];
   return d.transaction('rw', d.outbox, async () => {
-    const pending = (await d.outbox.where('status').equals('pending').sortBy('seq')).filter((e) => e.userId === me);
+    const all = await d.outbox.orderBy('seq').toArray();
+    const waitFor = unacceptedProducts(all);
+    const pending = all.filter((e) => e.status === 'pending' && e.userId === me && !productsNeededBy(e).some((id) => waitFor.has(id)));
     if (!pending.length) return [];
     const batch: OutboxEntry[] = [];
     if (pending[0].kind === 'mutation') batch.push(pending[0]);
@@ -201,19 +208,53 @@ function isRetryable(e: unknown): boolean {
   return e instanceof NetworkError || e instanceof SessionExpiredError || (e instanceof ApiError && e.status === 401) || !(e instanceof ApiError);
 }
 
+/**
+ * A bulk add is answered product by product. The accepted ones are done; each refused one becomes its own refused
+ * "new product" change, so it can be put right alone and never takes the others with it.
+ */
+async function settleBulk(d: ReturnType<typeof db>, entry: OutboxEntry, products: ProductWithUnits[], res: BulkCreateResult): Promise<void> {
+  const created = new Set(res.created);
+  const why = new Map(res.rejected.map((r) => [r.id, r]));
+  await d.transaction('rw', d.outbox, async () => {
+    for (const product of products.filter((p) => !created.has(p.id))) {
+      const r = why.get(product.id);
+      await d.outbox.add({
+        id: uuid(), kind: 'mutation', status: 'rejected', createdAt: entry.createdAt, attempts: entry.attempts, userId: entry.userId, businessId: entry.businessId,
+        mutation: { kind: 'product.create', productId: product.id, product },
+        lastError: r?.message ?? 'The server did not answer for this product. Try again.',
+        refusal: { code: r?.code ?? 'no_answer', rule: r?.code, existingProductId: r?.existingProductId },
+      });
+    }
+    await d.outbox.update(entry.seq!, { status: 'acked', sendingSince: undefined });
+  });
+}
+
+/** A new product as the person last left it: what was created plus their later edits still on the phone. */
+function withLocalEdits(product: ProductWithUnits, edits: Mutation[]): ProductWithUnits {
+  return edits.reduce<ProductWithUnits>((p, m) => {
+    if (!('productId' in m) || m.productId !== p.id) return p;
+    if (m.kind === 'product.update') return { ...p, ...m.patch };
+    if (m.kind === 'units.replace') return { ...p, units: m.units };
+    if (m.kind === 'product.delete') return { ...p, deletedAt: p.deletedAt ?? new Date().toISOString() };
+    return p;
+  }, product);
+}
+
 async function sendClaim(d: ReturnType<typeof db>, batch: OutboxEntry[]): Promise<void> {
   if (batch[0].kind === 'mutation') {
     const entry = batch[0];
     try {
-      await api().applyMutation(entry.id, entry.mutation!);
-      await d.outbox.update(entry.seq!, { status: 'acked', sendingSince: undefined });
+      const res = await api().applyMutation(entry.id, entry.mutation!);
+      if (entry.mutation?.kind === 'products.createMany' && res) await settleBulk(d, entry, entry.mutation.products, res);
+      else await d.outbox.update(entry.seq!, { status: 'acked', sendingSince: undefined });
     } catch (e) {
       if (isRetryable(e)) throw e; // DEF-010: 401 / expiry / network keep the change queued
-      await d.transaction('rw', d.outbox, d.products, async () => {
-        await d.outbox.update(entry.seq!, { status: 'rejected', lastError: (e as Error).message, sendingSince: undefined });
-        // DEF-017: a product the server refused to create must not linger on the phone.
-        if (entry.mutation?.kind === 'product.create') await d.products.delete(entry.mutation.productId);
-        if (entry.mutation?.kind === 'products.createMany') await d.products.bulkDelete(entry.mutation.products.map((p) => p.id));
+      const err = e as ApiError;
+      const dup = err.details?.find((x) => x.rule === 'duplicate_name');
+      // DEF-017: a refused new product stays on the phone, marked "Not accepted", with its sales held.
+      await d.outbox.update(entry.seq!, {
+        status: 'rejected', lastError: err.message, sendingSince: undefined,
+        refusal: { code: err.code, rule: dup?.rule, existingProductId: dup?.existingProductId },
       });
     }
     return;
@@ -272,8 +313,11 @@ export async function applyPull(res: PullResponse): Promise<void> {
   const d = db();
   await d.transaction('rw', [d.products, d.stock, d.batches, d.conflicts, d.suppliers, d.purchaseOrders, d.users, d.outbox, d.kv], async () => {
     // Local edits not yet on the server win over what we pull (they will be pushed next).
-    const pendingMutations = (await d.outbox.where('status').equals('pending').toArray()).filter((e) => e.kind === 'mutation');
+    const unsent = (await d.outbox.orderBy('seq').toArray()).filter((e) => e.kind === 'mutation' && e.status !== 'acked');
+    const pendingMutations = unsent.filter((e) => e.status !== 'rejected');
     const lockedProducts = new Set(pendingMutations.flatMap((e) => (e.mutation && 'productId' in e.mutation ? [e.mutation.productId] : [])));
+    // A new product the server does not have yet, waiting or refused, is never removed by a pull.
+    for (const id of unacceptedProducts(unsent)) lockedProducts.add(id);
     const lockedSuppliers = new Set(pendingMutations.flatMap((e) => (e.mutation?.kind === 'supplier.upsert' ? [e.mutation.supplier.id] : [])));
     const lockedPos = new Set(pendingMutations.flatMap((e) => (e.mutation?.kind === 'po.upsert' ? [e.mutation.purchaseOrder.id] : [])));
 
@@ -295,6 +339,10 @@ export async function applyPull(res: PullResponse): Promise<void> {
       const touched = res.stock.map((s) => s.productId);
       if (touched.length) await d.batches.where('productId').anyOf(touched).delete();
     }
+    // ...and comes back if the cached shop data was wiped meanwhile (sign-out, someone else using this phone).
+    const mine = unsent.filter((e) => e.userId === getSession()?.user.id);
+    const edits = mine.map((e) => e.mutation!);
+    for (const p of mine.flatMap(productsCreatedBy)) if (!(await d.products.get(p.id))) await d.products.put(withLocalEdits(p, edits));
     await d.stock.bulkPut(res.stock);
     await d.batches.bulkPut(res.batches);
     await d.conflicts.bulkPut(res.conflicts);

@@ -5,7 +5,7 @@ import {
   type ActivityPage, type ActivityQuery, type AcceptInviteInput, type AuditQuery, type CreateStaffInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
-  type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
+  type BulkCreateResult, type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
   type PushEventsResponse, type ReportQuery, type ReportSummary, type Role, type Session, type StockEvent,
   type StockLevel, type Supplier, type CountReviewLine, type CountStaleReason, type CountEvent,
 } from '../contract';
@@ -298,6 +298,24 @@ export class MockServer {
 
   // ---------------- mutations ----------------
 
+  /** The live product that already has this name, whatever the letter case. */
+  private nameHolder(name: string, exceptId?: string): ProductWithUnits | undefined {
+    return this.meta!.products.find((p) => !p.deletedAt && p.id !== exceptId && p.name.toLowerCase() === name.toLowerCase());
+  }
+  private assertNameFree(name: string, exceptId?: string): void {
+    const holder = this.nameHolder(name, exceptId);
+    const message = 'A product with this name already exists.';
+    if (holder) throw new ApiError(409, 'conflict', message, [{ field: 'name', rule: 'duplicate_name', message, existingProductId: holder.id }]);
+  }
+  /** What POST /products/bulk answers once applied, worked out from what the shop now has (so a repeat answers the same). */
+  bulkResult(products: ProductWithUnits[]): BulkCreateResult {
+    const has = new Set(this.meta!.products.map((p) => p.id));
+    return {
+      created: products.filter((p) => has.has(p.id)).map((p) => p.id),
+      rejected: products.filter((p) => !has.has(p.id)).map((p) => ({ id: p.id, code: 'duplicate_name', message: `A product called "${p.name}" already exists.`, existingProductId: this.nameHolder(p.name)?.id })),
+    };
+  }
+
   async applyMutation(mutationId: string, mut: Mutation, role: Role, userId?: string, actor?: Actor): Promise<boolean> {
     return this.exclusive(async () => {
       await this.load();
@@ -355,25 +373,27 @@ export class MockServer {
         case 'product.update': {
           const p = m.products.find((x) => x.id === mut.productId);
           if (!p) throw new ApiError(404, 'not_found', 'Product not found');
+          if (mut.patch.name !== undefined && mut.patch.name.toLowerCase() !== p.name.toLowerCase()) this.assertNameFree(mut.patch.name, p.id);
           Object.assign(p, mut.patch, { updatedAt: now });
           this.touch(`p:${p.id}`);
           break;
         }
         case 'product.create': {
           if (m.products.some((x) => x.id === mut.productId)) break; // same id twice = same product
+          this.assertNameFree(mut.product.name);
           const p: ProductWithUnits = { ...mut.product, id: mut.productId, updatedAt: now, units: mut.product.units.map((u) => ({ ...u, productId: mut.productId })) };
           m.products.push(p);
           this.touch(`p:${p.id}`);
           break;
         }
         case 'products.createMany': {
-          // FE-07.2 (pending POST /products/bulk): all or nothing; a known id is the same product again.
+          // FE-07.2 (POST /products/bulk): invalid input refuses it all; a taken name leaves out that product only.
           if (mut.products.length < 1 || mut.products.length > PRODUCTS_BULK_MAX) throw new ApiError(400, 'bad_request', `Send 1 to ${PRODUCTS_BULK_MAX} products at a time.`);
           for (const np of mut.products) {
             if (!np.name?.trim() || np.units.filter((u) => u.isBase).length !== 1) throw new ApiError(422, 'invalid_product', `${np.name || 'A product'} needs a name and exactly one base unit.`);
           }
           for (const np of mut.products) {
-            if (m.products.some((x) => x.id === np.id)) continue;
+            if (m.products.some((x) => x.id === np.id) || this.nameHolder(np.name)) continue;
             m.products.push({ ...np, updatedAt: now, units: np.units.map((u) => ({ ...u, productId: np.id })) });
             this.touch(`p:${np.id}`);
           }
@@ -793,6 +813,7 @@ export class MockApiClient implements ApiClient {
       // A resent change (same id) was already applied and recorded: record it once, like the real server.
       const note = applied ? auditNoteFor(m) : null;
       if (note) await this.auth.recordAudit(u.businessId, note.action, 'success', u.id, null, note.details);
+      return m.kind === 'products.createMany' ? server.bulkResult(m.products) : undefined;
     });
   }
   pull(cursor: string | null) {

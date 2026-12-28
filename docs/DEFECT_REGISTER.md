@@ -248,6 +248,7 @@ Totals: **2 Critical, 6 High, 7 Medium, 5 Low** (20 items: 12 defects, 8 gaps).
 - **Actual:** the product stays in the product list and on the Sell screen.
 - **Mitigation:** the UI never lets attendants create products. The same thing would happen on any other server rejection, for example a duplicate name enforced by the backend.
 - **Recommended correction:** when a `product.create` is rejected, remove the optimistic product (or mark it) and show the reason on the Sync screen.
+- **Revised (Dec 2026):** removing it lost the sales already recorded for it. A refused product now stays on the phone, marked "Not accepted"; everything recorded for it is held until the person renames it, uses the shop's existing product, or throws it all away together. Tests: AUD-ENG-02, `tests/refused-products.test.ts`, `e2e/refused-products.demo.spec.ts`.
 
 ### DEF-018: Remaining jargon
 - **Severity / type:** Low, Defect. **Task:** FE-19 ("No accounting jargon anywhere").

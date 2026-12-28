@@ -12,6 +12,7 @@ import { buildProduct, emptyProductForm } from '@/lib/domain/products';
 import { createProduct, deleteProduct, recordSale, recordStockIn, retryRejected } from '@/lib/sync/actions';
 import { CLOCK_SKEW_KEY, clockSkewMessage, measureClockSkew, type ClockSkew } from '@/lib/sync/clock';
 import { pullChanges, pushOutbox, startSyncLoop, syncNow } from '@/lib/sync/engine';
+import { unacceptedProducts } from '@/lib/sync/holds';
 import { loadLocalView } from '@/lib/sync/local-stock';
 import { client, ctx, freshDevice, garriAndCup, serverQty, uniq, registerAuditSetup } from './helpers';
 
@@ -35,16 +36,18 @@ describe('AUD-ENG: sync engine edge cases', () => {
     expect(entry.status).toBe('pending');
   });
 
-  it('AUD-ENG-02 a rejected new product does not linger on the phone after the next sync (DEF-017)', async () => {
+  it('AUD-ENG-02 a rejected new product is kept, and clearly marked as not accepted (DEF-017)', async () => {
     await freshDevice();
     ctx.role = 'attendant';
     await createProduct(buildProduct({ ...emptyProductForm('X'), name: 'Ghost product' }, uniq('ghost'), piece(), new Date().toISOString()));
     await pushOutbox();
     await pullChanges();
-    expect((await loadLocalView()).products.some((p) => p.name === 'Ghost product')).toBe(false);
+    const ghost = (await loadLocalView()).products.find((p) => p.name === 'Ghost product')!;
+    expect(ghost).toBeDefined(); // removing it lost the sales recorded for it
+    expect([...unacceptedProducts(await db().outbox.toArray(), { refusedOnly: true })]).toEqual([ghost.id]); // "Not accepted" badge
   });
 
-  it('AUD-ENG-02b "Try again" on a refused new product puts it back and it syncs once allowed', async () => {
+  it('AUD-ENG-02b "Try again" on a refused new product syncs it once allowed', async () => {
     await freshDevice();
     ctx.role = 'attendant';
     const id = uniq('retry');

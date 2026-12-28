@@ -98,3 +98,53 @@ export async function firstSignIn(page: Page, login: string, temporary: string, 
   await page.getByTestId('first-submit').click();
   await expect(page.getByRole('link', { name: 'Record a sale' })).toBeVisible({ timeout: 20_000 });
 }
+
+// ---------- shop flows, for tests that make their own products ----------
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A new product through the product form: one unit (stock and sale unit) with a price. */
+export async function addProduct(page: Page, name: string, unit: string, price: string, category = 'E2E') {
+  await page.goto('/products/edit/');
+  await page.getByTestId('product-name').fill(name);
+  await page.getByPlaceholder('e.g. Grains & flour').fill(category);
+  await page.getByLabel('Unit name').first().fill(unit);
+  await page.getByLabel(`Selling price for 1 ${unit}`).fill(price);
+  await page.getByTestId('save-product').click();
+  await expect(page).toHaveURL(/\/products\/$/, { timeout: 15_000 });
+}
+
+export async function deliver(page: Page, product: string, qty: string, opts: { unit?: string; expiry?: string } = {}) {
+  await page.goto('/delivery/');
+  await page.getByTestId('delivery-pick-product').click();
+  await page.getByLabel('Search products').fill(product);
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${esc(product)}`) }).first().click();
+  if (opts.unit) await page.getByRole('button', { name: opts.unit, exact: true }).click();
+  await page.getByTestId('delivery-qty').fill(qty);
+  if (opts.expiry) await page.locator('input[type="date"]').fill(opts.expiry);
+  await page.getByTestId('save-delivery').click();
+  await expect(page.getByTestId('delivery-saved')).toBeVisible({ timeout: 15_000 });
+}
+
+/** Opens the sale sheet for a product found by search. */
+export async function openSale(page: Page, product: string) {
+  await page.goto('/sale/');
+  await page.getByLabel('Search products').fill(product);
+  await page.getByTestId('sale-grid').getByRole('button', { name: new RegExp(`^${esc(product)}`) }).click();
+  await expect(page.getByRole('dialog', { name: product })).toBeVisible();
+}
+
+export async function syncedNow(page: Page) {
+  await page.goto('/sync/');
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByTestId('sync-headline')).toContainText('All up to date', { timeout: 30_000 });
+}
+
+/** The "… left" line of a product's Sell tile. */
+export async function stockLine(page: Page, product: string): Promise<string> {
+  await page.goto('/sale/');
+  await page.getByLabel('Search products').fill(product);
+  const tile = page.getByTestId('sale-grid').getByRole('button', { name: new RegExp(`^${esc(product)}`) });
+  await expect(tile).toBeVisible({ timeout: 20_000 });
+  return (await tile.innerText()).split('\n').map((l) => l.trim()).find((l) => / left$|^None left$/.test(l)) ?? '';
+}

@@ -123,9 +123,14 @@ function ProductEditor({ product }: { product: ProductWithUnits | null }) {
   const remove = async () => {
     if (!product) return;
     setBusy(true);
-    await deleteProduct(product.id);
-    toast({ text: `${product.name} deleted.` });
-    router.push('/products/');
+    try {
+      await deleteProduct(product.id);
+      toast({ text: `${product.name} deleted.` });
+      router.push('/products/');
+    } catch (e) {
+      toast({ text: e instanceof Error ? e.message : 'Could not delete', tone: 'danger' });
+      setBusy(false);
+    }
   };
 
   const unitsHref = product ? `/units/?product=${product.id}&back=${encodeURIComponent(`/products/edit/?id=${product.id}`)}` : '';
