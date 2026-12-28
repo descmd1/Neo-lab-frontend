@@ -281,6 +281,9 @@ describe('a failed token renewal is never a refusal of the change behind it', ()
   });
 
   it('two tabs renewing together each spend a token once, never the same one twice', async () => {
+    // Browsers have Web Locks; Node only from version 24, and CI runs an older one. One name, one holder at a time.
+    let last: Promise<unknown> = Promise.resolve();
+    vi.stubGlobal('navigator', { locks: { request: (_name: string, work: () => Promise<unknown>) => { const mine = last.then(work); last = mine.catch(() => undefined); return mine; } } });
     setSession(session({ expiresAt: Date.now() - 1000 }));
     let valid = 1; let reused = false;
     const answer = globalThis.fetch;
