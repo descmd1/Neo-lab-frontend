@@ -34,6 +34,8 @@ export interface OutboxEntry {
   refusal?: { code: string; rule?: string; existingProductId?: string };
   /** epoch ms when the entry was claimed for sending; lets a crashed send be recovered safely */
   sendingSince?: number;
+  /** epoch ms: not sent before this. Only discard records are put off (see sync/engine.ts) */
+  notBefore?: number;
   /**
    * FE-04.5: who made this change. The sync engine only sends entries whose userId is the person signed
    * in now; anyone else's are HELD until they sign in again. Never rewritten.

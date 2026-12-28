@@ -7,6 +7,7 @@ import { CountPermissionError } from '../counts/errors';
 import { db, deviceId, type CountSession } from '../db/local-db';
 import { uuid } from '../domain/ids';
 import { round4, toBase } from '../domain/units';
+import { rebuildRecord } from './discard-records';
 import { requestSync } from './engine';
 import { productsCreatedBy } from './holds';
 
@@ -228,9 +229,21 @@ export async function upsertPurchaseOrder(po: PurchaseOrder): Promise<void> {
 /** A refused change: try it again unchanged (e.g. after a role change). To throw it away, see refused.ts. */
 export async function retryRejected(seq: number): Promise<void> {
   const d = db();
-  await d.transaction('rw', d.outbox, d.products, async () => {
+  await d.transaction('rw', d.outbox, d.products, d.deviceAudit, async () => {
     const entry = await d.outbox.get(seq);
     if (entry?.status !== 'rejected') return;
+    if (entry.mutation?.kind === 'audit.record') {
+      // Sending a refused discard record again unchanged cannot help: make it again, within the server's limits.
+      const old = entry.mutation.record;
+      const records = rebuildRecord(old);
+      if (!records.length) return;
+      await d.deviceAudit.delete(old.id);
+      await d.deviceAudit.bulkAdd(records);
+      await d.outbox.delete(seq);
+      const { seq: _seq, lastError: _error, refusal: _refusal, ...rest } = entry;
+      await d.outbox.bulkAdd(records.map((record) => ({ ...rest, id: uuid(), status: 'pending' as const, attempts: 0, mutation: { kind: 'audit.record' as const, record } })));
+      return;
+    }
     // Earlier versions of the app removed a refused product from the phone: put it back.
     for (const p of productsCreatedBy(entry)) if (!(await d.products.get(p.id))) await d.products.put(p);
     await d.outbox.update(seq, { status: 'pending', lastError: undefined, refusal: undefined });

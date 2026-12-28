@@ -3,6 +3,7 @@ import type { DeviceAuditRecord, Session } from '../api/contract';
 import { db, type OutboxEntry } from '../db/local-db';
 import { ensureDataBelongsTo, wipeCachedShopData } from '../sync/isolation';
 import { cancelScheduledSync, syncNow } from '../sync/engine';
+import { isDiscardRecord } from '../sync/discard-records';
 import { dropWithRecord } from '../sync/refused';
 import { can, getRefreshStore, getSession, setSession } from './session';
 import { releasePushForPersonChange } from '../push/push';
@@ -37,9 +38,12 @@ const kindOf = (o: OutboxEntry) => (o.kind === 'event' ? o.event!.type : o.mutat
 
 export interface UnsentSummary { total: number; sending: number; byKind: Record<string, number> }
 
-/** Changes of `userId` that the server doesn't have yet (waiting, being sent, or refused). */
+/**
+ * Changes of `userId` that the server doesn't have yet (waiting, being sent, or refused). Discard records are left out
+ * here and below: there is nothing to decide about them. They stay on the phone and are sent when their maker is back.
+ */
 export async function unsentSummary(userId: string): Promise<UnsentSummary> {
-  const entries = (await db().outbox.where('userId').equals(userId).toArray()).filter((o) => UNSENT.includes(o.status));
+  const entries = (await db().outbox.where('userId').equals(userId).toArray()).filter((o) => UNSENT.includes(o.status) && !isDiscardRecord(o));
   const byKind: Record<string, number> = {};
   for (const o of entries) byKind[kindOf(o)] = (byKind[kindOf(o)] ?? 0) + 1;
   return { total: entries.length, sending: entries.filter((o) => o.status === 'sending').length, byKind };
@@ -51,7 +55,7 @@ export interface HeldGroup { userId: string; name: string; total: number; byKind
 export async function heldForOthers(): Promise<HeldGroup[]> {
   const s = getSession();
   if (!s) return [];
-  const entries = (await db().outbox.toArray()).filter((o) => o.userId !== s.user.id && UNSENT.includes(o.status) && (o.businessId ?? o.event?.businessId) === s.business.id);
+  const entries = (await db().outbox.toArray()).filter((o) => o.userId !== s.user.id && !isDiscardRecord(o) && UNSENT.includes(o.status) && (o.businessId ?? o.event?.businessId) === s.business.id);
   const names = new Map((await db().users.toArray()).map((u) => [u.id, u.name]));
   const groups = new Map<string, HeldGroup>();
   for (const o of entries) {
@@ -69,9 +73,10 @@ export class DiscardError extends Error {}
  * Throw away `ofUserId`'s unsent changes on this phone, with an audit record.
  *  - Your own: anyone. Someone else's: owner or manager only.
  *  - Never while some of them are being sent right now (try again in a moment).
- * The audit record holds what was thrown away (type, product, quantity, unit, time) and never cost.
+ * The audit record holds what was thrown away (type, product, quantity, unit, time) and never cost. A long one is split
+ * into several. Earlier records still waiting to be sent are never thrown away.
  */
-export async function discardUnsent(opts: { ofUserId: string; ofUserName?: string }): Promise<DeviceAuditRecord> {
+export async function discardUnsent(opts: { ofUserId: string; ofUserName?: string }): Promise<DeviceAuditRecord[]> {
   const s = getSession();
   if (!s) throw new DiscardError('Not signed in');
   const own = opts.ofUserId === s.user.id;
@@ -79,7 +84,7 @@ export async function discardUnsent(opts: { ofUserId: string; ofUserName?: strin
   const d = db();
   return d.transaction('rw', [d.outbox, d.deviceAudit, d.products, d.journal], async () => {
     const mine = (await d.outbox.where('userId').equals(opts.ofUserId).toArray())
-      .filter((o) => UNSENT.includes(o.status) && (o.businessId ?? o.event?.businessId) === s.business.id);
+      .filter((o) => UNSENT.includes(o.status) && !isDiscardRecord(o) && (o.businessId ?? o.event?.businessId) === s.business.id);
     if (mine.some((o) => o.status === 'sending')) throw new DiscardError('Some of these changes are being sent right now. Try again in a moment.');
     if (!mine.length) throw new DiscardError('There is nothing to throw away.');
     return dropWithRecord(s, mine, { id: opts.ofUserId, name: own ? s.user.name : opts.ofUserName }); // reaches the server under the person who threw them away

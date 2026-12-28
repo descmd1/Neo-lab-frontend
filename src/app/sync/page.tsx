@@ -11,6 +11,7 @@ import { relativeTime } from '@/lib/domain/dates';
 import { formatQty } from '@/lib/domain/units';
 import { useCan, useLive, useLocalView, useOnline, useSession, useSyncStatus, useTick } from '@/lib/hooks';
 import { retryRejected } from '@/lib/sync/actions';
+import { isPutOff } from '@/lib/sync/discard-records';
 import { dependentsOf, productsCreatedBy, unacceptedProducts } from '@/lib/sync/holds';
 import { discardRejected, moveToExistingProduct, planUseExisting, throwAwayList, type UseExistingPlan } from '@/lib/sync/refused';
 import { ClockSkewWarning } from '@/components/ClockSkewWarning';
@@ -36,16 +37,17 @@ export default function SyncPage() {
   // Changes for a new product the shop refused wait under that product, not in the "will send by themselves" list.
   const held = new Set(dependentsOf(unacceptedProducts(outbox ?? [], { refusedOnly: true }), outbox ?? []).map((o) => o.seq));
   const waiting = (outbox ?? []).filter((o) => o.status !== 'rejected' && !held.has(o.seq));
+  const sendable = waiting.filter((o) => !isPutOff(o)).length;
   const rejected = (outbox ?? []).filter((o) => o.status === 'rejected');
 
   const headline = !online
-    ? { icon: <IconCloudOff />, tone: 'bg-surface-sunk text-ink', title: 'No internet', body: waiting.length ? `${waiting.length} changes are saved on this phone and will send by themselves when you are back online.` : 'Everything you do is saved on this phone and sends when you are back online.' }
+    ? { icon: <IconCloudOff />, tone: 'bg-surface-sunk text-ink', title: 'No internet', body: sendable ? `${sendable} changes are saved on this phone and will send by themselves when you are back online.` : 'Everything you do is saved on this phone and sends when you are back online.' }
     : status.phase === 'syncing'
       ? { icon: <IconSync className="animate-spin" />, tone: 'bg-brand-50 text-brand-700', title: 'Sending…', body: 'Keep working — this happens in the background.' }
       : status.phase === 'offline' || status.phase === 'error'
         ? { icon: <IconAlert />, tone: 'bg-warn-100 text-warn-600', title: 'Could not reach the server', body: `Trying again ${status.nextRetryAt ? `in ${Math.max(1, Math.round((status.nextRetryAt - Date.now()) / 1000))} s` : 'soon'}. Nothing is lost.` }
-        : waiting.length
-          ? { icon: <IconSync />, tone: 'bg-accent-100 text-accent-700', title: `${waiting.length} waiting to send`, body: 'They will send in a moment.' }
+        : sendable
+          ? { icon: <IconSync />, tone: 'bg-accent-100 text-accent-700', title: `${sendable} waiting to send`, body: 'They will send in a moment.' }
           : { icon: <IconCheck />, tone: 'bg-ok-100 text-ok-600', title: 'All up to date', body: status.lastSyncAt ? `Last synced ${relativeTime(status.lastSyncAt)}.` : 'This phone matches the shop.' };
 
   return (
@@ -139,6 +141,7 @@ const STATE_LABEL: Record<OutboxEntry['status'], { text: string; tone: 'neutral'
   rejected: { text: 'failed', tone: 'danger' },
 };
 function ItemState({ o }: { o: OutboxEntry }) {
+  if (isPutOff(o)) return <Badge tone="neutral">will send later</Badge>;
   const s = STATE_LABEL[o.status];
   return <Badge tone={s.tone}>{s.text}{o.status === 'pending' && o.attempts > 0 ? ` · tried ${o.attempts}×` : ''}</Badge>;
 }

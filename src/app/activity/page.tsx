@@ -188,8 +188,8 @@ function OnThisPhone({ unsent, discards, canViewCost, currency, timeZone }: { un
                     {e.notSentYet && <Badge tone="neutral">Note not sent to the shop yet</Badge>}
                     {e.items && e.items.length > 0 && (
                       <ul className="mt-1 w-full list-disc pl-5" data-testid="activity-discard-items">
-                        {e.items.map((i) => (
-                          <li key={i.id}>{[i.productName, i.qty != null ? `${formatQty(i.qty)}${i.unitName ? ` ${i.unitName}` : ''}` : undefined].filter(Boolean).join(' · ') || i.kind}</li>
+                        {e.items.map((i, n) => (
+                          <li key={n}>{[i.productName, i.qty != null ? `${formatQty(i.qty)}${i.unitName ? ` ${i.unitName}` : ''}` : undefined].filter(Boolean).join(' · ') || i.kind}</li>
                         ))}
                       </ul>
                     )}

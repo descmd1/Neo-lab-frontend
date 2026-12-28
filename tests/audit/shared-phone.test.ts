@@ -113,7 +113,7 @@ describe('sign-out keeps or discards unsent changes only by explicit choice', ()
     await recordStockIn({ product: g, unit: kg, qty: 10, costPerUnitMinor: 99_999, expiryDate: '2030-01-01' });
     setNetworkSim({ offline: false, latencyMs: 0 });
     // discard while signed in, so the audit record can be sent straight away
-    const record = await discardUnsent({ ofUserId: me.user.id });
+    const [record] = await discardUnsent({ ofUserId: me.user.id });
     expect(record).toMatchObject({ action: 'outbox.discard', byUserId: me.user.id, ofUserId: me.user.id, counts: { sale: 1, stock_in: 1 } });
     expect(record.items).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'sale', productName: g.name, qty: 2, unitName: 'cup' })]));
     expect(JSON.stringify(record)).not.toMatch(/cost|Minor|99999/i);
@@ -149,7 +149,7 @@ describe('sign-out keeps or discards unsent changes only by explicit choice', ()
     await signInAs('manager');
     setNetworkSim({ offline: false });
     // a manager CAN; an attendant can't (checked below via a second attendant-held change)
-    const rec = await discardUnsent({ ofUserId: amaka.user.id, ofUserName: 'Amaka' });
+    const [rec] = await discardUnsent({ ofUserId: amaka.user.id, ofUserName: 'Amaka' });
     expect(rec).toMatchObject({ byRole: 'manager', ofUserId: amaka.user.id, ofUserName: 'Amaka' });
     await syncNow();
     expect((await acct.server.auditRecords()).some((r) => r.id === rec.id)).toBe(true);
