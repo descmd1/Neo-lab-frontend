@@ -5,7 +5,7 @@ import {
   ApiError, NetworkError, RateLimitedError, SessionExpiredError,
   type AcceptInviteInput, type AuditPage, type AuditQuery, type CreateStaffInput, type ActivityPage, type ActivityQuery, type Alert, type ApiErrorDetail, type BulkCreateResult, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
   type CostHistoryPoint, type CsvExportKind, type CurrencyCode, type Mutation, type PullResponse, type PushEventsRequest,
-  type ProductWithUnits, type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type RegisterInput, type ReportQuery,
+  type ProductWithUnits, type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type GoogleRegisterInput, type RegisterInput, type ReportQuery,
   type ReportSummary, type Role, type Session, type StaffInvite, type StaffMember, type StaffUpdate,
   type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus,
 } from './contract';
@@ -284,6 +284,12 @@ export class HttpApiClient implements ApiClient {
     const body: Record<string, unknown> = { ...rest };
     if (registrationCode?.trim()) body.registrationCode = registrationCode.trim();
     return this.complete(await this.tokens('/auth/register', body));
+  }
+  async googleSignIn(idToken: string): Promise<Session> {
+    return this.complete(await this.tokens('/auth/google', { idToken }));
+  }
+  async googleRegister(input: GoogleRegisterInput): Promise<Session> {
+    return this.complete(await this.tokens('/auth/google/register', { ...input }));
   }
   async acceptInvite(input: AcceptInviteInput): Promise<Session> {
     const body: Record<string, unknown> = { code: input.code.trim(), displayName: input.displayName, password: input.password };

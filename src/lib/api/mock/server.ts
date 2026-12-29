@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type { ApiClient, ClientContext } from '../client';
 import {
   ApiError, NetworkError, SessionExpiredError, PRODUCTS_BULK_MAX,
-  type ActivityPage, type ActivityQuery, type AcceptInviteInput, type AuditQuery, type CreateStaffInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type RegisterInput, type StaffUpdate,
+  type ActivityPage, type ActivityQuery, type AcceptInviteInput, type AuditQuery, type CreateStaffInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type GoogleRegisterInput, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
   type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
   type BulkCreateResult, type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
@@ -782,6 +782,9 @@ export class MockApiClient implements ApiClient {
   // Same shapes as the real API (contract.ts "ACCOUNTS AND STAFF").
   login(identifier: string, password: string) { return this.net(async () => this.withShopReady(await this.auth.login(identifier, password))); }
   register(input: RegisterInput) { return this.net(async () => this.withShopReady(await this.auth.register(input))); }
+  /** The demo backend has no Google account to check a token against. */
+  googleSignIn(_idToken: string): Promise<Session> { return this.net(async () => { throw new ApiError(503, 'service_unavailable', 'Google sign-in is not available in the demo.'); }); }
+  googleRegister(_input: GoogleRegisterInput): Promise<Session> { return this.googleSignIn(''); }
   acceptInvite(input: AcceptInviteInput) { return this.net(async () => this.withShopReady(await this.auth.acceptInvite(input))); }
   resetPassword(code: string, newPassword: string) { return this.net(() => this.auth.resetPassword(code, newPassword)); }
   /** The mock keeps no server-side refresh state; logging out only needs the (simulated) network. */

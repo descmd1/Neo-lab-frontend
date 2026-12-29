@@ -16,6 +16,7 @@ import type {
   ReportSummary,
   Session,
   Role,
+  GoogleRegisterInput,
   RegisterInput,
   AcceptInviteInput,
   AuditPage,
@@ -46,6 +47,13 @@ export interface ApiClient {
   login(identifier: string, password: string): Promise<Session>;
   /** POST /auth/register (open sign-up, D-073: no code needed), then GET /me. */
   register(input: RegisterInput): Promise<Session>;
+  /**
+   * POST /auth/google (D-091) with a Google ID token, then GET /me. Throws ApiError 404 `not_found` when no
+   * account uses that Google email: offer googleRegister.
+   */
+  googleSignIn(idToken: string): Promise<Session>;
+  /** POST /auth/google/register (D-091): creates the business; the owner is named from Google. Then GET /me. */
+  googleRegister(input: GoogleRegisterInput): Promise<Session>;
   /** POST /auth/accept-invite, then GET /me. */
   acceptInvite(input: AcceptInviteInput): Promise<Session>;
   /** POST /auth/reset-password with a one-time code from an owner or manager. */

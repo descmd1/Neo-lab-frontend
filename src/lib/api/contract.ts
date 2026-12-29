@@ -396,6 +396,15 @@ export interface CostHistoryPoint {
 // server (readiness report §2 and §7). The mock backend implements the same shapes for demos and tests.
 
 /** POST /auth/register (invite-only: needs a registration code from the platform operator) */
+/** POST /auth/google/register (backend D-091): a business for a Google account that has none yet. */
+export interface GoogleRegisterInput {
+  /** The ID token (credential) from Google Identity Services. */
+  idToken: string;
+  businessName: string;
+  currency: CurrencyCode;
+  timezone: string;
+}
+
 export interface RegisterInput {
   /** Optional since backend D-073 (open sign-up). Codes issued by a platform operator still work. */
   registrationCode?: string;
