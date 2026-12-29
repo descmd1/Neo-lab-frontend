@@ -6,6 +6,7 @@ import { ApiError, NetworkError, type CurrencyCode, type Session } from '@/lib/a
 import { registrationErrorMessage, toInternationalPhone } from '@/lib/domain/auth';
 import { Button, Card, cx, Field, inputCls } from './ui';
 import { IconCheck } from './icons';
+import { GoogleButton } from './GoogleButton';
 
 /**
  * Signing in sets up the phone's data (src/lib/auth/account.ts: database, sync). It is loaded when the person signs
@@ -102,9 +103,9 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           ))}
         </div>
         <Card className="lg:p-7">
-          {mode === 'signin' && <SignIn />}
+          {mode === 'signin' && <WithGoogle text="continue_with"><SignIn /></WithGoogle>}
           {mode === 'join' && <Join />}
-          {mode === 'register' && <Register />}
+          {mode === 'register' && <WithGoogle text="signup_with"><Register /></WithGoogle>}
         </Card>
         {Demo && <Demo />}
       </main>
@@ -187,6 +188,84 @@ function SignInForm({ onForgot, notice }: { onForgot: () => void; notice: string
   );
 }
 
+/**
+ * "Continue with Google" above the email form (backend D-091). Google proves the email; an account with it
+ * is signed in (owner, admin or staff). When none exists, the person names their business and it is created
+ * with them as Owner. The Google token is kept in memory only while that short form is open.
+ */
+function WithGoogle({ text, children }: { text: 'continue_with' | 'signup_with'; children: ReactNode }) {
+  const [token, setToken] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const onCredential = async (idToken: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await signIn(await api().googleSignIn(idToken));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setToken(idToken);
+      else setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (token) return <GoogleFinish idToken={token} onCancel={() => setToken(null)} />;
+  return (
+    <div className="space-y-4">
+      <GoogleButton text={text} onCredential={(t) => void onCredential(t)} disabled={busy} divider />
+      {busy && <p className="text-center text-sm text-ink-soft" role="status">Signing in with Google…</p>}
+      {error && <p className="rounded-xl bg-danger-100 px-3 py-2 text-sm font-medium text-danger-600" role="alert" data-testid="google-error">{error}</p>}
+      {children}
+    </div>
+  );
+}
+
+function GoogleFinish({ idToken, onCancel }: { idToken: string; onCancel: () => void }) {
+  const [businessName, setBusiness] = useState('');
+  const [currency, setCurrency] = useState<CurrencyCode>('NGN');
+  const [timezone, setZone] = useState(guessZone());
+  const { busy, error, run } = useSubmit(async () => {
+    await signIn(await api().googleRegister({ idToken, businessName: businessName.trim(), currency, timezone }));
+  }, (e) => (e instanceof ApiError && e.status === 401 ? 'Your Google sign-in has expired. Go back and continue with Google again.' : registrationErrorMessage(e)));
+  return (
+    <Form onSubmit={run} submit="Create my shop" busy={busy} error={error}>
+      <div>
+        <p className="font-semibold">Almost there</p>
+        <p className="text-sm text-ink-soft">No shop uses this Google account yet. Name your business to create it; you will be its owner.</p>
+      </div>
+      <Field label="Business name">
+        <input className={inputCls} value={businessName} onChange={(e) => setBusiness(e.target.value)} required autoFocus data-testid="google-business" />
+      </Field>
+      <CurrencyAndZone currency={currency} setCurrency={setCurrency} timezone={timezone} setZone={setZone} />
+      <button type="button" className="text-sm font-semibold text-brand-700" onClick={onCancel}>Back</button>
+    </Form>
+  );
+}
+
+function guessZone(): string {
+  try {
+    const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return ZONES.includes(z) ? z : 'Africa/Lagos';
+  } catch { return 'Africa/Lagos'; }
+}
+
+function CurrencyAndZone({ currency, setCurrency, timezone, setZone }: { currency: CurrencyCode; setCurrency: (c: CurrencyCode) => void; timezone: string; setZone: (z: string) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Field label="Currency" hint="Cannot change once you have stock.">
+        <select className={inputCls} data-testid="register-currency" value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)}>
+          {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </Field>
+      <Field label="Time zone">
+        <select className={inputCls} value={timezone} onChange={(e) => setZone(e.target.value)}>
+          {ZONES.map((z) => <option key={z} value={z}>{z}</option>)}
+        </select>
+      </Field>
+    </div>
+  );
+}
+
 function Join() {
   const [code, setCode] = useState('');
   const [displayName, setName] = useState('');
@@ -218,10 +297,9 @@ function Join() {
 }
 
 function Register() {
-  const guessZone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'Africa/Lagos'; } })();
   const [businessName, setBusiness] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode>('NGN');
-  const [timezone, setZone] = useState(ZONES.includes(guessZone) ? guessZone : 'Africa/Lagos');
+  const [timezone, setZone] = useState(guessZone());
   const [ownerName, setOwner] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -235,18 +313,7 @@ function Register() {
       <Field label="Business name">
         <input className={inputCls} value={businessName} onChange={(e) => setBusiness(e.target.value)} required data-testid="register-business" />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Currency" hint="Cannot change once you have stock.">
-          <select className={inputCls} data-testid="register-currency" value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)}>
-            {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </Field>
-        <Field label="Time zone">
-          <select className={inputCls} value={timezone} onChange={(e) => setZone(e.target.value)}>
-            {ZONES.map((z) => <option key={z} value={z}>{z}</option>)}
-          </select>
-        </Field>
-      </div>
+      <CurrencyAndZone currency={currency} setCurrency={setCurrency} timezone={timezone} setZone={setZone} />
       <Field label="Your name">
         <input className={inputCls} value={ownerName} onChange={(e) => setOwner(e.target.value)} required autoComplete="name" data-testid="register-owner" />
       </Field>
