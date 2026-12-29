@@ -1,6 +1,6 @@
 import type { CurrencyCode, ProductWithUnits, ReportSummary, SpoilageReason, StockEvent } from '../api/contract';
 import { addDays, daysBetween, localDate } from './dates';
-import { costOfAllocations, onHand, type ProjectionState, stockLevels } from './projection';
+import { costIsKnown, costOfAllocations, onHand, type ProjectionState, stockLevels } from './projection';
 import { baseUnit, round4 } from './units';
 
 /**
@@ -28,6 +28,9 @@ export function buildReport(args: {
   let salesMinor = 0;
   let salesCount = 0;
   let costOfSales = 0;
+  // profit covers only the sales whose cost is known, as on the real server
+  let costedSales = 0;
+  let costedCount = 0;
   let waste = 0;
   const perProduct = new Map<string, { qty: number; sales: number }>();
   const wasteByReason = new Map<SpoilageReason, { valueMinor: number; count: number }>();
@@ -37,7 +40,12 @@ export function buildReport(args: {
     if (e.type === 'sale' && !state.voidedSales.has(e.id)) {
       salesMinor += e.payload.totalMinor;
       salesCount += 1;
-      costOfSales += costOfAllocations(state.allocations.get(e.id));
+      const allocs = state.allocations.get(e.id);
+      if (costIsKnown(allocs)) {
+        costOfSales += costOfAllocations(allocs);
+        costedSales += e.payload.totalMinor;
+        costedCount += 1;
+      }
       const d = localDate(new Date(e.occurredAt));
       daily.set(d, (daily.get(d) ?? 0) + e.payload.totalMinor);
       const pp = perProduct.get(e.productId) ?? { qty: 0, sales: 0 };
@@ -75,7 +83,8 @@ export function buildReport(args: {
 
   const liveIds = new Set(live.map((p) => p.id));
   const stockValue = stockLevels(state).filter((l) => liveIds.has(l.productId)).reduce((t, l) => t + (l.valueMinor ?? 0), 0);
-  const gross = salesMinor - costOfSales;
+  const gross = costedSales - costOfSales;
+  const marginBps = costedSales ? Math.round((gross / costedSales) * 1000) * 10 : null;
 
   return {
     from,
@@ -84,8 +93,9 @@ export function buildReport(args: {
     salesMinor,
     salesCount,
     costOfSalesMinor: costOfSales,
-    grossProfitMinor: gross,
-    marginPct: salesMinor ? Math.round((gross / salesMinor) * 1000) / 10 : 0,
+    ...(costedCount || !salesCount ? { grossProfitMinor: gross } : {}),
+    ...(marginBps == null ? {} : { marginPct: marginBps / 100 }),
+    margin: { salesCount, costedSalesCount: costedCount, grossMarginMinor: gross, grossMarginBps: marginBps, coverageBps: salesMinor ? Math.floor((costedSales / salesMinor) * 10_000) : null },
     wasteValueMinor: waste,
     stockValueMinor: stockValue,
     daily: [...daily.entries()].map(([date, v]) => ({ date, salesMinor: v })),

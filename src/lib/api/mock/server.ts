@@ -4,7 +4,7 @@ import {
   ApiError, NetworkError, SessionExpiredError, PRODUCTS_BULK_MAX,
   type ActivityPage, type ActivityQuery, type AcceptInviteInput, type AuditQuery, type CreateStaffInput, type Business, type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus, type DeviceAuditRecord, type GoogleRegisterInput, type RegisterInput, type StaffUpdate,
   type PushSubscriptionRequest, type PushUnsubscribeRequest,
-  type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind,
+  type Alert, type Batch, type Conflict, type ConflictResolution, type CostHistoryPoint, type CsvExportKind, type ExpiredStockApproval,
   type BulkCreateResult, type Mutation, type ProductWithUnits, type PullResponse, type PurchaseOrder, type PushEventsRequest,
   type PushEventsResponse, type ReportQuery, type ReportSummary, type Role, type Session, type StockEvent,
   type StockLevel, type Supplier, type CountReviewLine, type CountStaleReason, type CountEvent,
@@ -48,6 +48,8 @@ interface ServerMeta {
   countReviews?: CountReview[];
   /** FE-18: queued changes, conflict resolutions and returned counts, with their actor and time (GET /activity) */
   activityLog?: ActivityLogItem[];
+  /** expired batches an owner or manager allowed to be sold */
+  expiredApprovals?: ExpiredStockApproval[];
 }
 
 /**
@@ -491,13 +493,40 @@ export class MockServer {
       c.status = 'resolved';
       c.resolution = r.action === 'accept' ? 'accepted' : r.action === 'adjust' ? 'adjusted' : 'voided';
       this.touch(`c:${c.id}`);
-      const what = { negative_stock: 'a sale with no stock left', product_deleted: 'a change to a deleted product', out_of_order: 'a change dated before a count' }[c.kind] ?? 'a stock problem';
+      const what = { negative_stock: 'a sale with no stock left', product_deleted: 'a change to a deleted product', out_of_order: 'a change dated before a count', clock_suspect: 'a change with an odd date', unit_mismatch: 'a change with the wrong unit size', expired_stock: 'a sale of expired stock' }[c.kind] ?? 'a stock problem';
       this.logActivity({
         id: `resolve:${c.id}`, businessId: this.business.id, at: new Date().toISOString(), kind: 'conflict.resolve', userId, productId: c.productId,
         summary: `Sorted out ${what}: ${c.resolution}`,
       });
       await this.save();
       return c;
+    });
+  }
+
+  // ---------------- expired stock ----------------
+
+  async batches(productId: string, role: Role): Promise<Batch[]> {
+    await this.loadForRead();
+    if (!this.meta!.products.some((p) => p.id === productId)) throw new ApiError(404, 'not_found', 'Product not found');
+    const mine = allBatches(this.state!).filter((b) => b.productId === productId);
+    return role === 'attendant' ? mine.map(({ costPerBaseMinor: _c, ...b }) => b) : mine;
+  }
+
+  /** The demo's stock rules do not hold back expired stock, so here an approval is only checked and recorded. */
+  async approveExpired(productId: string, batchId: string, note: string | undefined, userId: string, role: Role): Promise<ExpiredStockApproval> {
+    if (role === 'attendant') throw new ApiError(403, 'forbidden', 'Only the owner or a manager can allow expired stock to be sold.');
+    return this.exclusive(async () => {
+      await this.load();
+      const list = (this.meta!.expiredApprovals ??= []);
+      const before = list.find((a) => a.batchId === batchId && a.productId === productId);
+      if (before) return before;
+      const b = allBatches(this.state!).find((x) => x.id === batchId && x.productId === productId);
+      if (!b) throw new ApiError(404, 'not_found', 'None of this delivery is left.');
+      if (!b.expiryDate || b.expiryDate >= localDate()) throw new ApiError(409, 'conflict', 'This delivery has not expired.');
+      const a: ExpiredStockApproval = { id: uuid(), productId, batchId, expiryDate: b.expiryDate, qtyRemainingBase: String(b.qtyRemainingBase), note, approvedByUserId: userId, approvedAt: new Date().toISOString() };
+      list.push(a);
+      await this.save();
+      return a;
     });
   }
 
@@ -829,6 +858,8 @@ export class MockApiClient implements ApiClient {
     });
   }
   resolveConflict(id: string, r: ConflictResolution) { return this.net(async () => { const { u, server } = await this.who(); return server.resolveConflict(id, r, u.id, u.role); }); }
+  listBatches(productId: string) { return this.net(async () => { const { u, server } = await this.who(); return server.batches(productId, u.role); }); }
+  approveExpiredBatch(productId: string, batchId: string, note?: string) { return this.net(async () => { const { u, server } = await this.who(); return server.approveExpired(productId, batchId, note, u.id, u.role); }); }
   listCatalogueTemplates() { return this.net(async () => catalogueTemplates()); }
   listAlerts() { return this.net(async () => { const { server } = await this.who(); return server.alerts(); }); }
   subscribePush(req: PushSubscriptionRequest) { return this.net(async () => { const { u } = await this.who(); return this.auth.subscribePush(u, req); }); }

@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { Badge, Button, Card, Chip, cx, EmptyState, PageHeader, Skeleton, Stat, useToast } from '@/components/ui';
 import { IconDownload } from '@/components/icons';
 import { addDays, localDate, relativeTime, weekStart } from '@/lib/domain/dates';
+import { reportFigures, type ReportFigures } from '@/lib/domain/report-figures';
 import { formatMoney } from '@/lib/domain/money';
 import { formatQty } from '@/lib/domain/units';
 import { kvGet, kvSet } from '@/lib/db/local-db';
@@ -80,6 +81,8 @@ function Reports() {
   };
 
   const r = report;
+  const f = r && reportFigures(r);
+  const money = (minor?: number) => (minor == null ? '–' : formatMoney(minor, currency, { compact: true }));
   const maxDay = Math.max(1, ...(r?.daily.map((d) => d.salesMinor) ?? [1]));
   const maxWaste = Math.max(1, ...(r?.wasteByReason.map((w) => w.valueMinor) ?? [1]));
 
@@ -94,15 +97,15 @@ function Reports() {
 
       {loading && !r ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div>
-      ) : !r ? (
+      ) : !r || !f ? (
         <EmptyState title="No figures yet" body="Reports need internet the first time. Connect and try again." action={<Button variant="secondary" onClick={load}>Try again</Button>} />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" data-testid="report-stats">
             <Stat label="Sales" value={formatMoney(r.salesMinor, currency, { compact: true })} sub={`${r.salesCount} sales`} />
-            <Stat label="Profit on goods sold" value={formatMoney(r.grossProfitMinor ?? 0, currency, { compact: true })} sub={`${r.marginPct ?? 0}% of sales · before rent & bills`} />
-            <Stat label="Thrown away" value={formatMoney(r.wasteValueMinor ?? 0, currency, { compact: true })} tone={(r.wasteValueMinor ?? 0) > 0 ? 'danger' : undefined} sub="spoiled, damaged, expired — at cost" />
-            <Stat label="Stock on shelves" value={formatMoney(r.stockValueMinor ?? 0, currency, { compact: true })} sub="what it cost you" />
+            <Stat label="Profit on goods sold" value={money(f.profitMinor)} sub={profitNote(f)} />
+            <Stat label="Thrown away" value={money(r.wasteValueMinor)} tone={(r.wasteValueMinor ?? 0) > 0 ? 'danger' : undefined} sub="spoiled, damaged, expired — at cost" />
+            <Stat label="Stock on shelves" value={money(f.stockMinor)} sub={f.stockPartly ? 'what it cost you · some stock has no cost recorded, so it is left out' : 'what it cost you'} />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
@@ -189,6 +192,12 @@ function Reports() {
       )}
     </div>
   );
+}
+
+function profitNote(f: ReportFigures): string {
+  if (f.profitMinor == null) return 'Not known: no cost is recorded for what you sold. Add the cost when you record a delivery.';
+  if (f.profitCoversPct != null) return `${f.profitPct != null ? `${f.profitPct}% · ` : ''}covers ${f.profitCoversPct}% of your sales, the rest have no cost recorded`;
+  return f.profitPct != null ? `${f.profitPct}% of sales · before rent & bills` : 'before rent & bills';
 }
 
 function fmtDate(d: string) {

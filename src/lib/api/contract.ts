@@ -123,6 +123,19 @@ export interface Batch {
   supplierId?: UUID;
 }
 
+/** POST /stock/:productId/batches/:batchId/approve-expired: an owner or admin allowed an expired batch to be sold. */
+export interface ExpiredStockApproval {
+  id: UUID;
+  productId: UUID;
+  batchId: UUID;
+  expiryDate: ISODate;
+  /** what was left when it was approved (a decimal string, backend D-055) */
+  qtyRemainingBase: string;
+  note?: string;
+  approvedByUserId: UUID;
+  approvedAt: ISODateTime;
+}
+
 export interface StockLevel {
   productId: UUID;
   qtyOnHandBase: number;
@@ -269,7 +282,7 @@ export interface BulkCreateResult {
 
 // ---------- Sync pull (BE-12) / conflicts (BE-13) ----------
 
-export type ConflictKind = 'negative_stock' | 'product_deleted' | 'out_of_order';
+export type ConflictKind = 'negative_stock' | 'product_deleted' | 'out_of_order' | 'clock_suspect' | 'unit_mismatch' | 'expired_stock';
 
 export interface Conflict {
   id: UUID;
@@ -335,13 +348,28 @@ export interface ReportSummary {
   currency: CurrencyCode;
   salesMinor: number;
   salesCount: number;
-  /** cost of what was sold — owner/manager only */
+  /*
+   * Cost figures: owner/manager only, and absent when not known. Absent is not zero (src/lib/domain/report-figures.ts).
+   */
+  /** cost of the sales whose cost is known */
   costOfSalesMinor?: number;
-  /** salesMinor - costOfSalesMinor — owner/manager only */
+  /** profit on the sales whose cost is known; absent when there were sales but none has a known cost */
   grossProfitMinor?: number;
+  /** a percentage of the sales whose cost is known */
   marginPct?: number;
   wasteValueMinor?: number;
   stockValueMinor?: number;
+  /** how much of the sales the profit covers */
+  margin?: {
+    salesCount: number;
+    costedSalesCount: number;
+    grossMarginMinor: number;
+    grossMarginBps: number | null;
+    /** share of the sales value whose cost is known, in 1/100 of a percent; null when there were no sales */
+    coverageBps: number | null;
+  };
+  /** complete: false = some stock has no known cost and is not in the value */
+  stockValue?: { valueMinor: number; complete: boolean };
   daily: Array<{ date: ISODate; salesMinor: number }>;
   topSellers: ProductFigure[];
   slowMovers: ProductFigure[];

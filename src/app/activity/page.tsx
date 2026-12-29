@@ -11,6 +11,7 @@ import { localActivity, type DiscardActivityEntry, type LocalActivityEntry } fro
 import { describeKinds } from '@/components/SharedPhone';
 import { Badge, Button, Card, EmptyState, Field, inputCls, PageHeader, Skeleton } from '@/components/ui';
 import { db } from '@/lib/db/local-db';
+import { FEATURES } from '@/lib/features';
 import { useCan, useLive, useLocalView, useOnline, useSession } from '@/lib/hooks';
 
 /**
@@ -24,6 +25,8 @@ import { useCan, useLive, useLocalView, useOnline, useSession } from '@/lib/hook
  */
 export default function ActivityPage() {
   const s = useSession();
+  // Reachable only by typing the address or from an old bookmark.
+  if (!FEATURES.activity) return <><PageHeader title="Activity" back="/more/" /><EmptyState title="Not available yet" body="This screen is not ready for your shop yet." /></>;
   // A change of person, shop or role (the FE-10.2 boundary) starts from nothing: no entries, filters or names carried over.
   return <ActivityScreen key={s ? `${s.user.id}:${s.business.id}:${s.user.role}` : 'none'} />;
 }
