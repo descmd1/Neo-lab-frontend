@@ -10,6 +10,7 @@ import {
 import { Badge, Button, Card, Chip, ConfirmSheet, Field, inputCls, Sheet, Skeleton, cx } from '@/components/ui';
 import { QrCode } from '@/components/operator/QrCode';
 import { ListSkeleton } from '@/components/PageSkeleton';
+import { APP_NAME, BrandMark } from '@/components/Brand';
 
 /**
  * Platform Operator area (backend D-070 to D-072). Its own screens, outside the business app: no
@@ -46,10 +47,10 @@ export default function OperatorPage() {
     <div className="min-h-dvh bg-surface">
       <header className="border-b border-line bg-ink text-white">
         <div className={cx('mx-auto flex items-center gap-3 px-5 py-3', wide ? 'max-w-5xl' : 'max-w-md')}>
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-accent-400 font-black text-ink">S</span>
+          <BrandMark size={36} />
           <div className="min-w-0 flex-1">
             <p className="font-bold leading-tight">Platform operator</p>
-            <p className="text-xs text-white/60">Stock · staff only</p>
+            <p className="text-xs text-white/60">{APP_NAME} · staff only</p>
           </div>
         </div>
       </header>

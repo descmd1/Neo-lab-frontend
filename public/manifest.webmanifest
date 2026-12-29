@@ -1,6 +1,6 @@
 {
-  "name": "Stock — Afro food inventory",
-  "short_name": "Stock",
+  "name": "Neo Inventory",
+  "short_name": "Neo Inventory",
   "description": "Know what you have, what is expiring and what to reorder.",
   "start_url": "/",
   "scope": "/",
@@ -9,6 +9,7 @@
   "background_color": "#fffdf8",
   "theme_color": "#114d2e",
   "icons": [
+    { "src": "/neo-inventory-app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
