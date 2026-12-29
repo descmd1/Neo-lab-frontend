@@ -6,7 +6,7 @@ import { demoSession, MockApiClient, MockServer } from '@/lib/api/mock/server';
 import { setApi } from '@/lib/api';
 import {
   __setRefreshStoreForTests, __simulateRestartForTests, can, getAuthState, getSession, HttpOnlyCookieStore,
-  LocalStorageRefreshStore, markSessionExpired, setSession,
+  LocalStorageRefreshStore, getAccessToken, markSessionExpired, setSession,
 } from '@/lib/auth/session';
 import { createRenewer } from '@/lib/auth/renewal';
 import { LocalDb, setDb, db } from '@/lib/db/local-db';
@@ -68,6 +68,31 @@ const client = () => new HttpApiClient('https://api.test', { renewRetryDelaysMs:
 const authOf = (init: { headers: Record<string, string> }) => init.headers.Authorization;
 
 describe('token renewal is single-flight and bounded (DEF-023)', () => {
+  it('waits 60 seconds for a slow renewal: an answer after 59 is used, and the token is sent once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const slow = (ms: number): Route => (init) => new Promise((resolve, reject) => {
+        const t = setTimeout(() => resolve(json(200, tokens('late-token', 'refresh-2'))), ms);
+        init.signal!.addEventListener('abort', () => { clearTimeout(t); reject(new Error('aborted')); });
+      });
+      setSession(session('old-token'));
+      routes['/auth/refresh'] = slow(59_000);
+      const renewed = client().refresh();
+      await vi.advanceTimersByTimeAsync(59_000);
+      await renewed;
+      expect(count('/auth/refresh')).toBe(1);
+      expect(getAccessToken()).toBe('late-token');
+
+      // It is still bounded: with no answer at all the app gives up, and the person stays signed in.
+      routes['/auth/refresh'] = slow(600_000);
+      const never = new HttpApiClient('https://api.test', { renewRetryDelaysMs: [] }).refresh();
+      const gaveUp = expect(never).rejects.toBeInstanceOf(NetworkError);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await gaveUp;
+      expect(getAuthState()).not.toBe('expired');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('AUD-AUTH-01 five parallel requests that get 401 share exactly one renewal', async () => {
     setSession(session('old-token'));
     routes['/alerts'] = (init) => (authOf(init) === 'Bearer new-token' ? json(200, []) : json(401, { code: 'unauthorized', message: 'expired' }));
