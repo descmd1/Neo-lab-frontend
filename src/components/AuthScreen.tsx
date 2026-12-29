@@ -7,6 +7,7 @@ import { registrationErrorMessage, toInternationalPhone } from '@/lib/domain/aut
 import { Button, Card, cx, Field, inputCls } from './ui';
 import { IconCheck } from './icons';
 import { GoogleButton } from './GoogleButton';
+import { BrandLogo } from './Brand';
 
 /**
  * Signing in sets up the phone's data (src/lib/auth/account.ts: database, sync). It is loaded when the person signs
@@ -58,9 +59,8 @@ export function AuthScreen({ mode }: { mode: Mode }) {
       <aside className="relative hidden overflow-hidden bg-brand-900 p-12 text-white lg:flex lg:flex-col">
         <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-700/60 blur-3xl" aria-hidden />
         <div className="absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-accent-500/20 blur-3xl" aria-hidden />
-        <div className="relative flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-accent-400 text-xl font-black text-brand-900">S</span>
-          <span className="text-xl font-bold">Stock</span>
+        <div className="relative">
+          <BrandLogo onDark height={44} />
         </div>
         <div className="relative mt-auto max-w-md">
           <h2 className="text-4xl font-bold leading-tight xl:text-5xl">Know your shop in five minutes a day.</h2>
@@ -80,7 +80,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
       {/* form */}
       <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-5 p-5 lg:max-w-lg lg:p-12">
         <div className="text-center lg:text-left">
-          <h1 className="text-2xl font-bold text-brand-700 lg:hidden">Stock</h1>
+          <h1 className="flex justify-center lg:hidden"><BrandLogo height={40} /></h1>
           <p className="hidden text-3xl font-bold text-ink lg:block">{mode === 'signin' ? 'Welcome back' : mode === 'join' ? 'Join your shop' : 'Create your business'}</p>
           <p className="mt-1 text-ink-soft">
             {mode === 'signin' ? 'Sign in to continue.' : mode === 'join' ? 'Use the invite code your owner or admin sent you.' : 'Set up your shop in a minute.'}

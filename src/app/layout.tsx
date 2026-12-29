@@ -4,11 +4,17 @@ import { CHUNK_RECOVERY_SCRIPT } from '@/lib/recovery/chunk-recovery';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Stock — Afro food inventory',
+  title: 'Neo Inventory — food shop inventory',
   description: 'Know what you have, what is expiring and what to reorder — in under 5 minutes a day.',
   manifest: '/manifest.webmanifest',
-  icons: { icon: '/icons/icon-192.png', apple: '/icons/icon-192.png' },
-  appleWebApp: { capable: true, title: 'Stock', statusBarStyle: 'default' },
+  icons: {
+    icon: [
+      { url: '/neo-inventory-app-icon.svg', type: 'image/svg+xml' },
+      { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' },
+    ],
+    apple: { url: '/icons/apple-touch-icon.png', sizes: '180x180' },
+  },
+  appleWebApp: { capable: true, title: 'Neo Inventory', statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {

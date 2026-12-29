@@ -23,6 +23,7 @@ import { roleLabel } from '@/lib/auth/roles';
 import { ClockSkewWarning } from './ClockSkewWarning';
 import { HeldChangesBanner, SignOutSheet } from './SharedPhone';
 import { markAppReady } from '@/lib/recovery/app-ready';
+import { APP_NAME, BrandMark } from './Brand';
 
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -167,10 +168,10 @@ function Sidebar() {
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-brand-900 text-white lg:flex" aria-label="Main navigation">
       <div className="flex items-center gap-3 px-5 pb-6 pt-6">
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent-400 text-lg font-black text-brand-900 shadow-lift">S</span>
+        <BrandMark size={40} className="shadow-lift" />
         <div className="min-w-0">
           <p className="truncate text-[15px] font-bold leading-tight">{session?.business.name}</p>
-          <p className="text-xs text-brand-100/70">Stock · inventory</p>
+          <p className="text-xs text-brand-100/70">{APP_NAME}</p>
         </div>
       </div>
 
