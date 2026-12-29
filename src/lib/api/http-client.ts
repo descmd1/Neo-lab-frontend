@@ -70,6 +70,12 @@ export const PENDING_ENDPOINTS = [
   'POST /products/bulk',
 ] as const;
 
+/**
+ * Longer than other calls. A slow server may still spend the refresh token after the app gives up on the answer, and
+ * sending a spent token again signs the phone out (backend REFRESH_TOKEN_LOST_RESPONSE.md, step 1).
+ */
+export const REFRESH_TIMEOUT_MS = 60_000;
+
 /** Prefix of the pull cursors this client stores (the backend's D-058 change cursor). */
 const CHANGE_CURSOR = 'change:';
 
@@ -259,7 +265,7 @@ export class HttpApiClient implements ApiClient {
     const store = getRefreshStore();
     const refreshToken = store.get();
     if (store.kind === 'storage' && !refreshToken) throw new ApiError(401, 'no_refresh_token', 'Not signed in on the server');
-    const res = await this.send('POST', '/auth/refresh', store.kind === 'storage' ? { refreshToken } : {}, { auth: false, withCookies: store.kind === 'cookie' }, null);
+    const res = await this.send('POST', '/auth/refresh', store.kind === 'storage' ? { refreshToken } : {}, { auth: false, withCookies: store.kind === 'cookie', timeoutMs: REFRESH_TIMEOUT_MS }, null);
     if (res.status === 429) throw new RateLimitedError(); // too many phones on this address: wait, stay signed in
     const t = await this.parse<TokensDto>(res, { auth: false });
     const p = getSession();
