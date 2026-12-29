@@ -8,7 +8,7 @@ import { signInDemo } from './helpers';
  * part of the signed-in app and are not visited.
  */
 const ROUTES = ['/', '/sale/', '/count/', '/delivery/', '/spoilage/', '/attention/', '/alerts/', '/products/', '/products/catalogue/',
-  '/products/edit/', '/units/', '/reports/', '/activity/', '/sync/', '/staff/', '/todo/', '/more/'];
+  '/products/edit/', '/units/', '/reports/', '/activity/', '/sync/', '/expired/', '/staff/', '/todo/', '/more/'];
 
 /** Words that only appear next to cost, value-at-cost or profit figures. */
 const COST_WORDS = /\b(cost|costs|profit|margin|stock value|value at cost|what (?:it|the goods) cost|paid)\b/i;

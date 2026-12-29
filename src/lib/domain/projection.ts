@@ -212,6 +212,11 @@ export function allBatches(s: ProjectionState): Batch[] {
   return [...s.products.values()].flatMap((p) => p.batches);
 }
 
+/** False when any part of what was taken has no recorded cost: the cost is then unknown, not zero. */
+export function costIsKnown(allocs: Allocation[] | undefined): boolean {
+  return !!allocs && allocs.every((a) => a.costPerBaseMinor != null);
+}
+
 export function costOfAllocations(allocs: Allocation[] | undefined): number {
   return Math.round((allocs ?? []).reduce((t, a) => t + a.qtyBase * (a.costPerBaseMinor ?? 0), 0));
 }

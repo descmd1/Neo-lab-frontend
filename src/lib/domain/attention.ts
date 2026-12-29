@@ -27,6 +27,13 @@ export function expiringBatches(products: ProductWithUnits[], batches: Batch[], 
     .sort((a, b) => a.daysLeft - b.daysLeft || a.product.name.localeCompare(b.product.name));
 }
 
+/** Batches of stock whose expiry date has passed, oldest first. */
+export function expiredBatches(batches: Batch[], today: string): Batch[] {
+  return batches
+    .filter((b) => b.expiryDate && b.expiryDate < today && b.qtyRemainingBase > 0)
+    .sort((a, b) => a.expiryDate!.localeCompare(b.expiryDate!));
+}
+
 export interface LowItem {
   product: ProductWithUnits;
   qtyBase: number;

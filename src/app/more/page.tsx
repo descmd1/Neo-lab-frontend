@@ -4,6 +4,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { loadDevTools } from '@/lib/api';
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { SignOutSheet } from '@/components/SharedPhone';
+import { FEATURES } from '@/lib/features';
 import { useAuthState, useCan, useSession } from '@/lib/hooks';
 import type { AuthState } from '@/lib/auth/session';
 import { roleLabel } from '@/lib/auth/roles';
@@ -48,8 +49,8 @@ export default function MorePage() {
       )}
       <Card className="p-0">
         <ul className="divide-y divide-line">
-          <li><Link className="block px-4 py-3 font-medium" href="/alerts/">Alerts &amp; notifications</Link></li>
-          <li><Link className="block px-4 py-3 font-medium" href="/activity/" data-testid="more-activity">Activity</Link></li>
+          <li><Link className="block px-4 py-3 font-medium" href="/alerts/">{FEATURES.pushNotifications ? 'Alerts & notifications' : 'Alerts'}</Link></li>
+          {FEATURES.activity && <li><Link className="block px-4 py-3 font-medium" href="/activity/" data-testid="more-activity">Activity</Link></li>}
           {canAudit && <li><Link className="block px-4 py-3 font-medium" href="/audit/" data-testid="more-audit">Audit log</Link></li>}
           <li><Link className="block px-4 py-3 font-medium" href="/sync/">Sync status</Link></li>
           <li><Link className="block px-4 py-3 font-medium" href="/products/">Products</Link></li>

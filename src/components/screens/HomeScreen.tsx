@@ -8,6 +8,7 @@ import { IconAlert, IconChevron, IconCount, IconSell, IconTrash, IconTruck } fro
 import { ProductThumb } from '@/components/ProductThumb';
 import { expiringBatches, lowStock } from '@/lib/domain/attention';
 import { expiryLabel, localDate } from '@/lib/domain/dates';
+import { stockValue } from '@/lib/domain/report-figures';
 import { formatMoney } from '@/lib/domain/money';
 import { formatInBestUnit } from '@/lib/domain/units';
 import { db } from '@/lib/db/local-db';
@@ -38,7 +39,7 @@ export default function HomePage() {
 
   const expiring = useMemo(() => (view ? expiringBatches(view.products, view.batches, today, 7) : []), [view, today]);
   const low = useMemo(() => (view ? lowStock(view.products, view.levels) : []), [view]);
-  const stockValue = useMemo(() => (view ? [...view.levels.values()].reduce((t, l) => t + (l.valueMinor ?? 0), 0) : 0), [view]);
+  const stock = useMemo(() => stockValue(view?.levels.values() ?? []), [view]);
   const urgent = expiring.filter((x) => x.daysLeft <= 3).length;
 
   const hour = new Date().getHours();
@@ -98,7 +99,7 @@ export default function HomePage() {
             <Stat label="Sold on this device" value={formatMoney(soldHereMinor, currency, { compact: true })} sub={`${soldHere.length} sale${soldHere.length === 1 ? '' : 's'} today`} />
           )}
           <Stat label="Products" value={view.products.length} sub={`${[...view.levels.values()].filter((l) => l.qtyOnHandBase > 0).length} in stock`} />
-          {canCost && <Stat label="Stock value" value={formatMoney(stockValue, currency, { compact: true })} sub="at cost price" />}
+          {canCost && <Stat label="Stock value" value={stock.valueMinor == null ? '–' : formatMoney(stock.valueMinor, currency, { compact: true })} sub={stock.partly ? 'at cost price · some have no cost recorded' : 'at cost price'} />}
           <Stat label="Expiring ≤ 3 days" value={urgent} tone={urgent ? 'danger' : undefined} sub={`${expiring.length} within a week`} />
           <Stat label="Running low" value={low.length} tone={low.length ? 'warn' : undefined} sub="at or below reorder level" />
         </section>

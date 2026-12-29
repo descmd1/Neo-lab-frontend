@@ -1,4 +1,5 @@
 import type {
+  Batch,
   BulkCreateResult,
   ActivityPage,
   ActivityQuery,
@@ -8,6 +9,7 @@ import type {
   ConflictResolution,
   CostHistoryPoint,
   CsvExportKind,
+  ExpiredStockApproval,
   Mutation,
   PullResponse,
   PushEventsRequest,
@@ -85,6 +87,12 @@ export interface ApiClient {
   applyMutation(mutationId: string, m: Mutation): Promise<BulkCreateResult | void>;
   pull(cursor: string | null): Promise<PullResponse>;
   resolveConflict(id: string, resolution: ConflictResolution): Promise<Conflict>;
+
+  // expired stock (needs a connection)
+  /** GET /stock/:productId/batches: what is left of each delivery of a product. */
+  listBatches(productId: string): Promise<Batch[]>;
+  /** POST /stock/:productId/batches/:batchId/approve-expired: owner/manager only. Repeating it changes nothing. */
+  approveExpiredBatch(productId: string, batchId: string, note?: string): Promise<ExpiredStockApproval>;
 
   // catalogue (FE-07 consumes)
   listCatalogueTemplates(): Promise<CatalogueTemplate[]>;

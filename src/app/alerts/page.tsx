@@ -6,6 +6,7 @@ import { loadAlerts, markAlertsRead, readAlertIds, savedAlerts, type AlertsResul
 import { relativeTime } from '@/lib/domain/dates';
 import { Badge, Button, Card, EmptyState, PageHeader, Skeleton } from '@/components/ui';
 import { NotificationSettings } from '@/components/NotificationSettings';
+import { FEATURES } from '@/lib/features';
 import { useCan, useOnline, useSession } from '@/lib/hooks';
 
 /**
@@ -61,7 +62,7 @@ export default function AlertsPage() {
         </>
       ))}
 
-      <NotificationSettings />
+      {FEATURES.pushNotifications && <NotificationSettings />}
     </div>
   );
 }

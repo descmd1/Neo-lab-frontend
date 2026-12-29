@@ -3,8 +3,8 @@ import { createRenewer, type Renewer } from '../auth/renewal';
 import { getAccessToken, getAuthState, getRefreshStore, getSession, markSessionExpired, setSession } from '../auth/session';
 import {
   ApiError, NetworkError, RateLimitedError, SessionExpiredError,
-  type AcceptInviteInput, type AuditPage, type AuditQuery, type CreateStaffInput, type ActivityPage, type ActivityQuery, type Alert, type ApiErrorDetail, type BulkCreateResult, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
-  type CostHistoryPoint, type CsvExportKind, type CurrencyCode, type Mutation, type PullResponse, type PushEventsRequest,
+  type AcceptInviteInput, type AuditPage, type AuditQuery, type CreateStaffInput, type ActivityPage, type ActivityQuery, type Alert, type ApiErrorDetail, type Batch, type BulkCreateResult, type Business, type CatalogueTemplate, type Conflict, type ConflictResolution,
+  type CostHistoryPoint, type CsvExportKind, type CurrencyCode, type ExpiredStockApproval, type Mutation, type PullResponse, type PushEventsRequest,
   type ProductWithUnits, type PushEventsResponse, type PushSubscriptionRequest, type PushUnsubscribeRequest, type GoogleRegisterInput, type RegisterInput, type ReportQuery,
   type ReportSummary, type Role, type Session, type StaffInvite, type StaffMember, type StaffUpdate,
   type CountConfirmRequest, type CountReturnRequest, type CountReview, type CountReviewStatus,
@@ -39,6 +39,8 @@ import {
  *  POST   /stock/counts/:id/confirm | /return  CountConfirmRequest | CountReturnRequest → CountReview      DEF-028
  *  (quantities in these routes are decimal strings, backend D-055; the DEF-028 routes are on backend `main` at
  *  404a45b and verified against a local controlled backend only, not on a deployed one)
+ *  GET    /stock/:productId/batches      → Batch[]
+ *  POST   /stock/:productId/batches/:batchId/approve-expired  { note? } → ExpiredStockApproval
  *  PUT    /suppliers/:id                   Supplier                                  (Idempotency-Key header)
  *  PUT    /purchase-orders/:id             PurchaseOrder                             (Idempotency-Key header)
  *  GET    /catalogue/templates             → CatalogueTemplate[]
@@ -379,6 +381,10 @@ export class HttpApiClient implements ApiClient {
   }
   resolveConflict(id: string, r: ConflictResolution) {
     return this.request<Conflict>('POST', `/sync/conflicts/${id}/resolve`, r);
+  }
+  listBatches(productId: string) { return this.request<Batch[]>('GET', `/stock/${encodeURIComponent(productId)}/batches`); }
+  approveExpiredBatch(productId: string, batchId: string, note?: string) {
+    return this.request<ExpiredStockApproval>('POST', `/stock/${encodeURIComponent(productId)}/batches/${encodeURIComponent(batchId)}/approve-expired`, note ? { note } : {});
   }
   listCatalogueTemplates() { return this.request<CatalogueTemplate[]>('GET', '/catalogue/templates'); }
   listAlerts() { return this.request<Alert[]>('GET', '/alerts'); }

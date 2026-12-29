@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { Badge, Button, Card, ConfirmSheet, cx, EmptyState, PageHeader, useToast } from '@/components/ui';
 import { IconAlert, IconCheck, IconCloudOff, IconSync } from '@/components/icons';
 import { db, type OutboxEntry } from '@/lib/db/local-db';
+import { conflictTitle } from '@/lib/domain/conflicts';
 import { relativeTime } from '@/lib/domain/dates';
 import { formatQty } from '@/lib/domain/units';
 import { useCan, useLive, useLocalView, useOnline, useSession, useSyncStatus, useTick } from '@/lib/hooks';
@@ -90,12 +91,6 @@ export default function SyncPage() {
   );
 }
 
-const KIND_TITLE: Record<Conflict['kind'], string> = {
-  negative_stock: 'Sold more than we had',
-  product_deleted: 'Sale for a deleted product',
-  out_of_order: 'Changes arrived out of order',
-};
-
 function ConflictCard({ c, productName, canFix, baseUnit, onHand }: { c: Conflict; productName?: string; canFix: boolean; baseUnit?: string; onHand?: number }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -114,7 +109,7 @@ function ConflictCard({ c, productName, canFix, baseUnit, onHand }: { c: Conflic
       <div className="flex items-start gap-2">
         <IconAlert width={20} height={20} className="mt-0.5 shrink-0 text-danger-600" />
         <div className="flex-1">
-          <p className="font-bold">{KIND_TITLE[c.kind]}{productName ? ` · ${productName}` : ''}</p>
+          <p className="font-bold">{conflictTitle(c.kind)}{productName ? ` · ${productName}` : ''}</p>
           <p className="mt-0.5 text-sm text-ink-soft">{c.message}</p>
           {onHand != null && <p className="mt-1 text-sm">Stock now shows <b className={onHand < 0 ? 'text-danger-600' : ''}>{formatQty(onHand)} {baseUnit}</b>.</p>}
           <p className="mt-1 text-xs text-ink-faint">Found {relativeTime(c.detectedAt)}</p>
@@ -122,7 +117,11 @@ function ConflictCard({ c, productName, canFix, baseUnit, onHand }: { c: Conflic
       </div>
       {canFix ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          {c.kind === 'negative_stock' && (
+          {c.kind === 'expired_stock' && <>
+            <Link href={`/expired/?product=${c.productId}`}><Button size="sm" disabled={busy} data-testid="conflict-expired">See the expired stock</Button></Link>
+            <Link href={`/spoilage/?product=${c.productId}&reason=expired`}><Button size="sm" variant="secondary" disabled={busy}>Throw it away</Button></Link>
+          </>}
+          {(c.kind === 'negative_stock' || c.kind === 'unit_mismatch') && (
             <Link href={`/count/?product=${c.productId}`}><Button size="sm" disabled={busy}>Count it now</Button></Link>
           )}
           {c.kind === 'negative_stock' && c.eventId && <Button size="sm" variant="secondary" disabled={busy} onClick={() => resolve({ action: 'void' })}>Cancel that sale</Button>}
