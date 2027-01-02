@@ -91,7 +91,7 @@ function Step({ title, sub, children }: { title: string; sub?: ReactNode; childr
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold">{title}</h1>
+        <h1 className="text-heading">{title}</h1>
         {sub && <p className="mt-1 text-ink-soft">{sub}</p>}
       </div>
       {children}
@@ -349,7 +349,7 @@ function Dashboard({ onNotice }: { onNotice: (t: string | null) => void }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold">Registration invitations</h1>
+          <h1 className="text-heading">Registration invitations</h1>
           <p className="mt-1 text-sm text-ink-soft">
             {me ? <>Signed in as <strong>{me.displayName}</strong> ({me.handle})</> : 'Signed in'}
             {session?.idleExpiresAt && <> · signs out after 15 minutes idle (now {fmtTime(session.idleExpiresAt)})</>}
