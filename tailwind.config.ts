@@ -15,9 +15,10 @@ const config: Config = {
         ok: { 100: '#dcf3e4', 600: '#1d7a43' },
         warn: { 100: '#fdecc8', 600: '#8f5300' }, // FE-02.1 (DEF-013): was #a35f00, 4.29:1 on warn-100
         danger: { 100: '#fbe0da', 600: '#b5341c' },
-        ink: { DEFAULT: '#1d1a16', soft: '#5b544a', faint: '#6f685e' }, // FE-02.1 (DEF-013): faint was #8d857a, 3.23–3.64:1
-        line: '#e7e1d6',
-        surface: { DEFAULT: '#fffdf8', sunk: '#f6f1e7' },
+        // Cool neutrals: light grey page, white cards, faint borders. Every text pair stays >= 4.5:1 (tests/contrast.test.ts).
+        ink: { DEFAULT: '#17191a', soft: '#535a55', faint: '#646b66' },
+        line: '#e6e9e6',
+        surface: { DEFAULT: '#f6f7f6', sunk: '#eef0ee' },
       },
       fontFamily: {
         // Geist, self-hosted by next/font (src/app/layout.tsx) and precached by the service worker, so it
@@ -32,11 +33,17 @@ const config: Config = {
       },
       minHeight: { tap: '48px' },
       minWidth: { tap: '48px' },
-      borderRadius: { xl2: '1.25rem' },
+      borderRadius: { xl2: '1rem' },
       boxShadow: {
-        card: '0 1px 2px rgba(29,26,22,0.04), 0 1px 3px rgba(29,26,22,0.05)',
-        lift: '0 10px 30px -12px rgba(17,77,46,0.25), 0 4px 10px -4px rgba(29,26,22,0.08)',
+        // Barely there: cards are separated by their border, not by shadow.
+        card: '0 1px 2px rgba(17,24,20,0.04)',
+        lift: '0 12px 32px -16px rgba(17,24,20,0.22), 0 2px 6px -2px rgba(17,24,20,0.06)',
       },
+      transitionTimingFunction: { smooth: 'cubic-bezier(0.2, 0, 0, 1)' },
+      keyframes: {
+        enter: { from: { opacity: '0', transform: 'translateY(4px)' }, to: { opacity: '1', transform: 'none' } },
+      },
+      animation: { enter: 'enter 220ms cubic-bezier(0.2, 0, 0, 1) both' },
     },
   },
   plugins: [],
