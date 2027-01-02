@@ -73,6 +73,7 @@ function isActive(path: string | null, href: string): boolean {
  */
 export default function SignedInShell({ children }: { children: ReactNode }) {
   const session = useSession()!;
+  const path = usePathname();
   const who = `${session.user.id}:${session.business.id}:${session.user.role}`;
   /** "<user>:<business>:<role>" whose cached data is confirmed on this phone (FE-10.2). */
   const [dataFor, setDataFor] = useState<string | null>(null);
@@ -106,14 +107,15 @@ export default function SignedInShell({ children }: { children: ReactNode }) {
   return (
     <>
       <Sidebar />
-      <div className="flex min-h-dvh flex-col lg:pl-64">
+      <div className="flex min-h-dvh flex-col lg:pl-72">
         <MobileTopBar />
         <DesktopTopBar />
         <SessionExpiredBanner />
         <ClockSkewWarning compact />
         <HeldChangesBanner />
         <main className="flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-16 lg:pt-8 xl:px-10">
-          <div className="mx-auto w-full max-w-2xl lg:max-w-[1440px]">{children}</div>
+          {/* each screen eases in when you move to it */}
+          <div key={path} className="mx-auto w-full max-w-2xl animate-enter lg:max-w-[1440px]">{children}</div>
         </main>
         <BottomNav />
       </div>
@@ -126,9 +128,9 @@ export function SkeletonFrame() {
   return (
     <>
       <Sidebar />
-      <div className="flex min-h-dvh flex-col lg:pl-64">
+      <div className="flex min-h-dvh flex-col lg:pl-72">
         <div className="sticky top-0 z-30 h-[60px] bg-brand-700 lg:hidden" aria-hidden />
-        <div className="sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line bg-surface-sunk/70 px-8 lg:flex xl:px-10" aria-hidden>
+        <div className="sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line/70 bg-surface/80 px-8 lg:flex xl:px-10" aria-hidden>
           <div className="h-11 w-full max-w-md animate-pulse rounded-xl bg-white/80" />
           <div className="flex-1" />
           <div className="h-11 w-11 animate-pulse rounded-xl bg-white/80" />
@@ -166,7 +168,7 @@ function Sidebar() {
   const visible = (i: NavItem) => !i.need || can[i.need];
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-brand-900 text-white lg:flex" aria-label="Main navigation">
+    <aside className="fixed inset-y-3 left-3 z-40 hidden w-64 flex-col overflow-hidden rounded-xl2 bg-brand-900 text-white shadow-lift lg:flex" aria-label="Main navigation">
       <div className="flex items-center gap-3 px-5 pb-6 pt-6">
         <BrandMark size={40} className="shadow-lift" />
         <div className="min-w-0">
@@ -246,7 +248,7 @@ function DesktopTopBar() {
   const pages = NAV.flatMap((g) => g.items).filter((i) => !i.need || can[i.need]).map(({ href, label }) => ({ href, label }));
   const name = session?.user.name ?? '';
   return (
-    <header className="sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line bg-surface-sunk/70 px-8 backdrop-blur-md lg:flex xl:px-10">
+    <header className="sticky top-0 z-30 hidden h-[72px] items-center gap-3 border-b border-line/70 bg-surface/80 px-8 backdrop-blur-md lg:flex xl:px-10">
       <HeaderSearch pages={pages} />
       <div className="flex-1" />
       <div className="grid h-11 w-11 place-items-center rounded-xl border border-line bg-white shadow-card">

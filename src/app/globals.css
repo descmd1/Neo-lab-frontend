@@ -6,8 +6,15 @@
 html { -webkit-tap-highlight-color: transparent; }
 body { @apply bg-surface font-sans text-body text-ink antialiased; }
 h2 { letter-spacing: -0.01em; }
-@media (min-width: 1024px) {
-  body { background: linear-gradient(180deg, #fffdf8 0%, #faf6ee 100%) fixed; }
+::selection { @apply bg-brand-100 text-ink; }
+
+/* Smooth, quiet interactions: colours ease instead of snapping; keyboard focus gets a clean ring. */
+@layer base {
+  a, button, input, select, textarea, summary { @apply transition-colors duration-150 ease-smooth; }
+  :focus-visible { @apply outline-none ring-2 ring-brand-500/60 ring-offset-2 ring-offset-surface; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

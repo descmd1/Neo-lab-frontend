@@ -56,7 +56,7 @@ export const CHUNK_RECOVERY_SCRIPT = `(function () {
     box.id = 'load-failed';
     box.setAttribute('role', 'alert');
     box.setAttribute('data-testid', 'load-failed');
-    box.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#fbf8f3;color:#1f1b16;font:16px/1.5 system-ui,sans-serif;text-align:center');
+    box.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f6f7f6;color:#17191a;font:16px/1.5 system-ui,sans-serif;text-align:center');
     var h = d.createElement('h1');
     h.setAttribute('style', 'margin:0;font-size:20px;font-weight:700');
     h.textContent = 'The app did not finish loading';

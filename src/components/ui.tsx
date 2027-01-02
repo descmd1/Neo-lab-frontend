@@ -18,7 +18,7 @@ export function Button({ variant = 'primary', size = 'md', className, block, ...
     <button
       {...rest}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition active:scale-[.98] disabled:opacity-40 disabled:active:scale-100',
+        'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition duration-150 ease-smooth active:scale-[.98] disabled:opacity-40 disabled:active:scale-100',
         size === 'sm' && 'min-h-[40px] px-3 text-sm',
         size === 'md' && 'min-h-tap px-4 text-base',
         size === 'lg' && 'min-h-[56px] px-5 text-lg',
@@ -61,7 +61,7 @@ export function Chip({ active, children, className, ...rest }: ButtonHTMLAttribu
       aria-pressed={active}
       {...rest}
       className={cx(
-        'min-h-[40px] shrink-0 rounded-full border px-3.5 text-sm font-semibold transition',
+        'min-h-[40px] shrink-0 rounded-full border px-3.5 text-sm font-semibold transition duration-150 ease-smooth',
         active ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-white text-ink hover:border-brand-500',
         className,
       )}
