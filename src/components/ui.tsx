@@ -78,8 +78,8 @@ export function PageHeader({ title, back, action, sub }: { title: string; back?:
         </Link>
       )}
       <div className="min-w-0 flex-1 pt-1.5">
-        <h1 className="text-xl font-bold leading-tight text-ink lg:text-[1.75rem]">{title}</h1>
-        {sub && <p className="mt-0.5 text-sm text-ink-soft lg:mt-1 lg:text-base">{sub}</p>}
+        <h1 className="text-heading text-ink">{title}</h1>
+        {sub && <p className="mt-0.5 text-sm text-ink-soft lg:mt-1 lg:text-body">{sub}</p>}
       </div>
       {action}
     </div>

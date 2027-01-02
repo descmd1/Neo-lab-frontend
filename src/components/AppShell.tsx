@@ -115,7 +115,7 @@ function BareSkeleton() {
 function NotConfigured() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-3 p-6 text-center" data-testid="not-configured">
-      <h1 className="text-xl font-bold">This app is not connected to its server yet</h1>
+      <h1 className="text-heading">This app is not connected to its server yet</h1>
       <p className="text-ink-soft">
         It was built without a server address. Set <code className="rounded bg-surface-sunk px-1">NEXT_PUBLIC_API_URL</code> to the
         backend address in the hosting settings and deploy again.

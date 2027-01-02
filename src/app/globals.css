@@ -4,8 +4,8 @@
 
 :root { color-scheme: light; }
 html { -webkit-tap-highlight-color: transparent; }
-body { @apply bg-surface text-ink antialiased; }
-h1, h2 { letter-spacing: -0.01em; }
+body { @apply bg-surface font-sans text-body text-ink antialiased; }
+h2 { letter-spacing: -0.01em; }
 @media (min-width: 1024px) {
   body { background: linear-gradient(180deg, #fffdf8 0%, #faf6ee 100%) fixed; }
 }

@@ -56,8 +56,8 @@ export default function HomePage() {
   return (
     <div className="space-y-6 lg:space-y-8">
       <div>
-        <h1 className="text-xl font-bold lg:text-[1.75rem]">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
-        <p className="mt-0.5 text-sm text-ink-soft lg:mt-1 lg:text-base">Here is how {session?.business.name ?? 'the shop'} is doing today.</p>
+        <h1 className="text-heading">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
+        <p className="mt-0.5 text-sm text-ink-soft lg:mt-1 lg:text-body">Here is how {session?.business.name ?? 'the shop'} is doing today.</p>
       </div>
 
       {counts.pending > 0 && (

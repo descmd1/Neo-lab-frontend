@@ -81,7 +81,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
       <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-5 p-5 lg:max-w-lg lg:p-12">
         <div className="text-center lg:text-left">
           <h1 className="flex justify-center lg:hidden"><BrandLogo height={40} /></h1>
-          <p className="hidden text-3xl font-bold text-ink lg:block">{mode === 'signin' ? 'Welcome back' : mode === 'join' ? 'Join your shop' : 'Create your business'}</p>
+          <p className="hidden text-heading text-ink lg:block">{mode === 'signin' ? 'Welcome back' : mode === 'join' ? 'Join your shop' : 'Create your business'}</p>
           <p className="mt-1 text-ink-soft">
             {mode === 'signin' ? 'Sign in to continue.' : mode === 'join' ? 'Use the invite code your owner or admin sent you.' : 'Set up your shop in a minute.'}
           </p>

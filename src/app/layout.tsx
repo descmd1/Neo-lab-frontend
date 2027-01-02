@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Geist } from 'next/font/google';
 import { AppShell } from '@/components/AppShell';
 import { CHUNK_RECOVERY_SCRIPT } from '@/lib/recovery/chunk-recovery';
 import './globals.css';
@@ -17,6 +18,9 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'Neo Inventory', statusBarStyle: 'default' },
 };
 
+/** Downloaded at build time and served from this site (no request to Google at run time). */
+const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans', display: 'swap' });
+
 export const viewport: Viewport = {
   themeColor: '#114d2e',
   width: 'device-width',
@@ -26,7 +30,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={geist.variable}>
       <head>
         {/* Start-up recovery from app scripts that fail to load (src/lib/recovery/chunk-recovery.ts). Inline, so it
             runs even when the framework's own scripts don't. */}

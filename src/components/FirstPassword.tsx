@@ -41,7 +41,7 @@ export function FirstPassword() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-5 p-5" data-testid="first-password">
       <div>
-        <h1 className="text-2xl font-bold">Welcome{session ? `, ${session.user.name.split(' ')[0]}` : ''}</h1>
+        <h1 className="text-heading">Welcome{session ? `, ${session.user.name.split(' ')[0]}` : ''}</h1>
         <p className="mt-1 text-ink-soft">
           {session ? <>You have been added to <strong>{session.business.name}</strong> as {roleLabel(session.user.role).toLowerCase()}. </> : null}
           Choose your own password to continue.

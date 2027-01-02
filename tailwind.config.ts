@@ -20,8 +20,15 @@ const config: Config = {
         surface: { DEFAULT: '#fffdf8', sunk: '#f6f1e7' },
       },
       fontFamily: {
-        // System fonts only: no web-font download on 3G.
-        sans: ['system-ui', '-apple-system', 'Roboto', '"Segoe UI"', 'sans-serif'],
+        // Geist, self-hosted by next/font (src/app/layout.tsx) and precached by the service worker, so it
+        // works offline and never calls a font CDN. System fonts while it loads and as a fallback.
+        sans: ['var(--font-geist-sans)', 'system-ui', '-apple-system', 'Roboto', '"Segoe UI"', 'sans-serif'],
+      },
+      fontSize: {
+        // Type scale: page and screen titles.
+        heading: ['2rem', { lineHeight: '1', letterSpacing: '-0.03em', fontWeight: '600' }],
+        // Type scale: normal text (the body default, see globals.css).
+        body: ['1.0625rem', { lineHeight: '1.6', letterSpacing: '0em', fontWeight: '400' }],
       },
       minHeight: { tap: '48px' },
       minWidth: { tap: '48px' },
