@@ -41,9 +41,13 @@ const config: Config = {
       },
       transitionTimingFunction: { smooth: 'cubic-bezier(0.2, 0, 0, 1)' },
       keyframes: {
-        enter: { from: { opacity: '0', transform: 'translateY(4px)' }, to: { opacity: '1', transform: 'none' } },
+        // Opacity only: a transform here would turn this wrapper into the containing
+        // block for the pages' position:fixed action bars and detach them.
+        enter: { from: { opacity: '0' }, to: { opacity: '1' } },
       },
-      animation: { enter: 'enter 220ms cubic-bezier(0.2, 0, 0, 1) both' },
+      // 'backwards', not 'both': a fill that outlives the animation keeps a stacking
+      // context that traps the dialogs' z-index below the bottom navigation.
+      animation: { enter: 'enter 220ms cubic-bezier(0.2, 0, 0, 1) backwards' },
     },
   },
   plugins: [],
